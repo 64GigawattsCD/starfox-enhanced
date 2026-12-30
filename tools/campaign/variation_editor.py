@@ -36,11 +36,14 @@ class VariationEditor:
         self.campaign_id=tk.StringVar(value=editor.doc.project['id'][:54]+'-seed-42')
         self.seed=tk.StringVar(value='42');self.radius=tk.StringVar(value='64')
         self.wait=tk.StringVar(value='25');self.routes=tk.BooleanVar(value=False)
+        self.enemies=tk.BooleanVar(value=False)
         for row,(label,variable) in enumerate([('New campaign ID',self.campaign_id),('Seed (0–4294967295)',self.seed),
                 ('Placement radius (0–512; 0 disables)',self.radius),('Path wait variation % (0–50; 0 disables)',self.wait)]):
             ttk.Label(form,text=label).grid(row=row,column=0,sticky='w',pady=3)
             ttk.Entry(form,textvariable=variable,width=40).grid(row=row,column=1,sticky='ew',padx=12)
         ttk.Checkbutton(form,text='Shuffle existing route outcomes (keep clear fallback)',variable=self.routes).grid(row=4,columnspan=2,sticky='w',pady=5)
+        ttk.Checkbutton(form,text='Choose enemies from authored pools',variable=self.enemies,
+                        state='normal' if editor.doc.project.get('enemy_pools') else 'disabled').grid(row=5,columnspan=2,sticky='w',pady=5)
         self.message=tk.StringVar(value='Review the changes, then save a separate copy. The open project remains unchanged.')
         ttk.Label(self.window,textvariable=self.message,wraplength=810,padding=12).pack(fill='x')
         area=ttk.Frame(self.window,padding=(12,0));area.pack(fill='both',expand=True)
@@ -55,13 +58,15 @@ class VariationEditor:
         self.save_button=ttk.Button(bottom,text='Save variation copy',state='disabled',command=lambda:editor.safe(self.save))
         self.save_button.pack(side='right')
         ttk.Button(bottom,text='Close',command=self.window.destroy).pack(side='right',padx=10)
-        for variable in (self.campaign_id,self.seed,self.radius,self.wait,self.routes):
+        for variable in (self.campaign_id,self.seed,self.radius,self.wait,self.routes,self.enemies):
             variable.trace_add('write',self.changed)
 
     def settings(self):
         try:seed,radius,wait=(int(v.get()) for v in (self.seed,self.radius,self.wait))
         except ValueError:raise ValueError('Seed, placement radius and wait percentage must be whole numbers')
-        return self.campaign_id.get(),seed,dict(placement_radius=radius,wait_percent=wait,route_exits=self.routes.get())
+        options=dict(placement_radius=radius,wait_percent=wait,route_exits=self.routes.get())
+        if self.enemies.get():options['enemy_choices']=True
+        return self.campaign_id.get(),seed,options
 
     def changed(self,*args):
         self.save_button.configure(state='disabled')
@@ -74,6 +79,9 @@ class VariationEditor:
         for edit in report['changes']:
             self.changes.insert('','end',text=' / '.join(edit['target'][1:]),
                                 values=(edit['field'],str(edit['before']),str(edit['after'])))
+        for choice in report.get('enemy_selections',[]):
+            self.changes.insert('','end',text=choice['pool']+' / '+choice['actor'],
+                                values=('variant','',choice['variant']))
         self.save_button.configure(state='normal')
         self.message.set(f"{len(report['changes'])} edits for seed {report['generation']['seed']}. "
                          'Structure validated; compile and playtest the saved copy before distribution.')

@@ -622,3 +622,34 @@ The source remains byte-identical and clean. Receipt: variation-editor.log;
 saved copy: variation-editor-copy/project.json. Seven variation tests now include
 review-before-save, changed settings, stale-source rejection, source preservation
 and no-overwrite behavior.
+
+### Explicit seeded enemy choices
+
+Optional enemy_pools binds ordinary actors to complete model/behavior variants,
+with stable pool/variant/target identities. The new enemy-choices option selects
+only among these authored combinations. Boss targets, signaled paths, duplicate
+targets and malformed variants fail validation. Version-2 generation metadata
+adds the independent option; older version-1 choices remain unchanged. Recipe4
+option --enemy-pools supplies two example pools without changing default content.
+
+The editor loads pool JSON with undo/redo, updates pool references on actor and
+encounter renames/path retargeting, and exposes the enemy-choice toggle plus every
+selected variant in the review. Ten variation tests cover complete variant
+selection across 32 seeds, reordered variant stability, invalid pools, reference
+renames/retargeting and prior generation behavior. All 16 baseline tests pass.
+The original single recipe remains byte-identical to recipe1; the prior paired
+fixture also compiles identically.
+
+The seed42 combined fixture selects right/left native interceptor approaches and
+light/standard patrols, producing four selections and 28 field edits. Its 1298-byte
+pack clears with two players at 821: 636 both-alive ticks, 386 independent-input
+ticks, two defeated pairs and 249 aggregate-meter checks. Native final state is
+88df917708fa9e34; software/GPU agree at all nine checkpoints, final state
+4259b913f2a44158, without checkpoint/path errors. Receipts:
+enemy-pool-seed-42/{report.json,native.log,desktop/receipt.json}.
+
+The hidden editor imports the pool file, exercises undo/redo, reviews four variant
+rows plus 28 edit rows, and saves a byte-identical pack with unchanged source.
+Receipt: enemy-pool-editor.log; baseline: enemy-pool-baseline.log. Tests are hidden
+and silent. Coverage is the reviewed example combinations, not every native model,
+strategy, difficulty level or random seed; pickup and difficulty work remains.

@@ -23,7 +23,57 @@ def source():
 
 OPTIONS=dict(placement_radius=64,wait_percent=25,route_exits=True)
 
+def pooled_source():
+    p=source()
+    p['enemy_pools']=[dict(id='patrol-choices',op='spawn-path',targets=[dict(encounter='encounter',actor='enemy')],
+        variants=[dict(id='standard',shape='SHIP',path='PATH_PATROL',health=10,damage=2),
+                  dict(id='light',shape='OTHER_SHIP',path='PATH_PATROL',health=6,damage=1)])]
+    return p
+
 class VariationTests(unittest.TestCase):
+    def test_enemy_choices_use_complete_variants_and_stable_variant_ids(self):
+        p=pooled_source();seen=set()
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,enemy_choices=True)
+        for seed in range(32):
+            generated,report=generate(p,'generated',seed,options)
+            selected=report['enemy_selections'][0]['variant'];seen.add(selected)
+            variant=next(v for v in p['enemy_pools'][0]['variants'] if v['id']==selected)
+            actor=generated['map_programs'][0]['commands'][0]
+            self.assertEqual({k:actor[k] for k in variant if k!='id'},{k:v for k,v in variant.items() if k!='id'})
+            self.assertEqual((actor['id'],actor['x'],actor['y'],actor['delay']),('enemy',32767,-32768,0))
+            self.assertEqual(generated['generation']['version'],2)
+            reversed_source=copy.deepcopy(p);reversed_source['enemy_pools'][0]['variants'].reverse()
+            reordered,again=generate(reversed_source,'generated',seed,options)
+            self.assertEqual(reordered['map_programs'],generated['map_programs'])
+            self.assertEqual(again['enemy_selections'],report['enemy_selections'])
+        self.assertEqual(seen,{'standard','light'})
+
+    def test_enemy_pool_references_rename_and_retarget_atomically(self):
+        from editor import Document
+        from step_editor import CommandDraft
+        doc=Document(pooled_source());original=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'map_programs','encounter')
+        draft.update(0,dict(draft.commands[0],id='renamed-enemy'))
+        draft.metadata({'id':'renamed-encounter'});draft.apply()
+        self.assertEqual(doc.project['enemy_pools'][0]['targets'],[dict(encounter='renamed-encounter',actor='renamed-enemy')])
+        doc.undo();self.assertEqual(doc.project,original)
+        draft=CommandDraft(doc,'programs','patrol');draft.metadata({'target':'PATH_OTHER'});draft.apply()
+        self.assertTrue(all(v['path']=='PATH_OTHER' for v in doc.project['enemy_pools'][0]['variants']))
+        doc.undo();self.assertEqual(doc.project,original)
+
+    def test_invalid_enemy_pools_rejected_before_generation(self):
+        for change in ('missing','duplicate','health','signal','boss'):
+            p=pooled_source();pool=p['enemy_pools'][0]
+            if change=='missing':pool['targets'][0]['actor']='missing'
+            if change=='duplicate':pool['targets']*=2
+            if change=='health':pool['variants'][0]['health']=128
+            if change=='signal':p['programs'][0]['defeat_signal']=True
+            if change=='boss':pool['op']='spawn-path-boss'
+            with self.subTest(change=change),self.assertRaises(ProjectError):validate(p)
+        with self.assertRaisesRegex(ProjectError,'define enemy_pools'):
+            generate(source(),'generated',1,dict(OPTIONS,enemy_choices=True))
+        with self.assertRaises(ProjectError):generate(pooled_source(),'generated',1,dict(OPTIONS,enemy_choices=1))
+
     def test_editor_draft_requires_review_and_preserves_open_document(self):
         from editor import Document
         from variation_editor import VariationDraft

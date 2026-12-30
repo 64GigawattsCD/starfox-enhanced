@@ -59,6 +59,8 @@ def validate(project):
         keys += ' dialogue'
     if 'generation' in project:
         keys += ' generation'
+    if 'enemy_pools' in project:
+        keys += ' enemy_pools'
     obj(project, keys, "project")
     if 'generation' in project:
         from variation import validate_metadata
@@ -237,6 +239,9 @@ def validate(project):
                 require(len(resume)==1,command['id'],'unknown branch default continuation')
                 require(resume[0]['offset']<=target['offset'] and resume[0]['offset']//0x8000==target['offset']//0x8000,
                         command['id'],'branch continuation must follow the authored prefix in the same native map bank')
+    if 'enemy_pools' in project:
+        from enemy_pools import validate_pools
+        validate_pools(project)
     return project
 
 def compile_patches(project, *, allow_programs=False):

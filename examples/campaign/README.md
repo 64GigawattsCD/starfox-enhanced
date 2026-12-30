@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 3 combines authored actor placement, a radio line and trigger,
+Recipe version 4 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -53,6 +53,13 @@ The original remains unchanged. The generated project records its seed, generato
 version, options and source digest; report.json lists the edits. Add --route-exits
 to permute existing named route outcomes without changing graph reachability.
 Review and preview the generated content before distributing a compiled pack.
+
+Add `--enemy-pools` when building the example to include explicit interceptor
+direction and patrol-type choices from enemy-pools.json. In the editor, **Enemy
+pools** loads/edits that array with validation and undo. Enable **Choose enemies
+from authored pools** in Seeded variation, or pass `--enemy-choices` to variation.py.
+The report and review table identify every selected variant, even when it matches
+the original actor. Boss objectives are excluded from ordinary enemy pools.
 
 These JSON files contain newly authored commands, not game assets. Load one with
 the editor's Authored paths / Load program file, then validate and apply. Compile

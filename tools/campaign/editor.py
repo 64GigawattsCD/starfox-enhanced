@@ -109,15 +109,15 @@ class Document:
             self.commit([(program,'boss_meter',program['boss_meter'],maximum)])
 
     def replace_programs(self, programs, kind='programs'):
-        if kind not in ('programs', 'map_programs', 'dialogue'):
+        if kind not in ('programs', 'map_programs', 'dialogue', 'enemy_pools'):
             raise ProjectError('Unknown authored program category')
-        capability={'programs':'native-path-program','map_programs':'native-map-program','dialogue':'native-dialogue'}[kind]
+        capability={'programs':'native-path-program','map_programs':'native-map-program','dialogue':'native-dialogue','enemy_pools':None}[kind]
         old = self.project.get(kind, MISSING)
         if old == programs:
             return
         mechanics = self.project['required_mechanics']
         updated = list(mechanics)
-        if programs and capability not in updated:
+        if programs and capability is not None and capability not in updated:
             updated.append(capability)
         self.commit([(self.project, 'required_mechanics', mechanics, updated),
                      (self.project, kind, old, copy.deepcopy(programs))])
@@ -169,6 +169,7 @@ class Editor:
         options = ttk.Frame(window, padding=(8, 0))
         options.pack(fill='x')
         ttk.Button(options,text='Seeded variation',command=lambda:self.safe(self.edit_variation)).pack(side='right',padx=6)
+        ttk.Button(options,text='Enemy pools',command=lambda:self.safe(lambda:self.edit_programs('enemy_pools'))).pack(side='right',padx=6)
         new_program=ttk.Menubutton(options,text='New program')
         menu=tk.Menu(new_program,tearoff=False)
         menu.add_command(label='Authored path',command=lambda:self.safe(lambda:self.new_program('programs')))
@@ -608,7 +609,8 @@ class Editor:
             return
         from tkinter import ttk, filedialog
         dialog = self.tk.Toplevel(self.window)
-        dialog.title({'programs':'Authored native paths','map_programs':'Authored encounters','dialogue':'Authored radio dialogue'}[kind])
+        dialog.title({'programs':'Authored native paths','map_programs':'Authored encounters','dialogue':'Authored radio dialogue','enemy_pools':'Enemy choice pools'}[kind])
+        if self.window.state()=='withdrawn':dialog.withdraw()
         dialog.geometry('760x620')
         help_text=('Edit the program array. Steps have stable IDs and typed operations. PATH_ slots bound authored paths; '
                    'branches target step IDs and every loop needs a positive wait.' if kind=='programs' else
@@ -616,6 +618,9 @@ class Editor:
                    'The target map prefix continues at an imported resume_record; compilation checks symbols and available space.')
         if kind=='dialogue':
             help_text='Edit dialogue IDs, MESSAGES/MESSAGES2 table, index and text. Printable ASCII must fit the original slot; compilation checks capacity. Say commands trigger IDs on channel 1 or 2. Existing portraits and sounds stay attached to their native slots.'
+        if kind=='enemy_pools':
+            help_text='Define complete model/behavior variants and explicit encounter/actor targets. Only ordinary spawns are eligible; bosses stay separate. Load enemy-pools.json for the example stage, then use Seeded variation to select enemies. Compile and playtest every variant.'
+        original=copy.deepcopy(self.doc.project.get(kind,[]))
         ttk.Label(dialog,text=help_text,wraplength=720,padding=10).pack(fill='x')
         text = self.tk.Text(dialog, wrap='none', undo=True)
         text.pack(fill='both', expand=True, padx=10)
@@ -631,6 +636,8 @@ class Editor:
                 text.delete('1.0', 'end')
                 text.insert('1.0', json.dumps(program if isinstance(program,list) else [program], indent=2))
         def apply():
+            if kind=='enemy_pools' and self.doc.project.get(kind,[])!=original:
+                raise ProjectError('Enemy pools changed while this draft was open. Reopen the pool editor.')
             self.doc.replace_programs(json.loads(text.get('1.0', 'end')), kind)
             self.populate()
             dialog.destroy()

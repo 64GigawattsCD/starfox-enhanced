@@ -9,21 +9,22 @@ from project import require, obj, integer, ident, validate, load
 GENERATOR='native-variation'
 VERSION=1
 
-def validate_options(options):
-    obj(options,'placement_radius wait_percent route_exits','generation.options')
+def validate_options(options, version=1):
+    obj(options,'placement_radius wait_percent route_exits'+(' enemy_choices' if version==2 else ''),'generation.options')
     integer(options['placement_radius'],0,512,'generation.options.placement_radius')
     integer(options['wait_percent'],0,50,'generation.options.wait_percent')
     require(type(options['route_exits']) is bool,'generation.options.route_exits','expected boolean')
+    if version==2:require(type(options['enemy_choices']) is bool,'generation.options.enemy_choices','expected boolean')
 
 def validate_metadata(metadata):
     obj(metadata,'generator version seed source_sha256 options','generation')
     require(metadata['generator']==GENERATOR,'generation.generator','unsupported generator')
-    integer(metadata['version'],VERSION,VERSION,'generation.version')
+    integer(metadata['version'],1,2,'generation.version')
     integer(metadata['seed'],0,2**32-1,'generation.seed')
     digest=metadata['source_sha256']
     require(type(digest) is str and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
             'generation.source_sha256','expected lowercase SHA-256 digest')
-    validate_options(metadata['options'])
+    validate_options(metadata['options'],metadata['version'])
 
 def source_digest(project):
     return hashlib.sha256(json.dumps(project,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode('ascii')).hexdigest()
@@ -43,9 +44,10 @@ def draw(seed, key, low, high):
 
 def generate(source, campaign_id, seed, options):
     validate(source);ident(campaign_id,'id')
+    require(type(options) is dict,'generation.options','expected object')
     require(campaign_id!=source['id'],'id','use a distinct generated campaign ID to isolate saves')
     require('generation' not in source,'generation','start from the original authoring project, not an existing variation')
-    metadata={'generator':GENERATOR,'version':VERSION,'seed':seed,
+    metadata={'generator':GENERATOR,'version':2 if 'enemy_choices' in options else VERSION,'seed':seed,
               'source_sha256':source_digest(source),'options':copy.deepcopy(options)}
     validate_metadata(metadata)
     require(any(options.values()),'generation.options','enable at least one variation option')
@@ -57,6 +59,21 @@ def generate(source, campaign_id, seed, options):
         if old!=value:
             container[field]=value
             changes.append({'target':where,'field':field,'before':old,'after':value})
+    selections=[]
+    if options.get('enemy_choices',False):
+        from enemy_pools import validate_pools
+        pools=validate_pools(result)
+        require(pools,'generation.options.enemy_choices','define enemy_pools before enabling enemy choices')
+        encounters={p['id']:p for p in result['map_programs']}
+        for pool in sorted(pools,key=lambda p:p['id']):
+            variants=sorted(pool['variants'],key=lambda v:v['id'])
+            for target in sorted(pool['targets'],key=lambda t:(t['encounter'],t['actor'])):
+                where=['map_programs',target['encounter'],target['actor']]
+                selected=variants[draw(seed,['enemy-pool',pool['id']]+where,0,len(variants)-1)]
+                actor=next(c for c in encounters[target['encounter']]['commands'] if c['id']==target['actor'])
+                for field,value in selected.items():
+                    if field!='id':change(actor,field,value,where)
+                selections.append(dict(pool=pool['id'],encounter=target['encounter'],actor=target['actor'],variant=selected['id']))
     radius=options['placement_radius']
     if radius:
         for program in result.get('map_programs',[]):
@@ -90,8 +107,10 @@ def generate(source, campaign_id, seed, options):
                 change(mission['exits'],name,target,['missions',mission['id'],'exits'])
     validate(result)
     changes.sort(key=lambda c:(c['target'],c['field']))
-    return result,{'generation':metadata,'campaign':campaign_id,'changes':changes,
-                   'validation':'structural only; compile and playtest before distribution'}
+    report={'generation':metadata,'campaign':campaign_id,'changes':changes,
+            'validation':'structural only; compile and playtest before distribution'}
+    if options.get('enemy_choices',False):report['enemy_selections']=selections
+    return result,report
 
 def write_output(output, result, report):
     output=Path(output)
@@ -110,11 +129,13 @@ def main():
     parser.add_argument('--placement-radius',type=int,default=0)
     parser.add_argument('--wait-percent',type=int,default=0)
     parser.add_argument('--route-exits',action='store_true')
+    parser.add_argument('--enemy-choices',action='store_true')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
-        result,report=generate(load(args.source),args.id,args.seed,
-            dict(placement_radius=args.placement_radius,wait_percent=args.wait_percent,route_exits=args.route_exits))
+        options=dict(placement_radius=args.placement_radius,wait_percent=args.wait_percent,route_exits=args.route_exits)
+        if args.enemy_choices:options['enemy_choices']=True
+        result,report=generate(load(args.source),args.id,args.seed,options)
         write_output(args.output,result,report)
         print(f"Generated {args.id}: {len(report['changes'])} edits; seed {args.seed}")
     except (OSError,ValueError) as error:parser.exit(1,str(error)+'\n')

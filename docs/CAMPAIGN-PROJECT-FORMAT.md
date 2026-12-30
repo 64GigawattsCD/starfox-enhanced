@@ -645,7 +645,7 @@ All option groups default off; enable at least one:
   missions, exits or a new graph, or randomize the content of imported records.
 
 Generated projects add optional `generation` metadata: generator
-`native-variation`, version 1, unsigned 32-bit seed, canonical source-project
+`native-variation`, version 1 (or version 2 with enemy options), unsigned 32-bit seed, canonical source-project
 SHA-256 and the complete options object (`placement_radius`, `wait_percent`,
 `route_exits`). Validation rejects unknown versions and malformed settings.
 The original project is unchanged; start from it when selecting another seed.
@@ -663,6 +663,40 @@ while pack identity continues to bind compatible runtime checkpoints.
 
 Validation establishes structure and operand bounds, not playability of every
 seed. Placements can still create poor encounters; review and playtest generated
-content. The tested seed-42 two-pair stage clears with two players. Enemy/pickup
-type selection, difficulty budgets, arbitrary boss construction, whole-campaign
-generation and randomizer UI remain separate work.
+content. The tested seed-42 two-pair stage clears with two players. Broader enemy
+and pickup type coverage, difficulty budgets, arbitrary boss construction and
+whole-campaign generation remain separate work. Explicit enemy pools are below.
+
+### Enemy choice pools
+
+Optional project `enemy_pools` defines bounded arrays of complete, author-selected
+model/behavior combinations. Each pool has `id`, `op`, `variants` and `targets`.
+The operation is spawn-native or spawn-path. Each target has encounter and actor
+IDs; it must resolve to an ordinary spawn of that type and belong to only one
+pool target. Each of 2–32 variants has a stable id and all replacement fields:
+shape/strategy for native spawns, or shape/path/health/damage for path spawns.
+Path health is 1–127. Native BOSS-prefixed strategies and signaled authored paths
+are excluded. Spawn coordinates, delays, IDs and objectives are not replaced.
+
+See examples/campaign/enemy-pools.json. **Enemy pools** in the editor loads and
+edits the JSON array transactionally. Actor and encounter renames update target
+references; authored path retargeting updates variant paths atomically with undo.
+Deleting referenced content requires repairing/removing the pool bindings first.
+Every variant must use compatible models and behaviors: structural validation
+does not establish that a native combination plays correctly. Compilation checks
+the selected combination's symbol/table bindings against the local companion.
+
+Enable `--enemy-choices` or its Seeded variation checkbox. This adds boolean
+enemy_choices to options and emits generation metadata version 2. Version 1 stays
+readable; its existing choice algorithm, default recipe and compiled results are
+unchanged. Version 2 uses that same version-1 draw algorithm with a separate
+enemy-pool/entity key, sorting variants by stable ID before selection. Reordering
+pool definitions, target lists or variants cannot change a target's selection.
+The report includes enemy_selections with pool, encounter, actor and variant IDs;
+the UI displays these alongside before/after field edits. A pool is required to
+enable the option. Pool definitions remain in the generated editable project.
+
+The reviewed example mixes left/right native interceptors and standard/light
+path patrols while retaining both paired-boss objectives. All four choices appear
+in the tested seed42 run. This is explicit enemy-template selection, not a general
+random native-strategy mixer or a solved difficulty-budget system.

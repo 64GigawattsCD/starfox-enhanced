@@ -8,14 +8,14 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=3
+RECIPE_VERSION=4
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
 BASE_CRC32=3852125214
 TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 
-def build(bundle, campaign_id='ex-authoring-stage', boss='single'):
+def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=False):
     require(boss in ('single','paired','paired-series'),'boss','choose single, paired or paired-series')
     image,symbols,manifest=read_bundle(bundle,'ex')
     import zlib
@@ -67,6 +67,7 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single'):
         {'id':'formation-radio','op':'say','dialogue':'formation-check','channel':1},
         {'id':'radio-spacing','op':'wait-distance','distance':3000}]
     project['map_programs']=[encounter]
+    if enemy_pools:project['enemy_pools']=template('enemy-pools.json')
     project['dialogue']=[{'id':'formation-check','table':'MESSAGES','index':1,'text':'STAY TOGETHER!'}]
     require(project['missions'][0]['records']==source_records,'example','imported records changed')
     require(not compile_patches(project,allow_programs=True),'example','unexpected imported-field edits')
@@ -86,10 +87,11 @@ def main():
     parser.add_argument('output',type=Path,help='New local directory for project.json, campaign.sfcp and report.json')
     parser.add_argument('--id',default='ex-authoring-stage')
     parser.add_argument('--boss',choices=('single','paired','paired-series'),default='single')
+    parser.add_argument('--enemy-pools',action='store_true',help='Include explicit interceptor and patrol choices for seeded variation')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
-        project,packed,report=build(args.bundle,args.id,args.boss)
+        project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools)
         args.output.mkdir(parents=True,exist_ok=False)
         (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
         (args.output/'campaign.sfcp').write_bytes(packed)
