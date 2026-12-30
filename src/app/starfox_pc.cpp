@@ -39,6 +39,7 @@ extern "C" void StarfoxPS5_HideSplashScreen(void);
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/input/buttons.hpp"
+#include "starfox/input/coop_replay.hpp"
 #include "starfox/input/input_latch.hpp"
 #include "starfox/render/framebuffer.hpp"
 #include "starfox/render/camera_world.hpp"
@@ -9950,11 +9951,36 @@ int main(int argc, char** argv) {
         const auto* capture_interval_text = std::getenv("STARFOX_CAPTURE_INTERVAL");
         const auto capture_interval = capture_interval_text == nullptr ? 1ULL
             : std::max(1ULL, std::stoull(capture_interval_text));
+        const auto test_unpaced = std::getenv("STARFOX_TEST_UNPACED") != nullptr;
+        starfox::input::CoopReplay coop_replay;
+        std::size_t coop_replay_tick{};
+        std::array<starfox::input::ButtonMask, 2> coop_previous{};
+        bool coop_replay_finished{}, coop_replay_clear{}, coop_replay_two_seen{};
+        if (const auto* path = std::getenv("STARFOX_TEST_COOP_REPLAY")) {
+            if (!test_frames || !test_unpaced || initial_map == "BOOT"
+                || game.experience() != starfox::simulation::Experience::starfox_ex
+                || game.timing_mode() != starfox::simulation::TimingMode::unlocked_20_fps
+                || game.god_mode() || game.invincibility() || game.infinite_lives())
+                throw std::runtime_error("Co-op replay requires a finite unpaced EX stage without cheats");
+#if defined(STARFOX_HAS_EMBEDDED_ASSETS)
+            coop_replay = starfox::input::load_coop_replay(path, initial_map, embedded_asset_manifest());
+#else
+            throw std::runtime_error("Co-op replay requires the embedded companion manifest");
+#endif
+            const auto symbol = [&symbols](const char* name) {
+                const auto& entries = symbols.find(name);
+                if (entries.empty()) throw std::runtime_error(std::string("Co-op replay missing symbol: ") + name);
+                return entries.front();
+            };
+            game.map().write_native_byte(symbol("NUMPLAYERS"), 2);
+            game.map().write_native_byte(symbol("MULTITAPMODE"), 0);
+            game.map().write_native_byte(symbol("PLAYERTWOCPUACTIVATED"), 0);
+            game.map().write_native_byte(symbol("PLAYERTWOREADY"), 2);
+        }
         const auto scripted_presses = parse_scripted_presses(
             std::getenv("STARFOX_TEST_PRESSES"));
         const auto scripted_press_frames=std::getenv("STARFOX_TEST_PRESS_FRAMES")
             ?std::clamp(std::atoi(std::getenv("STARFOX_TEST_PRESS_FRAMES")),1,240):3;
-        const auto test_unpaced = std::getenv("STARFOX_TEST_UNPACED") != nullptr;
         const auto test_fast_forward =
             std::getenv("STARFOX_TEST_FAST_FORWARD") != nullptr;
         std::vector<starfox::simulation::ApuPortWrite> pending_audio_writes;
@@ -11207,6 +11233,7 @@ int main(int argc, char** argv) {
             last_phase_fraction = raster_batch.phase_fraction;
             for (std::uint32_t phase = 0;
                  phase < raster_batch.video_phases; ++phase) {
+                if (coop_replay_finished) break;
                 if (hud_editor.active || touch_editor.active) {
                     const auto editor_controls = remap_input.consume();
                     if ((editor_controls.pressed & starfox::input::y) != 0U) {
@@ -11444,11 +11471,26 @@ int main(int argc, char** argv) {
                     previous_window_wipe = current_window_wipe;
                     const auto previous_scene = game.scene_revision();
                     const auto settings_before_tick = capture_pregame_settings();
+                    if (!coop_replay.empty()) {
+                        if (coop_replay_tick >= coop_replay.size())
+                            throw std::runtime_error("Co-op replay tick overrun");
+                        const auto held = coop_replay[coop_replay_tick];
+                        const auto tick_input = [&](unsigned player) {
+                            return starfox::input::TickInput{held[player],
+                                static_cast<starfox::input::ButtonMask>(held[player] & ~coop_previous[player]),
+                                static_cast<starfox::input::ButtonMask>(coop_previous[player] & ~held[player])};
+                        };
+                        controls = tick_input(0);
+                        secondary_controls = {};
+                        secondary_controls[0] = tick_input(1);
+                        coop_previous = held;
+                    }
                     game.set_secondary_inputs(secondary_controls);
                     game.set_mouse_input(ex_mouse_input.consume());
                     game.set_ntt_input(remap_menu.active || hud_editor.active || touch_editor.active
                             ? 0U
                             : sample_ntt_data_pad(keyboard_state));
+                    if (!coop_replay.empty()) { game.set_mouse_input({}); game.set_ntt_input(0); }
                     const bool trace_scripted_input=!scripted_presses.empty() && controls.pressed!=0;
                     const auto scripted_bomb_count=[&]() -> int {
                         const auto& entries=symbols.find("SPECWEPCNT");
@@ -11470,6 +11512,24 @@ int main(int argc, char** argv) {
                     }
                     const bool runtime_options_were_open=game.runtime_options_open();
                     const auto tick_result = game.tick(controls);
+                    if (!coop_replay.empty()) {
+                        ++coop_replay_tick;
+                        const auto meters = game.peek_meter_state();
+                        coop_replay_two_seen |= meters.player_two_activated && !meters.player_one_dead;
+                        coop_replay_finished = coop_replay_tick == coop_replay.size();
+                        if (coop_replay_tick % 100 == 0 || coop_replay_finished) {
+                            std::uint64_t checksum = 14695981039346656037ULL;
+                            for (const auto& state : {game.objects().save_state(), game.map().save_state()})
+                                for (const auto byte : state) checksum = (checksum ^ byte) * 1099511628211ULL;
+                            std::cerr << "coop-replay tick=" << coop_replay_tick << " state="
+                                << std::hex << checksum << std::dec << '\n';
+                        }
+                        if (coop_replay_finished) {
+                            coop_replay_clear = coop_replay_two_seen && game.stage_results_state().active;
+                            std::cerr << "coop-replay clear=" << coop_replay_clear
+                                << " two_seen=" << coop_replay_two_seen << '\n';
+                        }
+                    }
 #if defined(STARFOX_MODERN)
                     sync_modern();
                     if(modern) modern->capture_tick();
@@ -16626,7 +16686,7 @@ int main(int argc, char** argv) {
                     ?capture_results_visible_frames+1U:0U;
             }
             const bool results_capture_ready=capture_results && capture_results_visible_frames>=60U;
-            if (test_frames != 0 && (presented_frames >= test_frames || results_capture_ready)) {
+            if (test_frames != 0 && (presented_frames >= test_frames || results_capture_ready || coop_replay_finished)) {
                 if(profile_final_terrain) {
                     const auto& t=*profile_final_terrain;
                     std::cerr<<"enhanced-terrain: material="<<t[0]<<" patches="<<t[1]
@@ -16772,6 +16832,8 @@ int main(int argc, char** argv) {
             }
         }
 
+        if (!coop_replay.empty() && (!coop_replay_finished || !coop_replay_clear))
+            throw std::runtime_error("Desktop co-op replay did not complete the recorded stage");
         if (!editor_preview) synchronize_ex_save();
         // An editor session only persists after Apply. A window close or
         // aborted preview must not commit its in-progress layout.

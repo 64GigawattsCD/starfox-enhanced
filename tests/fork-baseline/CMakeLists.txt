@@ -17,7 +17,7 @@ target_compile_features(starfox_fork_timing_tests PRIVATE cxx_std_20)
 target_link_libraries(starfox_fork_timing_tests PRIVATE Threads::Threads)
 add_test(NAME starfox_fork_timing_tests COMMAND starfox_fork_timing_tests)
 
-foreach(check IN ITEMS bit_cast_compat irq_palette)
+foreach(check IN ITEMS bit_cast_compat irq_palette coop_replay)
     add_executable(starfox_fork_${check}_tests "${STARFOX_ROOT}/tests/${check}_tests.cpp")
     target_include_directories(starfox_fork_${check}_tests PRIVATE "${STARFOX_ROOT}/include")
     target_compile_features(starfox_fork_${check}_tests PRIVATE cxx_std_20)

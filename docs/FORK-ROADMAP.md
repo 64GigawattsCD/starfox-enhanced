@@ -21,7 +21,7 @@ Assume PC first, SNES visual style, and local two-player co-op first. Online pla
 
 | ID | Want | Existing coverage | Work remaining / completion gate |
 |---|---|---|---|
-| G01 | 2P co-op | EX source has separate human ships, weapons, health, lives and respawn; port routes controller + keyboard input. [Audit and pending hotplug fix](EX-COOP-AUDIT.md). Gameplay pass pending. | Verify two independently controlled ships, then make co-op work in each supported campaign. Decide camera, player death/respawn, checkpoints, shared resources, score and boss targeting. Complete one full route with two people. |
+| G01 | 2P co-op | EX source has separate human ships, weapons, health, lives and respawn; port routes controller + keyboard input. [Native/desktop stage clear and hotplug validation](EX-COOP-AUDIT.md). Whole-route and other-campaign passes remain pending. | Verify two independently controlled ships, then make co-op work in each supported campaign. Decide camera, player death/respawn, checkpoints, shared resources, score and boss targeting. Complete one full route with two people. |
 | G02 | Original and enhanced campaign | Original and EX already ship in Enhanced. | Preserve Original rules; author Enhanced Original as its own pack with explicit gameplay changes. Separate saves/progression. EX remains independently selectable. |
 | G03 | SF64 campaign demade in SNES style | No ready-to-integrate complete SNES-style SF64 campaign verified in this research. SF64-style HUD mod is a useful visual reference. | Start with Corneria, a boss and alternate exit. Then implement route graph, all-range battles, Star Wolf encounters, Landmaster and Blue-Marine-style sections, endings and stage-specific objectives. Track every stage individually. |
 | G04 | SF2 mechanics | Project Arwing 2 is a separate SF2 recompilation, not an Enhanced plug-in. Miyu/Fay character mods are partial references only. | Split into all-range flight, walker transformation, ship classes/wingman switching, lock-on, strategic map/time pressure, interception and base interiors. Prototype one arena and one walker interior before attempting a full strategic campaign. |
@@ -58,15 +58,17 @@ Absence means no suitable implementation was verified in this research, not proo
 - [x] Create the source fork/check-out with upstream tracking. Based on upstream main, including the newer Vulkan hard-route fix; installed v0.0.9 remains the comparison build.
 - [x] Record upstream/local commit, licenses and asset/tool boundaries; keep generated user assets out of source control. See [dependency inventory](FORK-DEPENDENCIES.md); binary release licensing remains a separate release task.
 - [x] Reproduce Original and EX launch from source. MSVC Release, hidden/silent software renderer: both exited 0 with valid gameplay captures. Optional music packaging and legacy D3D11 effect acceleration were OFF; SDL GPU/DXR compilation remained enabled.
-- [ ] Audit EX 2P, timing and renderer features against G01/G09/G10; mark tested versus merely documented.
+- [x] Audit EX 2P, timing and renderer features against G01/G09/G10; tested scope and remaining limits are recorded in FORK-RUNTIME-VALIDATION.md.
 
 ### M1 — Two-player playable slice
 
-- [ ] Two players complete one stage and boss with clear health/death/checkpoint rules.
-- [ ] Replay identical tick-indexed inputs at 30/60/120/240 FPS and compare gameplay state. Include stalls and pause/resume.
-- [ ] Test graphics off/on without changing outcomes. Exercise controller disconnect/reconnect.
+- [x] Automated two-human-mode EX LEVEL1_1 and boss clear, with separate health/lives and native respawn rules documented. Human whole-route acceptance remains open in G01.
+- [x] Identical recorded inputs at 30/60/120/240 FPS; native pause/resume and delayed-presentation replay also matched.
+- [x] Full desktop software/Vulkan and effects-off/on clears matched all 59 checkpoints. Virtual P1/P2 disconnect/reconnect tests passed.
 
 ### M2 — Content tools and campaign packs
+
+Implementation direction: [campaign tools design](CAMPAIGN-TOOLS-DESIGN.md).
 
 - [ ] Define a versioned campaign/mission schema and adapters to existing map/strategy execution.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.

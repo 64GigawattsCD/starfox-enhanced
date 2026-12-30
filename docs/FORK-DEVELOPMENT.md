@@ -153,3 +153,28 @@ and rebind sibling pointers.
 The state test also accepts `--bundle PATH [ex]` to validate real states
 without extracting additional ROM copies. Compilation and execution receipts
 are tracked separately from these implementation notes.
+
+### Reproducing the two-player slice
+
+Build `starfox_ex_coop_check`, `starfox_runtime_input_tests`,
+`starfox_state_tests` and `starfox_coop_replay_tests` in the existing runtime
+build. The fast baseline also includes the asset-free replay-format test.
+
+The native probe accepts:
+
+`starfox_ex_coop_check ASSETS.BIN LEVEL1_1 6000 60 --record INPUTS --require-clear`
+
+Replay that file with `--replay INPUTS --require-clear` at 30, 120 and 240 FPS.
+For a native pause recording, add `--pause-check` and allow 9000 ticks; replay it
+with `--pause-check --stalls` to check resume and delayed presentation batching.
+Without `--require-clear`, the probe remains observational.
+
+`tools/fork-coop-runtime.py --exe EXE --assets ASSETS.BIN --replay INPUTS --output SCRATCH`
+runs the same recording through hidden, silent software and GPU desktop paths.
+It checks stage completion, actual renderer selection, captures and matching
+gameplay traces. Use `--renderer GPU --effects --reference PREVIOUS-STDERR` for
+one effects-on comparison; it also keeps one bounded mid-boss capture.
+
+All inputs and receipts stay under the existing C: validation root. The test-only
+`STARFOX_TEST_COOP_REPLAY` hook requires a finite unpaced EX stage without
+cheats; it cannot silently report a truncated recording as a stage clear.

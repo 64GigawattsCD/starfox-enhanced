@@ -1,6 +1,8 @@
 # EX co-op audit
 
-Status: source audit in progress; gameplay verification remains pending.
+Status: native and desktop stage/boss clears, four-rate replay, pause/stalls,
+effects-on comparison and virtual hotplug passed. Human whole-route testing and
+other campaign integrations remain pending.
 
 ## What the inherited port already implements
 
@@ -60,13 +62,19 @@ or ROM inputs were fetched. Reference copies are ignored under `local/`.
 5. Replay the same tick-indexed inputs at different presentation rates, then
    run hidden/silent renderer and virtual-controller integration checks.
 
-The current probe is observational: a zero exit code only establishes that
-two different active object handles were observed. Its printed boss and
-stage-results fields remain separate until stronger assertions are added.
-It uses the native direct-stage initializer and emits map cursors plus a
-non-cryptographic checksum of serialized object/map state at checkpoints.
-Those receipts support comparing tick-indexed replays across presentation
-rates without treating presentation settings as gameplay differences.
+The probe defaults to observational mode. Use `--require-clear` for assertions
+covering living players, distinct controls, steering movement by each ship,
+boss defeat and stage results. `--record PATH` records exact tick-indexed
+button masks; `--replay PATH` binds playback to the map and asset manifest.
+The successful LEVEL1_1 run cleared at tick 5,874 and replayed identically at
+30/60/120/240 FPS. See FORK-RUNTIME-VALIDATION.md for the receipt and limitations.
+
+For this slice, retain EX's shared camera, separate HP/lives and native respawn.
+An individual death continues the current encounter after the native revive
+delay; it does not rewind both players or create a new shared checkpoint. The
+clear finished with P1=3 lives and P2=4. Earlier ordinary-input probes also
+observed P2 HP falling to zero, a life decrement and HP restored on respawn.
+No new checkpoint or both-exhausted policy is claimed as implemented here.
 
 ## Validated host input change
 

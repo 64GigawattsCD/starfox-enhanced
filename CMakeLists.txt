@@ -2149,6 +2149,11 @@ if(STARFOX_BUILD_TESTS)
     target_compile_features(starfox_dxr_stub_tests PRIVATE cxx_std_20)
     add_test(NAME starfox_dxr_stub_tests COMMAND starfox_dxr_stub_tests)
 
+    add_executable(starfox_coop_replay_tests tests/coop_replay_tests.cpp)
+    target_include_directories(starfox_coop_replay_tests PRIVATE include)
+    target_compile_features(starfox_coop_replay_tests PRIVATE cxx_std_20)
+    add_test(NAME starfox_coop_replay_tests COMMAND starfox_coop_replay_tests)
+
     add_executable(starfox_state_tests tests/state_tests.cpp)
     add_executable(starfox_title_logo_check tests/title_logo_tests.cpp)
     target_link_libraries(starfox_title_logo_check PRIVATE starfox_core)

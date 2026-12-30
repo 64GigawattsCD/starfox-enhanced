@@ -1,0 +1,99 @@
+"""Replay an EX co-op stage through hidden, silent software and GPU runtimes."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('exe', 'assets', 'replay', 'output'):
+        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--frames', type=int, default=20000)
+    parser.add_argument('--renderer', choices=('BOTH', 'SOFTWARE', 'GPU'), default='BOTH')
+    parser.add_argument('--effects', action='store_true')
+    parser.add_argument('--reference', type=Path, help='Compare against an existing runtime stderr trace')
+    args = parser.parse_args()
+    exe, assets, replay, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'replay', 'output'))
+    if not all(path.is_file() for path in (exe, assets, replay)):
+        parser.error('The built executable, existing asset bundle and input recording must exist.')
+    if output in (exe.parent, assets.parent, replay.parent):
+        parser.error('Use a separate validation output directory.')
+    if not 1 <= args.frames <= 120000:
+        parser.error('Use a finite 1-120000-frame limit.')
+    output.mkdir(parents=True, exist_ok=True)
+    results, traces = [], []
+    renderers = ('SOFTWARE', 'GPU') if args.renderer == 'BOTH' else (args.renderer,)
+    for renderer in renderers:
+        scratch = output / renderer.lower()
+        scratch.mkdir(exist_ok=True)
+        capture = scratch / 'final.bmp'
+        capture.unlink(missing_ok=True)
+        (scratch / 'pregame.cfg').write_text(
+            'SFE_PREGAME_V15\nTIMING_MODE 0\nPRESENTATION_FPS 60\nDISPLAY_MODE 0\n'
+            'SHOW_FPS 0\nANTI_ALIASING 0\nSMOOTH_POLYS 0\nCROSSHAIR_COLOUR 0\n'
+            'EXPERIENCE 0\nRENDERER_MODE 0\nON_SCREEN_CONTROLS 0\nSWAP_FACE_BUTTONS 0\n'
+            'GOD_MODE 0\nMSU1_MUSIC 0\nRUMBLE 0\nMUSIC_VOLUME 0\nSFX_VOLUME 0\n'
+            'RENDER_SCALE 0\nFULLSCREEN 0\nWINDOW_WIDTH 640\nWINDOW_HEIGHT 480\n'
+            'ENHANCED_GRAPHICS 0\nRTX_LIGHTING 0\nTWO_D_FILTER 0\nVSYNC 0\n', encoding='utf-8')
+        env = os.environ.copy()
+        for key in list(env):
+            if key.startswith(('STARFOX_TEST_', 'STARFOX_CAPTURE_')):
+                del env[key]
+        env.update({
+            'STARFOX_ASSET_BUNDLE': str(assets), 'STARFOX_TEST_HIDDEN': '1',
+            'STARFOX_TEST_FRAMES': str(args.frames), 'STARFOX_TEST_DATA_DIRECTORY': str(scratch),
+            'STARFOX_TEST_EXPERIENCE': 'EX', 'STARFOX_TEST_MAP': 'LEVEL1_1',
+            'STARFOX_TEST_SKIP_PREROLL': '1', 'STARFOX_TEST_PREROLL_TICKS': '0',
+            'STARFOX_TEST_WINDOW_SIZE': '640x480', 'STARFOX_TEST_RENDERER': renderer,
+            'STARFOX_TEST_RENDER_SCALE': '1', 'STARFOX_TEST_PRESENTATION_FPS': '60',
+            'STARFOX_TEST_UNPACED': '1', 'STARFOX_TEST_COOP_REPLAY': str(replay),
+            'STARFOX_TEST_TIMING_MODE': 'UNLOCKED', 'STARFOX_TEST_GOD_MODE': '0',
+            'STARFOX_CAPTURE_PATH': str(capture), 'SDL_AUDIO_DRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy',
+        })
+        if args.effects:
+            env.update(STARFOX_TEST_ENHANCED='1', STARFOX_TEST_RTX_LIGHTING='1',
+                STARFOX_TEST_DYNAMIC_LIGHTING='1', STARFOX_TEST_BLOOM='1',
+                STARFOX_CAPTURE_DIR=str(scratch / 'frames'),
+                STARFOX_CAPTURE_START='9000', STARFOX_CAPTURE_INTERVAL='10000000')
+        for driver in ('HIDAPI', 'XINPUT', 'RAWINPUT', 'WGI', 'DINPUT', 'GAMEINPUT'):
+            env['SDL_JOYSTICK_' + driver] = '0'
+        started = time.monotonic()
+        with (scratch / 'stdout.log').open('w') as stdout, (scratch / 'stderr.log').open('w') as stderr:
+            try:
+                run = subprocess.run([str(exe)], cwd=exe.parent, env=env, stdout=stdout, stderr=stderr,
+                    timeout=300, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+                exit_code = run.returncode
+            except subprocess.TimeoutExpired:
+                exit_code = 'timeout'
+        log = (scratch / 'stderr.log').read_text(errors='replace')
+        trace = re.findall(r'^coop-replay tick=(\d+) state=([0-9a-f]+)', log, re.MULTILINE)
+        traces.append(trace)
+        selected = re.search(r'renderer-picker:.*actual=(\S+)', log)
+        actual = selected.group(1) if selected else None
+        result = {'renderer': renderer, 'actual_renderer': actual, 'effects': args.effects, 'exit_code': exit_code, 'capture': capture.is_file(),
+            'stage_clear': 'coop-replay clear=1 two_seen=1' in log,
+            'checkpoints': len(trace), 'final': trace[-1] if trace else None,
+            'seconds': round(time.monotonic() - started, 2)}
+        results.append(result)
+        print(json.dumps(result), flush=True)
+    if args.reference:
+        reference = re.findall(r'^coop-replay tick=(\d+) state=([0-9a-f]+)',
+            args.reference.read_text(errors='replace'), re.MULTILINE)
+        same = bool(reference) and all(trace == reference for trace in traces)
+        comparison = 'reference'
+    else:
+        same = bool(traces[0]) and all(trace == traces[0] for trace in traces)
+        comparison = 'software/gpu' if len(traces) == 2 else 'single run'
+    receipt = {'runs': results, 'identical_gameplay_trace': same, 'comparison': comparison}
+    (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps({'identical_gameplay_trace': same, 'comparison': comparison}), flush=True)
+    return 0 if same and all(r['exit_code'] == 0 and r['capture'] and r['stage_clear']
+        and r['actual_renderer'] == r['renderer'].lower() for r in results) else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

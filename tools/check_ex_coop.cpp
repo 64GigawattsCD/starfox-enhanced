@@ -1,4 +1,5 @@
 #include "starfox/input/buttons.hpp"
+#include "starfox/input/coop_replay.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/simulation/game_simulation.hpp"
 #include "starfox/timing/fixed_step.hpp"
@@ -18,8 +19,8 @@
 // Headless observation of the real EX strategies. Reads the user's existing
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
-    if (argc < 2 || argc > 5) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps]\n";
+    if (argc < 2) {
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--require-clear] [--pause-check] [--stalls]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -39,6 +40,27 @@ int main(int argc, char** argv) try {
     const std::string map = argc > 2 ? argv[2] : "LEVEL1_1";
     const auto max_ticks = argc > 3 ? std::stoul(argv[3]) : 6000UL;
     const auto fps = argc > 4 ? std::stoul(argv[4]) : 60UL;
+    std::string record_path, replay_path;
+    bool require_clear = false, pause_check = false, schedule_stalls = false;
+    for (int index = 5; index < argc; ++index) {
+        const std::string option = argv[index];
+        if (option == "--require-clear") require_clear = true;
+        else if (option == "--pause-check") pause_check = true;
+        else if (option == "--stalls") schedule_stalls = true;
+        else if ((option == "--record" || option == "--replay") && index + 1 < argc) {
+            (option == "--record" ? record_path : replay_path) = argv[++index];
+        } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
+    }
+    if (!record_path.empty() && !replay_path.empty())
+        throw std::runtime_error("Record and replay are mutually exclusive");
+    starfox::input::CoopReplay replay;
+    if (!replay_path.empty()) replay = starfox::input::load_coop_replay(replay_path, map, manifest);
+    std::ofstream recording;
+    if (!record_path.empty()) {
+        recording.open(record_path);
+        if (!recording) throw std::runtime_error("Cannot write input recording");
+        recording << "SFE_COOP_INPUT_V1 " << map << ' ' << manifest << '\n';
+    }
     if (!fps || fps > 480 || max_ticks > 100000) throw std::runtime_error("Invalid run limits");
     auto game = std::make_unique<starfox::simulation::GameSimulation>(
         rom, symbols, map, std::span<const std::uint8_t>{}, true);
@@ -73,17 +95,21 @@ int main(int argc, char** argv) try {
     starfox::timing::RasterPhaseClock clock;
     std::array<starfox::input::ButtonMask, 2> previous{};
     const auto first_player = game->player();
-    const std::array<std::array<const char*, 4>, 2> target_names{{
-        {"BOSS7HATCH_STRAT", "BOSS7LAUNCHERT_STRAT", "BOSS7LAUNCHERB_STRAT", "BOSS7C_STRAT"},
-        {"BOSS7LAUNCHERT_STRAT", "BOSS7LAUNCHERB_STRAT", "BOSS7HATCH_STRAT", "BOSS7C_STRAT"}}};
-    std::array<std::array<std::uint32_t, 4>, 2> target_strategies{};
+    const std::array<std::array<const char*, 13>, 2> target_names{{
+        {"BOSS7HATCH_STRAT", "BOSS7LAUNCHERT_STRAT", "BOSS7LAUNCHERB_STRAT", "BOSS7C_STRAT", "BOSS7C2_STRAT", "BOSS7B_STRAT", "BOSS7D_STRAT", "BOSS7E_STRAT", "BOSS7A_STRAT", "BOSS7ALLDEAD_STRAT", "BOSS7ALLDEADA_STRAT", "BOSS7ALLDEADB_STRAT", "BOSS7ALLDEADC_STRAT"},
+        {"BOSS7LAUNCHERT_STRAT", "BOSS7LAUNCHERB_STRAT", "BOSS7HATCH_STRAT", "BOSS7C_STRAT", "BOSS7C2_STRAT", "BOSS7B_STRAT", "BOSS7D_STRAT", "BOSS7E_STRAT", "BOSS7A_STRAT", "BOSS7ALLDEAD_STRAT", "BOSS7ALLDEADA_STRAT", "BOSS7ALLDEADB_STRAT", "BOSS7ALLDEADC_STRAT"}}};
+    std::array<std::array<std::uint32_t, 13>, 2> target_strategies{};
     for (unsigned player = 0; player < 2; ++player)
-        for (unsigned part = 0; part < 4; ++part)
+        for (unsigned part = 0; part < target_names[player].size(); ++part)
             target_strategies[player][part] = address(target_names[player][part]);
     unsigned long ticks{};
-    unsigned long both_active_ticks{};
-    bool boss_seen{}, boss_health_dropped{}, results_seen{};
+    unsigned long both_active_ticks{}, both_alive_ticks{}, independent_input_ticks{};
+    std::array<unsigned long, 2> movement_ticks{};
+    bool boss_seen{}, boss_health_dropped{}, boss_defeated{}, results_seen{};
     unsigned previous_boss_health{};
+    unsigned paused_ticks{};
+    bool pause_started{}, pause_completed{};
+    std::vector<std::uint8_t> paused_objects;
     std::cout << "tick,flow,p1,p1x,p1y,p2,p2x,p2y,p2hp,lives1,lives2,boss,maxboss,level_finished,map_cursor,state_checksum\n";
     const auto state_checksum = [&] {
         // Non-cryptographic replay checksum over canonical serialization,
@@ -94,11 +120,23 @@ int main(int argc, char** argv) try {
         return checksum;
     };
     for (unsigned long frame = 0; ticks < max_ticks && frame < max_ticks * fps; ++frame) {
-        const auto batch = clock.advance(static_cast<std::uint32_t>(fps));
+        if (schedule_stalls && frame % 127 == 126) continue;
+        auto batch = clock.advance(static_cast<std::uint32_t>(fps));
+        if (schedule_stalls && frame % 211 == 210) {
+            for (unsigned delayed = 0; delayed < 11; ++delayed) {
+                const auto recovered = clock.advance(static_cast<std::uint32_t>(fps));
+                batch.video_phases += recovered.video_phases;
+                batch.phase_fraction = recovered.phase_fraction;
+            }
+        }
         for (unsigned phase = 0; phase < batch.video_phases && ticks < max_ticks; ++phase) {
             game->present_frame();
             if (!game->logic_tick_ready()) continue;
             std::array<starfox::input::ButtonMask, 2> held{};
+            if (!replay_path.empty()) {
+                if (ticks >= replay.size()) throw std::runtime_error("Replay ended before the stage");
+                held = replay[ticks];
+            } else {
             if (ticks > 200) {
                 if (ticks % 6 != 5) held.fill(starfox::input::y);
                 // Deliberately different movement proves routing reaches ships.
@@ -113,7 +151,7 @@ int main(int argc, char** argv) try {
                     if (!game->objects().is_active(handles[player])) continue;
                     const auto& ship = game->objects().at(handles[player]);
                     int target_x = player ? 60 : -60;
-                    int target_y = -300;
+                    int target_y = -150;
                     bool found_target = false;
                     int target_z = ship.world_z;
                     for (const auto strategy : target_strategies[player]) {
@@ -129,13 +167,13 @@ int main(int argc, char** argv) try {
                         if (found_target) break;
                     }
                     if (found_target) {
-                        // Native world X increases toward screen-left. Aim using
-                        // ship angles, since distant weak points lie outside the
+                        // Weapon yaw has the opposite sign to world-X offset.
+                        // Aim using angles: distant weak points lie outside the
                         // player's movement box. Input changes both aim and position.
                         const int dz = static_cast<std::int16_t>(target_z - ship.world_z);
                         if (dz > 0) {
                             constexpr double angle_units = 256.0 / (2.0 * 3.141592653589793);
-                            const double yaw = std::atan2(double(target_x - ship.world_x), double(dz)) * angle_units;
+                            const double yaw = -std::atan2(double(target_x - ship.world_x), double(dz)) * angle_units;
                             const double pitch = std::atan2(double(target_y - ship.world_y), double(dz)) * angle_units;
                             const int current_yaw = static_cast<std::int8_t>(ship.rotation_y);
                             const int current_pitch = static_cast<std::int8_t>(ship.rotation_x);
@@ -145,12 +183,30 @@ int main(int argc, char** argv) try {
                             if (current_pitch > pitch + 0.5) held[player] |= starfox::input::down;
                         }
                     } else {
-                        if (ship.world_x < target_x - 12) held[player] |= starfox::input::left;
-                        if (ship.world_x > target_x + 12) held[player] |= starfox::input::right;
+                        if (ship.world_x < target_x - 12) held[player] |= starfox::input::right;
+                        if (ship.world_x > target_x + 12) held[player] |= starfox::input::left;
                         if (ship.world_y < target_y - 12) held[player] |= starfox::input::up;
                         if (ship.world_y > target_y + 12) held[player] |= starfox::input::down;
                     }
                 }
+            }
+            }
+            if (pause_check && replay_path.empty()) {
+                if (game->paused()) {
+                    held = {};
+                    if (paused_ticks >= 100) held[0] = starfox::input::start;
+                } else if (!pause_started && ticks >= 800 && ticks % 20 == 0) {
+                    held = {starfox::input::start, 0};
+                }
+            }
+            if (recording.is_open()) recording << ticks << ' ' << held[0] << ' ' << held[1] << '\n';
+            const std::array before_handles{first_player, object_handle(word("PLAYPTTWO"))};
+            std::array<starfox::simulation::GameObject, 2> before_objects{};
+            std::array<std::uint64_t, 2> before_generations{};
+            for (unsigned player = 0; player < 2; ++player) {
+                if (!game->objects().is_active(before_handles[player])) continue;
+                before_objects[player] = game->objects().at(before_handles[player]);
+                before_generations[player] = game->objects().generation(before_handles[player]);
             }
             const auto input = [&](unsigned player) {
                 return starfox::input::TickInput{held[player],
@@ -159,8 +215,29 @@ int main(int argc, char** argv) try {
             };
             const std::array secondary{input(1)};
             game->set_secondary_inputs(secondary);
+            const bool was_paused = game->paused();
             static_cast<void>(game->tick(input(0)));
+            if (pause_check) {
+                if (was_paused && paused_objects != game->objects().save_state())
+                    throw std::runtime_error("Gameplay objects moved during native pause/resume");
+                if (game->paused()) {
+                    if (!was_paused) paused_objects = game->objects().save_state();
+                    pause_started = true; ++paused_ticks;
+                }
+                else if (was_paused) pause_completed = true;
+            }
             previous = held;
+            for (unsigned player = 0; player < 2; ++player) {
+                const auto handle = before_handles[player];
+                if (ticks < 400 || !game->objects().is_active(handle)
+                    || game->objects().generation(handle) != before_generations[player]) continue;
+                const auto& after = game->objects().at(handle);
+                constexpr auto steering = starfox::input::left | starfox::input::right
+                    | starfox::input::up | starfox::input::down;
+                movement_ticks[player] += (held[player] & steering)
+                    && (after.world_x != before_objects[player].world_x
+                        || after.world_y != before_objects[player].world_y);
+            }
             ++ticks;
             const auto p1 = first_player;
             const auto p2 = object_handle(word("PLAYPTTWO"));
@@ -169,6 +246,10 @@ int main(int argc, char** argv) try {
                 && game->objects().is_active(p2);
             both_active_ticks += active1 && active2 && p1 != p2;
             const auto meter = game->peek_meter_state();
+            both_alive_ticks += active1 && active2 && p1 != p2
+                && !meter.player_one_dead && game->objects().at(p2).health > 0;
+            independent_input_ticks += active1 && active2 && p1 != p2 && held[0] != held[1];
+            if (boss_seen && previous_boss_health > 0 && meter.boss_health == 0) boss_defeated = true;
             if (meter.boss_max_health && meter.boss_health) boss_seen = true;
             if (boss_seen && previous_boss_health > meter.boss_health) boss_health_dropped = true;
             if (meter.boss_max_health && (!boss_seen || ticks % 500 == 0)) {
@@ -205,11 +286,27 @@ int main(int argc, char** argv) try {
         if (results_seen || game->flow_state() == starfox::simulation::GameFlowState::game_over) break;
     }
     std::cout << "observation ticks=" << ticks << " both_active_ticks=" << both_active_ticks
+        << " both_alive_ticks=" << both_alive_ticks
         << " boss_seen=" << boss_seen << " boss_health_dropped=" << boss_health_dropped
+        << " boss_defeated=" << boss_defeated
+        << " independent_input_ticks=" << independent_input_ticks
+        << " p1_movement_ticks=" << movement_ticks[0] << " p2_movement_ticks=" << movement_ticks[1]
         << " stage_results=" << results_seen << " state_checksum=" << std::hex
         << state_checksum() << std::dec << '\n';
-    // This is an audit probe, not yet a stage-clear acceptance test. Failure to
-    // instantiate two independently represented players is an explicit failure.
+    // Default mode remains observational. --require-clear additionally checks
+    // independent controls/movement, living players, boss defeat and results.
+    if (recording.is_open()) {
+        recording.flush();
+        if (!recording) throw std::runtime_error("Input recording write failed");
+    }
+    if (!replay_path.empty() && ticks != replay.size())
+        throw std::runtime_error("Replay length differs from the recorded clear");
+    if (pause_check) {
+        std::cerr << "pause-check paused_ticks=" << paused_ticks << " resumed=" << pause_completed << '\n';
+        if (!pause_completed || paused_ticks < 100) return 1;
+    }
+    if (require_clear) return both_alive_ticks && independent_input_ticks
+        && movement_ticks[0] && movement_ticks[1] && boss_defeated && results_seen ? 0 : 1;
     return both_active_ticks ? 0 : 1;
 } catch (const std::exception& error) {
     std::cerr << "EX co-op check: " << error.what() << '\n';

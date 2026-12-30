@@ -33,23 +33,65 @@ macro collisions, and MSVC's Windows-subsystem target uses mainCRTStartup.
 - Portable shader source tests: 3 passed.
 - Patch whitespace check: passed.
 
-## Co-op observations, not acceptance
+## Co-op stage verification
 
-The initial 6,000-tick LEVEL1_1 probe observed two different active object handles
-for 4,983 ticks, reached a boss and observed boss-health decreases. It did not
-reach stage results. Player death, exhausted lives, pointer identity, aiming
-and boss phases still require stronger checks before any stage-clear claim.
+The input-only pilot completed native EX LEVEL1_1 and its boss at tick 5,874.
+No invincibility, forced boss damage or stage-finish writes were used. The
+strict check observed boss defeat and stage results, 5,337 ticks with both
+players alive, 4,684 ticks with different inputs, and steering movement by
+both players. End-of-stage life counts were P1=3 and P2=4. EX removes P2's
+stage actor during the authored outro; this is separate from losing a life.
+
+The exact 5,874-tick input recording was replayed at 30, 120 and 240 FPS against
+the 60 FPS reference. All checkpoint rows and the final checksum matched:
+`c37e9a825f7f5d02`. The three replays took 14.08, 13.73 and 12.83 seconds.
+This proves the native simulation replay. The separate desktop checks below
+include host audio/render integration, so their full serialized-state checksum
+is compared within that runtime rather than against the headless probe.
+
+Hidden/silent GPU smoke also passed for Original and EX (2.39 and 1.78 seconds).
+Logs confirmed Vulkan on an NVIDIA GeForce RTX 3070, with GPU-resident native
+geometry/raster paths. Captures were inspected and matched the software smoke
+frames. This does not establish ray-tracing performance or whole-stage
+renderer equivalence.
 
 The virtual-controller suite initially stopped in an inherited Unicode-path
 fixture: SDL returned UTF-8, while the test treated that filename as an ANSI
 filesystem path on Windows. Inspection confirmed the other writer's sentinel
 file was intact. The fixture now converts from UTF-8 explicitly. The corrected entire suite passes, including the new hotplug checks.
 
+## Full desktop and pause/effects checks
+
+- The real desktop runtime consumed the same recording in software and Vulkan.
+  Both cleared at tick 5,874, exited 0, and produced inspected results captures.
+  All 59 checkpoint hashes matched; final checksum `88a1b2b90e52ded5`.
+  Wall times: software 63.95 seconds, Vulkan 112.06 seconds. These are finite
+  unpaced test durations, not a general performance benchmark.
+- A separate Vulkan run enabled the existing lighting, dynamic-lighting, bloom
+  and edge-filter switches. It cleared with the same 59 hashes in 104.00 seconds.
+  A bounded mid-boss capture showed both live health bars. Hardware ray-traced
+  shadows were not part of this check.
+- The native pause test froze complete object state for 100 paused ticks, including
+  intervening presentation phases, and resumed to a clear at tick 6,340.
+  Replaying those exact inputs at 240 FPS with delayed presentation batches
+  produced an identical trace and final checksum `77627d120169df5c`.
+- Replay-format tests reject wrong versions, maps/manifests, nonsequential ticks,
+  invalid masks, truncated data and overflowing trailing tokens.
+
+The desktop fixture initially omitted required settings fields and was rejected
+before gameplay. The corrected fixture writes a complete valid configuration and
+explicitly requests unlocked source timing. Existing short launch receipts above
+remain valid launch/render checks; their incomplete initial settings file fell
+back to defaults and must not be treated as proof of those requested preferences.
+
 ## Local evidence
 
 One scratch set is kept at
 C:/Users/Craig delancy/Documents/ChatGPT/Media/build/validation/starfox-fork.
 Key files: smoke/receipt.json, smoke/{original,ex}/final.png, state.log,
-controller.log, coop-60.csv, and metal-guard-payloads.json. Private assets and
-executables remain outside Git. Gameplay/renderer equivalence and stage/boss
-completion remain pending.
+controller.log, coop-record-60.csv, coop-stage.inputs, coop-replay-receipt.json,
+and metal-guard-payloads.json. Private assets and
+executables remain outside Git. Additional receipts: desktop-coop/receipt.json, desktop-coop-effects/receipt.json,
+coop-pause-receipt.json and coop-pause-final-240.csv. Physical-controller
+playtesting, whole-route completion and co-op in the other campaign packs remain
+pending. No human playtest or completed G01 goal is claimed.
