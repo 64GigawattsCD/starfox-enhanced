@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 8 combines authored actor placement, a radio line and trigger,
+Recipe version 9 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -135,3 +135,10 @@ trigger, four actors, native BOSS7 and its defeat objective. Load the dialogue
 entry first, then this encounter into a project importing MAP1_1B. Its native
 continuation is record-0313b8. This is a single mission example. Route outcomes and path-boss objectives are
 covered by the newer adapters in the format guide.
+
+For isolated upgrade regression work, `--upgrade-pickup laser|wireframe` inserts
+one native upgrade instead of the bomb/typed supply. Add
+`--repair-upgrade-collector` to select its pinned EX collector repair. These
+fixtures reproduce the P2 collection fixes and wireframe model fix documented in
+[the pickup audit](../../docs/PICKUP-ADAPTER-AUDIT.md). They are not additional
+typed supply/randomizer kinds; mixed upgrades and lifecycle policies remain open.

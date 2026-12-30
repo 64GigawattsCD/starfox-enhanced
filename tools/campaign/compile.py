@@ -59,6 +59,11 @@ def encode(project, image, manifest, symbols=None):
         from pickups import patches as pickup_patches
         authored,span=pickup_patches(project,image,symbols)
         add_program({'id':'ex-bomb-collector'},authored,span)
+    from pickups import UPGRADES,upgrade_patches
+    for mechanic in UPGRADES:
+        if mechanic in project['required_mechanics']:
+            for authored,span in upgrade_patches(project,image,symbols,mechanic):
+                add_program({'id':mechanic},authored,span)
     patches.sort(key=lambda p:p['offset'])
     output.extend(struct.pack("<I", len(patches)))
     for patch in patches:

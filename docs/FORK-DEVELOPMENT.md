@@ -818,3 +818,20 @@ final 8014b1b75077d366, with zero checkpoint/path errors. Receipts:
 supply-pools-receipt.json, supply-seed-{42,2}/native.log and
 supply-seed-42/desktop/receipt.json. Tests ran hidden and silent. Other pickup
 policies, calibrated difficulty and broad campaign seed playability remain open.
+
+### Native laser and wireframe collection repairs
+
+Recipe 9 adds reproducible raw upgrade fixtures and opt-in ex-laser-collector /
+ex-wireframe-collector capabilities. Both pickups reproduced the broken P2 lookup;
+wireframe also failed to change P2's model when P1 collected. Pinned, checked
+lookup repairs now pass isolated P1/P2 rewards, actual P2 wire model, pre/post
+state restoration and subsequent boss clears. Original and existing bomb packs
+remain unchanged. The enhanced probe distinguishes reward state from disappearance
+and rejects the unrepaired wireframe model even when shield flags are set.
+
+Both P2 recordings match 120-FPS/stalled replays and software/GPU at all seven
+checkpoints. All 16 baseline suites pass. Tests ran hidden and silent. The
+[pickup audit](PICKUP-ADAPTER-AUDIT.md) records exact sites, commands, receipts,
+shared-default-laser source evidence and remaining projectile/shield/lifecycle
+coverage. Transformed-P2 pickup lookup is an explicit remaining dependency for
+mixed supply randomization; these adapters do not yet add typed supply kinds.

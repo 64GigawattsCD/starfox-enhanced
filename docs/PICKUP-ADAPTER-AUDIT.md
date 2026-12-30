@@ -4,7 +4,9 @@ This audit narrows G06 pickup work using the existing local companion and the
 previously pinned EX source. The bomb fixture establishes P1 collection and
 exposes a P2 collection failure in unmodified EX; the opt-in repair below now
 passes both collectors. Seeded supply pools now select reviewed bomb/none slots
-within authored opportunity counts; other pickup types remain unexposed.
+within authored opportunity counts. Laser/wireframe now have opt-in collector
+repairs and isolated runtime coverage below; they remain outside typed supply
+choices pending the broader upgrade interaction/lifecycle checks.
 
 ## Checked inputs
 
@@ -297,3 +299,74 @@ fault-injected lifecycle tests; no new desktop renderer claim is made and no
 runtime or campaign-pack bytes changed. The tested bomb matrix now supports
 implementing its typed supply option; it does not establish policies for other
 pickup types, ship models or whole campaign resource balance.
+
+## Laser and wireframe collector repairs
+
+The next native fixtures replace only the bomb spawn with ITEM_7/ITEM7_ISTRAT
+or ITEM_6/ITEM6_ISTRAT, at the same (0,-150,1600) position. Both unrepaired
+P2 runs reach a close item delta (26,-4,4) at 560 while P1 stays (349,9,124)
+away, then lose the item at 572 without reward. Both stages still clear at 649;
+the collection assertion correctly fails. P1 collects both at 560. Laser changes
+PSHIPFLAGS2 from 0 to 1. Wireframe changes both players' wire flags to 2, both
+shield fields to 1 and CURR_SHIP from 0 to 1, but leaves P2's model at 0xb3c4.
+The final probe rejects that incomplete wireframe outcome despite its flags.
+
+Two separate, explicit EX capabilities repair the pinned instructions:
+
+| Mechanic | Native sites, 50 bytes each | Scope |
+|---|---|---|
+| ex-laser-collector | 0x13cc92 | ITEM7 P2 collection lookup |
+| ex-wireframe-collector | 0x13c102, 0x13c26c | ITEM6 P2 collection and model-change lookups |
+
+Each accepts the normal P2 shape, otherwise restarts the native search for the
+alternate Arwing shape. Expected bytes, strategy addresses, search symbols,
+manifest and CRC are checked before compilation. Conflicting patches reject.
+Original rejects these capabilities. Native proximity checks, weapon/wing-repair
+selection, shield behavior, sound and item removal remain in control. Existing
+bomb repair bytes and its recorded gameplay trace remain unchanged.
+
+Reproduce with recipe 9 (omit --repair-upgrade-collector for the negative fixture):
+
+```text
+python tools/campaign/example.py ASSETS.BIN NEW-LASER --id ex-upgrade-laser --upgrade-pickup laser --repair-upgrade-collector
+python tools/campaign/example.py ASSETS.BIN NEW-WIREFRAME --id ex-upgrade-wireframe --upgrade-pickup wireframe --repair-upgrade-collector
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign NEW-LASER/campaign.sfcp --upgrade-pickup laser --pickup-player 2 --observe-path-boss BOSS_A_1 --require-clear --record P2.inputs
+```
+
+Use wireframe in both paths/options for its run, and --pickup-player 1 for P1.
+The probe steers with controller input only, checks isolated contact before the
+item moves/removes, requires the native reward transition, and restores saved
+state exactly before and after collection. Wireframe additionally requires P2's
+actual WIREPLAYERTWO model (0x9f08). It is not a shield-damage or projectile test.
+
+| Repaired case | Collection / clear tick | Native final state |
+|---|---|---|
+| Laser P1 | 560 / 647 | cc14ab0f5dead7f1 |
+| Laser P2 | 559 / 645 | eb5d87342d80ed24 |
+| Wireframe P1 | 560 / 647 | 3d63aa1eff033a66 |
+| Wireframe P2 | 559 / 650 | f46271ada0f913a2 |
+
+Both P2 recordings reproduce at 120 FPS with stalls. Software/GPU traces agree
+at seven checkpoints each, with no checkpoint/path errors: laser final
+2bf0cbf7ad9b1f40 and wireframe b9e3b3a5fbcc5ae1. The recipes exactly reproduce
+the tested 940-byte laser and 1052-byte wireframe packs (unrepaired 832/836).
+All 16 baseline suites pass, including Original/source-only rejection and
+changed-instruction/binding guards. Receipts in the existing validation tree:
+upgrade-{laser,wireframe}/{player-1.log,player-2.log,repaired-player-1.log,
+repaired-player-2.log,repaired-replay.log,desktop/receipt.json},
+upgrade-wireframe/unrepaired-model-replay.log, upgrade-bomb-regression.log and
+upgrade-baseline.log. upgrade-compile-receipt.json also verifies all adapters
+compile together and every upgrade repair site rejects a conflicting field edit.
+The earlier wireframe P1 log checked flags only; the
+unrepaired-model replay is the authoritative negative for the final observer.
+All runs were hidden and silent.
+
+Laser ownership needs care: GASTRATS passes P2's WEAPONNUMBERPTWO into the shared
+DOFIREPLEASE routine; GSTRATS's normal-weapon branch reads P1's double/beam flags.
+That supports a shared default-weapon interpretation, not independent laser
+levels. Runtime projectile behavior, beam progression, wing damage, nondefault
+weapons, repeated/missed upgrades, dead/removed P2 and shield exhaustion/restoration
+still need coverage. The lookup repair accepts only the two reviewed Arwing
+shapes; a P2 already transformed to wireframe or another ship needs a broader
+collector policy before mixed pickup randomization. These fixtures do not close
+whole-campaign upgrade balance or expose new typed supply kinds.

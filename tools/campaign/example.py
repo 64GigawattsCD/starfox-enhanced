@@ -8,7 +8,7 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=8
+RECIPE_VERSION=9
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
@@ -16,7 +16,12 @@ BASE_CRC32=3852125214
 TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 
 def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=False, bomb_pickup=False,
-          repair_bomb_collector=False, supply=None, supply_pools=False):
+          repair_bomb_collector=False, supply=None, supply_pools=False,
+          upgrade_pickup=None, repair_upgrade_collector=False):
+    require(upgrade_pickup in (None,'laser','wireframe'),'upgrade_pickup','choose laser or wireframe')
+    require(not upgrade_pickup or (not bomb_pickup and supply is None),'upgrade_pickup','choose one pickup fixture')
+    require(not repair_upgrade_collector or upgrade_pickup is not None,
+            'repair_upgrade_collector','choose an upgrade fixture before its repair')
     require(supply in (None,'bomb','none'),'supply','choose bomb or none')
     require(not (bomb_pickup and supply is not None),'supply','choose the raw regression pickup or typed supply, not both')
     require(not supply_pools or supply is not None,'supply_pools','add --supply bomb or none before adding supply pools')
@@ -71,14 +76,18 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
         {'id':'formation-radio','op':'say','dialogue':'formation-check','channel':1},
         {'id':'radio-spacing','op':'wait-distance','distance':3000}]
     project['map_programs']=[encounter]
-    if bomb_pickup or supply is not None:
+    if bomb_pickup or supply is not None or upgrade_pickup:
         commands=encounter['commands']
         at=next(i for i,c in enumerate(commands) if c['id']=='approach-boss')
         command=dict(id='supply-item',x=0,y=-150,z=1600,delay=0)
         command.update(dict(op='spawn-native',shape='ITEM_5',strategy='ITEM5_ISTRAT') if supply is None
                        else dict(op='spawn-pickup',kind=supply))
+        if upgrade_pickup:
+            number=7 if upgrade_pickup=='laser' else 6
+            command.update(shape=f'ITEM_{number}',strategy=f'ITEM{number}_ISTRAT')
         commands.insert(at,command)
     if repair_bomb_collector or supply is not None:project['required_mechanics'].append('ex-bomb-collector')
+    if repair_upgrade_collector:project['required_mechanics'].append(f'ex-{upgrade_pickup}-collector')
     if enemy_pools:project['enemy_pools']=template('enemy-pools.json')
     if supply_pools:project['supply_pools']=template('supply-pools.json')
     project['dialogue']=[{'id':'formation-check','table':'MESSAGES','index':1,'text':'STAY TOGETHER!'}]
@@ -87,6 +96,7 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
     packed=encode(project,image,manifest,symbols)
     report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,'boss':boss,
             'bomb_pickup':bomb_pickup,'repair_bomb_collector':repair_bomb_collector or supply is not None,'supply':supply,'supply_pools':supply_pools,
+            'upgrade_pickup':upgrade_pickup,'repair_upgrade_collector':repair_upgrade_collector,
             'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
             'pack_bytes':len(packed),'pack_sha256':hashlib.sha256(packed).hexdigest(),
             'imported_records':len(source_records),'imported_field_patches':0,
@@ -106,10 +116,13 @@ def main():
     parser.add_argument('--repair-bomb-collector',action='store_true',help='Opt into the pinned EX P2 bomb lookup repair')
     parser.add_argument('--supply',choices=('bomb','none'),help='Add a typed supply slot with the reviewed EX collector adapter')
     parser.add_argument('--supply-pools',action='store_true',help='Add the example supply count limits for seeded selection')
+    parser.add_argument('--upgrade-pickup',choices=('laser','wireframe'),help='Insert a native upgrade regression fixture; not a randomizer template')
+    parser.add_argument('--repair-upgrade-collector',action='store_true',help='Opt into the selected upgrade lookup repair')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
-        project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup,args.repair_bomb_collector,args.supply,args.supply_pools)
+        project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup,args.repair_bomb_collector,args.supply,args.supply_pools,
+                                   args.upgrade_pickup,args.repair_upgrade_collector)
         args.output.mkdir(parents=True,exist_ok=False)
         (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
         (args.output/'campaign.sfcp').write_bytes(packed)

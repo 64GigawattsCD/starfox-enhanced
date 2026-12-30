@@ -44,7 +44,7 @@ Required root fields (unknown keys are rejected):
 | id | Stable lowercase campaign ID, 1–64 characters; letters, digits, underscore and hyphen |
 | title, revision | Display title, positive 32-bit content revision |
 | base | experience (original/ex), manifest, crc32 and size of the selected base image |
-| required_mechanics | Implemented dependencies: native-map, native-path, native-path-program, native-map-program; EX additionally supports ex-two-player, native-dialogue, native-route and ex-bomb-collector |
+| required_mechanics | Implemented dependencies: native-map, native-path, native-path-program, native-map-program; EX additionally supports ex-two-player, native-dialogue, native-route, ex-bomb-collector, ex-laser-collector and ex-wireframe-collector |
 | players | Unique supported player counts, 1 and/or 2; 2 requires ex-two-player |
 | entry | Existing mission ID |
 | missions | Up to 256 missions; stable IDs, start_symbol, exits and records |
@@ -806,5 +806,5 @@ a referenced slot requires repairing its pool first. Stale drafts cannot overwri
 pool changes. Seeded variation displays every selected kind and count against
 its limits. Changing settings invalidates the review and save action. Saving
 creates a separate project/report and leaves the open authoring source unchanged.
-Recipe 8 --supply bomb --supply-pools supplies the reviewed example. Other pickup
+Recipe 9 --supply bomb --supply-pools supplies the reviewed example. Other pickup
 types and broader campaign balance/playability remain outside this adapter.

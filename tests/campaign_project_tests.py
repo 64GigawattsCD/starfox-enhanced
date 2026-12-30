@@ -118,6 +118,52 @@ class CampaignProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(project.ProjectError,'unsupported EX layout'):
             pickups.patches(p,before,symbols)
 
+    def test_upgrade_adapters_require_ex_and_companion(self):
+        for mechanic in ('ex-laser-collector','ex-wireframe-collector'):
+            p=fixture();p['required_mechanics'].append(mechanic)
+            project.validate(p)
+            with self.assertRaisesRegex(project.ProjectError,'existing asset companion'):
+                project.compile_patches(p)
+            p['base']['experience']='original';p['players']=[1]
+            p['required_mechanics'].remove('ex-two-player')
+            with self.assertRaisesRegex(project.ProjectError,'adapter unavailable: '+mechanic):
+                project.validate(p)
+
+    def test_upgrade_adapters_reject_changed_sites_and_bindings(self):
+        import pickups
+        from native import offset
+        for mechanic,(name,strategy,sites) in pickups.UPGRADES.items():
+            p=fixture();p['base'].update(manifest=pickups.MANIFEST,crc32=pickups.CRC32)
+            symbols={name:[strategy],'FIND_OBJECT_L':[0x0fea47],'ALLST':[0x152a],
+                     'FOBJ':[0x17b9],'PLAYERTWO1':[0xb3c4],'PLAYER2SHPARWING':[0xcbc0]}
+            image=bytearray(0xa0000)
+            for start,failure in sites:
+                expected=bytearray(pickups.EXPECTED)
+                expected[27:30]=failure.to_bytes(3,'little')
+                expected[47:50]=failure.to_bytes(3,'little')
+                at=offset(start,len(image));image[at:at+50]=expected
+            before=bytes(image)
+            patches=pickups.upgrade_patches(p,image,symbols,mechanic)
+            self.assertEqual(image,before)
+            self.assertEqual(len(patches),1 if mechanic=='ex-laser-collector' else 2)
+            for (authored,span),(start,failure) in zip(patches,sites):
+                at=offset(start,len(image));self.assertEqual(span,(at,at+50))
+                replacement=bytes.fromhex(authored[0]['replacement'])
+                self.assertEqual(len(replacement),50)
+                self.assertEqual(replacement[-8:],bytes.fromhex('e220d0045c')+failure.to_bytes(3,'little'))
+                changed=bytearray(before);changed[at+20]^=1
+                with self.assertRaisesRegex(project.ProjectError,'instructions differ'):
+                    pickups.upgrade_patches(p,changed,symbols,mechanic)
+            for key in symbols:
+                bad=copy.deepcopy(symbols);bad[key]=[]
+                with self.subTest(mechanic=mechanic,symbol=key),self.assertRaises(project.ProjectError):
+                    pickups.upgrade_patches(p,before,bad,mechanic)
+            with self.assertRaisesRegex(project.ProjectError,'symbols are required'):
+                pickups.upgrade_patches(p,before,None,mechanic)
+            p['base']['crc32']^=1
+            with self.assertRaisesRegex(project.ProjectError,'unsupported EX layout'):
+                pickups.upgrade_patches(p,before,symbols,mechanic)
+
     def test_field_bounds_alignment_overlap_and_types(self):
         for changes in [{"value": 513}, {"value": -516}, {"value": 3}, {"value": True},
                         {"width": 4}, {"offset": 6, "width": 2}, {"scale": 0}, {"signed": 1}]:

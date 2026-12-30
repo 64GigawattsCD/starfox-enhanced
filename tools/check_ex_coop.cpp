@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -38,6 +38,7 @@ int main(int argc, char** argv) try {
     std::string record_path, replay_path, campaign_path, observed_boss_shape, observed_component_shapes;
     unsigned expected_component_groups=1;
     unsigned bomb_pickup_player{};
+    std::string upgrade_pickup;
     std::string bomb_outcome="collect";
     bool bomb_alternate_ship{};
     std::vector<unsigned long> bomb_p2_knockout_ticks;
@@ -51,6 +52,11 @@ int main(int argc, char** argv) try {
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
         if (option == "--require-clear") require_clear = true;
+        else if(option=="--upgrade-pickup" && index+1<argc) {
+            upgrade_pickup=argv[++index];
+            if(upgrade_pickup!="laser" && upgrade_pickup!="wireframe")
+                throw std::runtime_error("Upgrade pickup must be laser or wireframe");
+        }
         else if(option=="--bomb-alternate-ship") bomb_alternate_ship=true;
         else if(option=="--bomb-p2-removed") bomb_p2_expect_removed=true;
         else if(option=="--bomb-p2-knockout-at" && index+1<argc) {
@@ -66,7 +72,7 @@ int main(int argc, char** argv) try {
             if(bomb_outcome!="collect" && bomb_outcome!="capped" && bomb_outcome!="miss" && bomb_outcome!="absent")
                 throw std::runtime_error("Bomb outcome must be collect, capped, miss or absent");
         }
-        else if(option=="--bomb-pickup-player" && index+1<argc) {
+        else if((option=="--bomb-pickup-player" || option=="--pickup-player") && index+1<argc) {
             const std::string player=argv[++index];
             if(player!="1" && player!="2") throw std::runtime_error("Bomb pickup player must be 1 or 2");
             bomb_pickup_player=player=="1"?1:2;
@@ -98,6 +104,9 @@ int main(int argc, char** argv) try {
         } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
     }
     std::optional<starfox::campaign::Pack> campaign_pack;
+    if(!upgrade_pickup.empty() && (!bomb_pickup_player || bomb_outcome!="collect"
+        || bomb_alternate_ship || !bomb_p2_knockout_ticks.empty() || bomb_p2_expect_removed))
+        throw std::runtime_error("Upgrade observation requires a pickup player and no bomb-specific setup/outcome");
     if(bomb_outcome!="collect" && !bomb_pickup_player)
         throw std::runtime_error("Bomb outcome requires a pickup player");
     if(bomb_alternate_ship && !bomb_pickup_player)
@@ -208,6 +217,12 @@ int main(int argc, char** argv) try {
     unsigned component_meter_max{},component_meter_checks{};
     unsigned completed_component_groups{};
     bool bomb_verified{};
+    const auto pickup_strategy=address(upgrade_pickup=="laser"?"ITEM7_STRAT"
+        :upgrade_pickup=="wireframe"?"ITEM6_STRAT":"ITEM5_STRAT");
+    const auto upgrade_state=[&] {
+        return std::array<unsigned,6>{byte("PSHIPFLAGS2"),byte("PSHIPFLAGS3"),
+            byte("PTWOSHIPFLAGS2"),byte("SHIELDUP"),byte("SHIELDUPTWO"),byte("CURR_SHIP")};
+    };
     bool pickup_before_restored{},pickup_seen_ahead{};
     std::array<unsigned,2> pickup_initial_bombs{};
     std::array<std::array<int,2>,2> pickup_previous_positions{};
@@ -366,11 +381,13 @@ int main(int argc, char** argv) try {
             std::array<unsigned,2> bombs_before{};
             std::array<std::array<int,3>,2> pickup_deltas{};
             int pickup_step_z{};
+            std::array<unsigned,6> upgrade_before{};
             if(bomb_pickup_player && !bomb_verified) {
+                if(!upgrade_pickup.empty()) upgrade_before=upgrade_state();
                 bombs_before={word("SPECWEPCNTONE"),word("SPECCNTTWO")};
                 for(const auto handle:game->objects().active_handles()) {
                     const auto& item=game->objects().at(handle);
-                    if(item.strategy_address!=address("ITEM5_STRAT")) continue;
+                    if(item.strategy_address!=pickup_strategy) continue;
                     if(bomb_outcome=="absent") throw std::runtime_error("Unexpected native bomb pickup in absent-supply fixture");
                     pickup_handle=handle;pickup_generation=game->objects().generation(handle);
                     if(handle==previous_pickup_handle && pickup_generation==previous_pickup_generation)
@@ -410,6 +427,11 @@ int main(int argc, char** argv) try {
                 }
             }
             if(pickup_handle && !pickup_before_restored) {
+                if(!upgrade_pickup.empty()) {
+                    std::cerr<<"upgrade-before kind="<<upgrade_pickup<<" flags2,flags3,p2flags2,shield1,shield2,ship=";
+                    for(const auto value:upgrade_before) std::cerr<<value<<',';
+                    std::cerr<<'\n';
+                }
                 const auto saved=game->save_state();game=game->restored_state(saved);
                 if(game->save_state()!=saved) throw std::runtime_error("Pre-pickup state round-trip mismatch");
                 pickup_before_restored=true;
@@ -461,7 +483,55 @@ int main(int argc, char** argv) try {
                     bomb_p2_revived=true;++bomb_p2_revivals;std::cerr<<"p2-native-revived tick="<<ticks+1<<'\n';
                 }
             }
-            if(bomb_pickup_player && pickup_handle) {
+            if(bomb_pickup_player && pickup_handle && !upgrade_pickup.empty()) {
+                const auto after=upgrade_state();
+                const bool item_changed=!game->objects().is_active(pickup_handle)
+                    || game->objects().generation(pickup_handle)!=pickup_generation
+                    || game->objects().at(pickup_handle).strategy_address!=pickup_strategy;
+                const bool flash=game->objects().is_active(pickup_handle)
+                    && game->objects().generation(pickup_handle)==pickup_generation
+                    && game->objects().at(pickup_handle).strategy_address==address("FLASHPLAYER_STRAT");
+                const auto double_mask=address("PSF2_DOUBLASER"),beam_mask=address("PSF3_BEAMBALL");
+                const auto wire_mask=address("PSF2_WIRESHIP"),wire_two_mask=address("PTWOSF2_WIRESHIP");
+                // Verify native reward state, not merely disappearance. These
+                // flags do not by themselves establish projectile or shield behavior.
+                const bool laser_reward=!(upgrade_before[0]&double_mask)?(after[0]&double_mask)!=0
+                    :!(upgrade_before[1]&beam_mask) && (after[1]&beam_mask);
+                const bool wire_reward=!(upgrade_before[0]&wire_mask) && !(upgrade_before[2]&wire_two_mask)
+                    && (after[0]&wire_mask) && (after[2]&wire_two_mask) && after[3]==1 && after[4]==1;
+                const auto upgrade_p2=second_player();
+                const bool wire_model=game->objects().is_active(upgrade_p2)
+                    && game->objects().at(upgrade_p2).shape==address("WIREPLAYERTWO");
+                if(item_changed) {
+                    std::cerr<<"upgrade-transition kind="<<upgrade_pickup<<" tick="<<ticks+1<<" before=";
+                    for(const auto value:upgrade_before) std::cerr<<value<<',';
+                    std::cerr<<" after=";for(const auto value:after) std::cerr<<value<<',';
+                    const auto p2=second_player();
+                    std::cerr<<" p2-shape="<<std::hex<<(game->objects().is_active(p2)?game->objects().at(p2).shape:0)
+                        <<" expected-wire-shape="<<address("WIREPLAYERTWO")<<std::dec<<'\n';
+                }
+                if(item_changed && (upgrade_pickup=="laser"?(flash && laser_reward):(wire_reward && wire_model))) {
+                    for(unsigned player=0;player<2;++player) {
+                        if(!game->objects().is_active(before_handles[player])
+                            || game->objects().generation(before_handles[player])!=before_generations[player]) continue;
+                        const auto& ship=game->objects().at(before_handles[player]);
+                        const auto& before=before_objects[player];const auto [dx,dy,dz]=pickup_deltas[player];
+                        pickup_near[player]|=std::abs(dx)<=60+std::abs(int(ship.world_x)-before.world_x)
+                            && std::abs(dy)<=60+std::abs(int(ship.world_y)-before.world_y)
+                            && std::abs(dz)<=120+pickup_step_z+std::abs(int(ship.world_z)-before.world_z);
+                        std::cerr<<"upgrade-contact tick="<<ticks+1<<" player="<<player+1
+                            <<" before-delta="<<dx<<','<<dy<<','<<dz<<'\n';
+                    }
+                    if(!pickup_near[bomb_pickup_player-1] || pickup_near[2-bomb_pickup_player])
+                        throw std::runtime_error("Upgrade reward without isolated intended collector contact");
+                    bomb_verified=true;
+                    const auto saved=game->save_state();game=game->restored_state(saved);
+                    if(game->save_state()!=saved) throw std::runtime_error("Post-upgrade state round-trip mismatch");
+                    std::cerr<<"upgrade-collected kind="<<upgrade_pickup<<" player="<<bomb_pickup_player
+                        <<" tick="<<ticks+1<<" native-reward=1 state-roundtrip=1\n";
+                }
+            }
+            if(bomb_pickup_player && pickup_handle && upgrade_pickup.empty()) {
                 const std::array<unsigned,2> bombs_after{word("SPECWEPCNTONE"),word("SPECCNTTWO")};
                 const bool item_changed=!game->objects().is_active(pickup_handle)
                     || game->objects().generation(pickup_handle)!=pickup_generation
@@ -743,7 +813,8 @@ int main(int argc, char** argv) try {
         if (!pause_completed || paused_ticks < 100) return 1;
     }
     if(require_clear && bomb_pickup_player && bomb_outcome!="absent" && !bomb_verified)
-        throw std::runtime_error("Expected bomb outcome was not observed: "+bomb_outcome);
+        throw std::runtime_error(upgrade_pickup.empty()?"Expected bomb outcome was not observed: "+bomb_outcome
+            :"Expected native upgrade collection was not observed: "+upgrade_pickup);
     if(require_clear && !bomb_p2_knockout_ticks.empty()
         && (bomb_p2_knockouts!=bomb_p2_knockout_ticks.size() || bomb_p2_deaths!=bomb_p2_knockouts
             || (bomb_p2_expect_removed?(!bomb_p2_removed || bomb_p2_revivals+1!=bomb_p2_knockouts)
