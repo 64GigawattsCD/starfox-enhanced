@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--laser-progression] [--laser-wing-repair-at TICK] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--laser-progression] [--laser-wing-repair-at TICK] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -42,6 +42,7 @@ int main(int argc, char** argv) try {
     bool pickup_after_wireframe{},wireframe_phase_done{};
     bool check_pickup_identity{};
     bool laser_progression{};
+    bool check_wireframe_shields{};unsigned wireframe_shield_checks{};
     unsigned laser_collections{},laser_fire_checks{};
     std::optional<unsigned long> laser_wing_fault_tick;
     bool wing_fault_injected{},wing_broken_seen{},wing_upgrade_lost{},wing_repair_started{},wing_repaired{};
@@ -66,6 +67,7 @@ int main(int argc, char** argv) try {
             laser_wing_fault_tick=std::stoul(value);
             if(*laser_wing_fault_tick>=max_ticks) throw std::runtime_error("Wing-damage tick exceeds run limit");
         }
+        else if(option=="--check-wireframe-shields") check_wireframe_shields=true;
         else if(option=="--laser-progression") laser_progression=true;
         else if(option=="--check-pickup-identity") check_pickup_identity=true;
         else if(option=="--pickup-after-wireframe") pickup_after_wireframe=true;
@@ -123,6 +125,8 @@ int main(int argc, char** argv) try {
     std::optional<starfox::campaign::Pack> campaign_pack;
     if(laser_wing_fault_tick && (upgrade_pickup!="laser" || !bomb_pickup_player || pickup_after_wireframe))
         throw std::runtime_error("Wing-repair check requires a laser collector without wireframe setup");
+    if(check_wireframe_shields && (upgrade_pickup!="wireframe" || !bomb_pickup_player))
+        throw std::runtime_error("Shield check requires a wireframe collector");
     if(laser_progression && (upgrade_pickup!="laser" || !bomb_pickup_player))
         throw std::runtime_error("Laser progression requires a laser pickup and collector");
     if(pickup_after_wireframe && (bomb_pickup_player!=2 || upgrade_pickup=="wireframe"
@@ -371,6 +375,89 @@ int main(int argc, char** argv) try {
             ++laser_fire_checks;
         }
         if(game->save_state()!=saved) throw std::runtime_error("Firing branches changed the main simulation");
+    };
+    const auto check_shields=[&] {
+        const auto saved=game->save_state();
+        for(unsigned player=0;player<2;++player) {
+            auto branch=game->restored_state(saved);
+            const auto read=[&](const char* name){return branch->map().read_native_byte(address(name));};
+            const auto p2=object_handle(branch->map().read_native_word(address("PLAYPTTWO")));
+            const auto target=player?p2:branch->player();
+            const auto body=player?p2:object_handle(branch->map().read_native_word(address("PCBOXOBJ_B")));
+            if(!branch->objects().is_active(target) || !branch->objects().is_active(body))
+                throw std::runtime_error("Missing shield collision target");
+            const auto hp=branch->objects().at(body).health;
+            const auto counter=player?"PTWONUMHITS":"PNUMHITS";
+            const auto other_counter=player?"PNUMHITS":"PTWONUMHITS";
+            const auto flags=player?"PTWOSHIPFLAGS2":"PSHIPFLAGS2";
+            const auto mask=address(player?"PTWOSF2_WIRESHIP":"PSF2_WIRESHIP");
+            const auto other_flags=player?"PSHIPFLAGS2":"PTWOSHIPFLAGS2";
+            const auto other_mask=address(player?"PSF2_WIRESHIP":"PTWOSF2_WIRESHIP");
+            const auto obstacle=branch->objects().allocate_after();
+            if(!obstacle || read(counter) || read(other_counter) || !(read(flags)&mask))
+                throw std::runtime_error("Shield branch requires fresh shields and a contact object");
+            branch->objects().at(obstacle).health=1;
+            branch->objects().at(obstacle).attack_power=8;
+            for(unsigned hit=1;hit<=3;++hit) {
+                branch->objects().at(target).collision_object=obstacle;
+                branch->objects().at(body).collision_count=1;
+                branch->map().call_native_object_routine(address(player?"PLAYERTWOCOL_ISTRAT":"PLAYERCOLL_ISTRAT"),
+                    target,0x7e,0x24,1'000'000);
+                if(!player) {
+                    branch->objects().at(body).collision_object=obstacle;
+                    branch->map().call_native_object_routine(address("PCOLB_ISTRAT"),body,0x7e,0x24,1'000'000);
+                }
+                std::cerr<<"shield-contact player="<<player+1<<" hit="<<hit<<" count="<<unsigned(read(counter))
+                    <<" hp="<<unsigned(branch->objects().at(body).health)<<'\n';
+                if(read(counter)!=hit || read(other_counter) || branch->objects().at(body).health!=hp)
+                    throw std::runtime_error("Native shield contact did not isolate hit accounting and protect health");
+            }
+            static_cast<void>(branch->objects().remove(obstacle));
+            unsigned expired_at{};
+            for(unsigned step=1;step<=60;++step) {
+                do {branch->present_frame();} while(!branch->logic_tick_ready());
+                const std::array<starfox::input::TickInput,1> secondary{};branch->set_secondary_inputs(secondary);
+                static_cast<void>(branch->tick({}));
+                if(!(read(flags)&mask)) {expired_at=step;break;}
+            }
+            const auto shape=branch->objects().at(target).shape;
+            std::cerr<<"shield-expiry player="<<player+1<<" steps="<<expired_at<<" shape="<<std::hex<<shape<<std::dec<<'\n';
+            if(!expired_at || read(player?"SHIELDUPTWO":"SHIELDUP") || !(read(other_flags)&other_mask)
+                || (player?shape!=address("PLAYERTWO1"):read("CURR_SHIP")!=0))
+                throw std::runtime_error("Native shield expiry did not restore the selected ship independently");
+            // Positive damage control: the same AP contact must hurt after expiry.
+            const auto damage_object=branch->objects().allocate_after();
+            if(!damage_object) throw std::runtime_error("No slot for unshielded damage control");
+            branch->objects().at(damage_object).health=1;
+            branch->objects().at(damage_object).attack_power=8;
+            const auto unshielded_hp=branch->objects().at(body).health;
+            branch->objects().at(body).collision_object=damage_object;
+            branch->objects().at(body).collision_count=1;
+            branch->map().call_native_object_routine(address(player?"PLAYERTWOCOL_ISTRAT":"PCOLB_ISTRAT"),
+                body,0x7e,0x24,1'000'000);
+            const auto damaged_hp=branch->objects().at(body).health;
+            std::cerr<<"shield-damage-control player="<<player+1<<" hp="<<unsigned(unshielded_hp)
+                <<"->"<<unsigned(damaged_hp)<<'\n';
+            if(damaged_hp>=unshielded_hp) throw std::runtime_error("Unshielded contact did not damage the native target");
+            static_cast<void>(branch->objects().remove(damage_object));
+            const auto supply=branch->objects().allocate_after();
+            if(!supply) throw std::runtime_error("No slot for shield restoration contact");
+            auto& item=branch->objects().at(supply);
+            const auto& collector=branch->objects().at(target);
+            item.shape=static_cast<std::uint16_t>(address("ITEM_6"));
+            item.strategy_address=address("ITEM6_STRAT");
+            item.world_x=collector.world_x;item.world_y=collector.world_y;item.world_z=collector.world_z;
+            branch->map().call_native_object_routine(address("ITEM6_STRAT"),supply,0x7e,0x24,1'000'000);
+            if(read(counter) || read(other_counter) || !(read(flags)&mask) || !(read(other_flags)&other_mask)
+                || read("SHIELDUP")!=1 || read("SHIELDUPTWO")!=1 || read("CURR_SHIP")!=1
+                || branch->objects().at(p2).shape!=address("WIREPLAYERTWO"))
+                throw std::runtime_error("Native wireframe pickup did not restore both shields and reset hit counters");
+            std::cerr<<"shield-restored collector="<<player+1<<" counters=0,0 shields=1,1 models=wire\n";
+            const auto state=branch->save_state();branch=branch->restored_state(state);
+            if(branch->save_state()!=state) throw std::runtime_error("Shield expiry state round-trip mismatch");
+            ++wireframe_shield_checks;
+        }
+        if(game->save_state()!=saved) throw std::runtime_error("Shield branches changed the main simulation");
     };
     for (unsigned long frame = 0; ticks < max_ticks && frame < max_ticks * fps; ++frame) {
         if (schedule_stalls && frame % 127 == 126) continue;
@@ -718,6 +805,7 @@ int main(int argc, char** argv) try {
                     if(game->save_state()!=saved) throw std::runtime_error("Post-upgrade state round-trip mismatch");
                     std::cerr<<"upgrade-collected kind="<<current_upgrade<<" player="<<bomb_pickup_player
                         <<" tick="<<ticks+1<<" native-reward=1 state-roundtrip=1\n";
+                    if(check_wireframe_shields && current_upgrade=="wireframe") check_shields();
                     if(repair_expected) {
                         wing_repair_started=true;
                         std::cerr<<"wing-repair-priority tick="<<ticks+1<<" craft-spawned=1 laser-tier=0\n";
@@ -1032,6 +1120,8 @@ int main(int argc, char** argv) try {
             || (bomb_p2_expect_removed?(!bomb_p2_removed || bomb_p2_revivals+1!=bomb_p2_knockouts)
                 :bomb_p2_revivals!=bomb_p2_knockouts)))
         throw std::runtime_error("Expected native P2 death/revival/removal sequence was not observed");
+    if(require_clear && check_wireframe_shields && wireframe_shield_checks!=2)
+        throw std::runtime_error("Both native shield contact branches must pass");
     if(game->campaign_active()) {
         if(component_shapes[0]) {
             std::cerr<<"component-meter checks="<<component_meter_checks<<" maximum="<<component_meter_max

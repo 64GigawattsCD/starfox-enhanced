@@ -165,3 +165,10 @@ pod with longer spacing. The native probe additionally needs
 faults P1's wing health after selecting the standard starting beam tier. Native
 repair is verified separately from the three later upgrades. See the pickup
 audit for commands, results and the limits of this fault-based test.
+
+
+For a repaired wireframe fixture, --check-wireframe-shields on the native probe
+adds isolated native collision-response branches after collection. They check
+shield protection, independent expiry, damaging contacts after expiry and native
+pickup restoration. These synthetic contacts do not alter the main replay and
+do not substitute for natural collision-detection playtests.

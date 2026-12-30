@@ -881,3 +881,18 @@ negative fails after repair and two upgrades despite clearing the boss.
 All 16 baseline suites pass and prior example pack bytes remain unchanged.
 See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for exact receipts and fault-test
 scope. Shield exhaustion/restoration remains the next pickup dependency.
+
+
+### Wireframe shield collision response and restoration
+
+The opt-in native probe now checks each player's shield on an isolated saved-state
+branch. Three controlled native contacts preserve health and increment only that
+player's counter. Native expiry restores the normal ship independently; the same
+AP-8 contact then damages it by eight HP. A native ITEM6 pickup restores both wire
+ships/shields and resets both counters. No shield or health outcome is injected.
+
+The existing P2 collection/boss replay retains its checksum at 60 FPS and at
+120 FPS with stalls. All 16 baseline suites pass. Tests ran hidden and silent.
+These are controlled native response checks, not natural collision detection or
+new renderer coverage. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for receipts
+and remaining lifecycle, repeated-pickup and damage-source gates.

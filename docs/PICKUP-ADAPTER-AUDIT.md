@@ -560,3 +560,45 @@ fixture preserves repair spacing and is the count-gate acceptance receipt.
 This covers P1 wing repair through either collector and shared default-weapon
 recovery. Natural damage sources, nondefault weapons, shield exhaustion/restoration
 and broader lifecycle cases remain separate coverage.
+
+
+## Wireframe protection, independent expiry and restoration
+
+The native probe option --check-wireframe-shields branches from the verified
+wireframe collection state. Each player's branch creates a synthetic AP-8 contact
+object and invokes native collision callbacks three times. P1 additionally uses
+the native body callback; the contact damage cadence is explicitly initialized.
+Neither shield flags nor hit counters nor player health are assigned by the probe.
+This tests native collision response, not spatial collision detection or natural
+enemy-contact frequency. Branches are discarded without changing the main run.
+
+Both players retain health for all three contacts, increment only their own
+hit counter and independently return to the normal ship. In the tested state P1
+expires after one native tick and P2 after two. The source's 50-tick flash value
+does not establish a 50-tick protection period: its normal-model path also clears
+the wire flag. The probe checks observed completion within 60 ticks rather than
+assuming a particular flash duration.
+
+A positive control applies the same AP-8 contact after expiry and requires damage:
+P1 body health changes 100 to 92; P2 changes 98 to 90. A synthetic ITEM6 is then
+placed at the branch's collector and executed through its native pickup strategy.
+Both counters reset to zero, both shield indicators return to one, P1 selects its
+wire ship and P2 returns to WIREPLAYERTWO. The resulting state round-trips exactly.
+
+~~~text
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign REPAIRED-WIREFRAME.sfcp --upgrade-pickup wireframe --pickup-player 2 --check-wireframe-shields --observe-path-boss BOSS_A_1 --require-clear --replay WIREFRAME.inputs
+~~~
+
+The existing repaired wireframe stage clears at tick 650 with the unchanged main
+checksum f46271ada0f913a2. All branch observations and the main checksum reproduce
+at 120 FPS with stalls. All 16 baseline suites pass. Receipts: shield-damage-native.log,
+shield-damage-stalls.log, shield-damage-build.log and shield-baseline.log under the
+validation root. Earlier shield-contact/restoration logs precede the positive
+damage control and are diagnostic receipts only. Tests ran hidden and silent;
+this probe-only checkpoint makes no additional desktop/renderer claim.
+
+Remaining pickup gates include natural contact/damage variation, upgrade misses,
+repeated wireframe pickups, P2 death/removal during upgrades and nondefault weapons.
+Typed laser/wireframe supply choices are still disabled until those policies are
+reviewed. The source retains different collision behavior for hard objects and
+wing contacts; the AP-8 soft-contact result must not be generalized to all damage.
