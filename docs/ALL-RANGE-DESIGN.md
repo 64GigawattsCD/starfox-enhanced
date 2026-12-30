@@ -310,3 +310,22 @@ and batched catch-up must yield identical final state. These movement tests do
 not prove collision, combat, campaign or save-file integration. The separate
 view tests exercise software model rendering; optional desktop GPU replays
 exercise both independent scenes. Campaign integration remains open.
+
+## Terrain foundation
+
+ArenaTerrain defines an optional 9-by-9 grid over the default arena, with
+world-unit elevations from 0 through 512 and deterministic Q8 height queries.
+Each cell uses the same B-C diagonal in the sampler and original render mesh.
+The conservative horizontal segment query checks grid/diagonal crossings and
+adjacent Q8 samples, preventing a narrow ridge from disappearing between
+endpoints. Outside-domain segment endpoints clamp to the boundary first.
+This query is not a general three-dimensional projectile intersection test.
+
+Asset-free view tests cover both triangle halves, noncoplanar cells, border
+clamping, invalid elevations, normals and dense segment samples in both
+directions. The optional --terrain NEW.bmp argument captures the diagnostic
+mesh. This foundation is not connected to live movement, combat, checkpoints
+or pack authoring yet; existing arenas still use their flat floor. Integration
+must keep landing, grounded movement, takeoff, respawn and camera clearance in
+agreement with the rendered surface, then version terrain-bearing saves and
+packs without changing legacy flat-arena results.

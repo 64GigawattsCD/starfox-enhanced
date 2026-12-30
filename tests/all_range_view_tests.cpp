@@ -1,5 +1,8 @@
 #include "starfox/render/all_range_view.hpp"
 #include "starfox/render/walker_model.hpp"
+#include "starfox/render/arena_terrain.hpp"
+#include <limits>
+#include <string_view>
 #include "starfox/render/palette.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/assets/shape_decoder.hpp"
@@ -45,7 +48,69 @@ const render::RenderPose& pose(const render::AllRangeView& view, unsigned id) {
     throw std::runtime_error("actor lost from view snapshot");
 }
 void close(double a, double b) { require(std::abs(a-b)<0.01, "camera transform mismatch"); }
-void checks(const simulation::TrigTables& trig) {
+void terrain_checks(const simulation::TrigTables& trig,const char* capture=nullptr) {
+    simulation::ArenaTerrain terrain;
+    require(terrain.flat() && terrain.surface_y(0,0)==0,"default terrain changed flat floor");
+    for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x)terrain.elevations[z*9+x]=static_cast<std::uint16_t>(x*16+z*8);
+    terrain.validate();const auto mesh=render::arena_terrain_model(terrain);
+    require(mesh.vertices.size()==81 && mesh.faces.size()==128,"terrain mesh topology changed");
+    for(unsigned i=0;i<81;++i) {
+        const auto& p=mesh.vertices[i];
+        require(terrain.surface_y(p.x*256,p.z*256)==p.y*256,"rendered terrain vertex disagrees with collision height");
+    }
+    for(const auto& face:mesh.faces) {
+        const auto& a=mesh.vertices[face.vertex_indices[0]];
+        const auto& b=mesh.vertices[face.vertex_indices[1]];
+        const auto& c=mesh.vertices[face.vertex_indices[2]];
+        // Interior barycentric point uses exact Q8 coordinates, avoiding a
+        // comparison that only proves grid vertices and misses the diagonal.
+        const auto x=(a.x*2+b.x+c.x)*64,z=(a.z*2+b.z+c.z)*64;
+        require(terrain.surface_y(x,z)==(a.y*2+b.y+c.y)*64,"triangle plane differs from sampled surface");
+        require(face.normal.y<0,"terrain face normal points underground");
+    }
+    require(terrain.surface_y(std::numeric_limits<int>::min(),std::numeric_limits<int>::max())==-64*256,
+        "terrain border clamping overflowed");
+    terrain={};terrain.elevations[1]=128;terrain.elevations[9]=256;
+    require(terrain.surface_y(-3584*256,-3584*256)==-192*256,"height field used a bilinear saddle instead of mesh triangles");
+    terrain={};for(unsigned z=0;z<9;++z)terrain.elevations[z*9+4]=512;
+    require(terrain.highest_surface({-4096*256,0},{4096*256,0})==-512*256,"segment missed a ridge between endpoints");
+    for(unsigned i=0;i<81;++i)terrain.elevations[i]=static_cast<std::uint16_t>((i*137+i*i*31)%513);
+    for(int test=0;test<12;++test) {
+        const std::array from{(-4000+test*41)*256,(-3600+test*317)*256};
+        const std::array to{(3990-test*103)*256,(3400-test*211)*256};
+        const auto bound=terrain.highest_surface(from,to);
+        require(bound==terrain.highest_surface(to,from),"terrain segment bound depends on direction");
+        auto sampled=0;
+        for(int step=0;step<=8192;++step) {
+            const auto x=from[0]+static_cast<int>(std::int64_t{to[0]-from[0]}*step/8192);
+            const auto z=from[1]+static_cast<int>(std::int64_t{to[1]-from[1]}*step/8192);
+            sampled=std::min(sampled,terrain.surface_y(x,z));
+        }
+        require(bound<=sampled && sampled-bound<=256,"terrain segment bound misses ground or is excessively conservative");
+    }
+    auto bad=terrain;bad.elevations[40]=513;rejects([&]{bad.validate();});
+    rejects([&]{static_cast<void>(render::arena_terrain_model(bad));});
+    simulation::AllRangePilot pilot;pilot.position={0,-700*256,-3000*256};pilot.pitch=4096;
+    const auto scene=render::arena_terrain_model(terrain);
+    for(const auto& face:scene.faces) {
+        const auto& a=scene.vertices[face.vertex_indices[0]];
+        const auto& b=scene.vertices[face.vertex_indices[1]];
+        const auto& c=scene.vertices[face.vertex_indices[2]];
+        const auto x=(a.x*2+b.x+c.x)*64,z=(a.z*2+b.z+c.z)*64;
+        require(terrain.surface_y(x,z)==(a.y*2+b.y+c.y)*64,"noncoplanar terrain mesh disagrees with collision plane");
+    }
+    const std::array actors{render::AllRangeInstance{&scene,3,{0,0,0}}};
+    render::Framebuffer image(224,192);
+    render::draw_all_range_view(render::prepare_all_range_view(pilot,actors,trig),image);
+    require(std::count_if(image.pixels().begin(),image.pixels().end(),[](auto p){return p!=0;})>1000,
+        "authored terrain mesh is not visible from the arena camera");
+    if(capture) {
+        require(!std::filesystem::exists(capture),"terrain capture already exists");
+        render::write_bmp(image,capture);
+    }
+}
+void checks(const simulation::TrigTables& trig,const char* terrain_capture=nullptr) {
+    terrain_checks(trig,terrain_capture);
     auto shape=marker();
     simulation::AllRangeFlight flight;
     auto walking=flight.state().pilots[0];walking.vehicle=simulation::ArenaVehicle::walker;
@@ -199,9 +264,10 @@ void native_capture(const char* path, const char* output) {
 }
 }
 int main(int argc,char** argv) try {
-    if (argc!=1 && argc!=3) throw std::invalid_argument("usage: all_range_view_tests [ASSETS.BIN OUTPUT_DIRECTORY]");
-    checks(test_trig());
-    if (argc==3) native_capture(argv[1],argv[2]);
+    if (argc!=1 && argc!=3) throw std::invalid_argument("usage: all_range_view_tests [ASSETS.BIN OUTPUT_DIRECTORY | --terrain NEW.bmp]");
+    const bool terrain_only=argc==3 && std::string_view{argv[1]}=="--terrain";
+    checks(test_trig(),terrain_only?argv[2]:nullptr);
+    if (argc==3 && !terrain_only) native_capture(argv[1],argv[2]);
     std::cout<<"all-range view checks passed\n";
     return 0;
 } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; }

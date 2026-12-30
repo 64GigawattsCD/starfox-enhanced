@@ -1246,3 +1246,18 @@ and GPU replay: all 20 checkpoints match, final runtime checksum
 91b481ac35cff334 at tick 1915, with zero checkpoint/path-dispatch errors. Receipt:
 campaign-recipe/desktop/receipt.json. This verifies the assembled campaign through
 the production renderer paths; it is not a human visual-polish review.
+
+### Deterministic terrain foundation
+
+The arena terrain sampler and render mesh now share a bounded 9-by-9 triangular
+height field. The integer segment bound detects ridges between movement
+endpoints. This is a substrate checkpoint only: live arenas, saves, projectiles
+and campaign/editor formats do not use it yet.
+
+The full starfox_pc build and all 20 baseline suites pass. Additional view
+checks verify noncoplanar triangle agreement, border clamping, conservative
+segment bounds in both directions, valid normals and visible software rendering.
+The terrain-foundation.bmp diagnostic capture was inspected. Receipts in the
+validation root: terrain-foundation-build.log, terrain-foundation-baseline.log,
+terrain-foundation-view-build.log, terrain-foundation-view-test.log and
+terrain-foundation-runtime-build.log. Tests were windowless and silent.
