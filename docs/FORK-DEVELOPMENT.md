@@ -126,6 +126,21 @@ This establishes desktop arena persistence, not campaign-owned saves or a save
 menu. Live loads begin paused and retain no controller assignment or pending
 input. Existing Original/EX saves and replay formats are unchanged.
 
+The campaign simulation now owns internal `arena_sentry` missions, including
+pause, two-pilot controls, route clear/retry and nested arena checkpoints.
+`starfox_campaign_arena_check ASSETS.BIN` uses the existing EX bundle without
+opening a window or audio device. It verifies unchanged native map/video state
+during arena play, paused combat, mid-fight checkpoint continuation, two arena
+clears with fresh encounter state, terminal completion and restored progress.
+It then returns to LEVEL1_1 and confirms native state advances again. Checkpoint
+and session configuration reject unsupported player counts. The full game and
+probe build pass, as do all 20 baseline suites; evidence is
+`campaign-arena-final-build.log`, `campaign-arena-probe-build.log`,
+`campaign-arena-final-runtime.log` and `campaign-arena-baseline.log`.
+The pack compiler/decoder still accepts native missions only. Campaign arena
+presentation, pack authoring, and a native-to-arena rendered route remain open;
+this is simulation integration, not a released arena campaign capability.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

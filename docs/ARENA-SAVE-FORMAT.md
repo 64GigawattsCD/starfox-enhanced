@@ -16,7 +16,7 @@ combat files are 3600 bytes.
 | 8 | 2 | Format version, currently 1 |
 | 10 | 2 | Mode: 0 flight, 1 sentry combat |
 | 12 | 4 | Rules revision, currently 1 |
-| 16 | 4 | Existing asset companion manifest ID |
+| 16 | 4 | Content ID: asset companion manifest for standalone files |
 | 20 | 4 | Payload length, excluding header and checksum |
 | 24 | Variable | Payload described below |
 | End minus 8 | 8 | FNV-1a 64-bit checksum of all preceding bytes |
@@ -26,8 +26,11 @@ reader rejects other versions, rules, modes, manifests, lengths, checksums,
 truncation, trailing data and invalid simulation fields. It validates the whole
 replacement before returning it. Any gameplay tuning/semantics change must bump
 the rules revision or provide an explicit migration; do not silently load old
-physics under new rules. Configurable arenas and campaign content will need
-their own identity/configuration contract before using this format.
+physics under new rules. The internal campaign adapter embeds this codec in
+the existing game archive, using route identity as the inner content ID; the
+outer archive binds the native asset image. Standalone CLI files still require
+the asset companion manifest. Configurable encounters will need a compatible
+rules/configuration contract before they can reuse this version.
 
 Both payloads begin with a 56-byte flight state: tick counter (u64), then two
 pilots in slot order. Each pilot stores position X/Y/Z (three i32, Q8), yaw

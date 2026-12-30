@@ -4,6 +4,7 @@
 #include "starfox/assets/bps.hpp"
 #include "starfox/state/archive.hpp"
 #include "starfox/state/container.hpp"
+#include "starfox/simulation/arena_save.hpp"
 #include <cmath>
 
 namespace starfox::simulation {
@@ -93,6 +94,11 @@ std::vector<std::uint8_t> GameSimulation::save_state() const {
     if(campaign_route_) a(campaign_route_->identity,campaign_mission_,campaign_clears_,campaign_score_,campaign_complete_);
     if(campaign_route_ && campaign_route_->authored_component_meter)
         a(campaign_boss_meter_mode_,campaign_component_maxima_);
+    if(campaign_route_ && campaign_route_->has_arena()) {
+        const auto arena=campaign_arena_?encode_arena_save(campaign_arena_->state(),campaign_route_->identity)
+            :std::vector<std::uint8_t>{};
+        a(arena);
+    }
     return state::pack(0x47414d01U, assets::crc32(rom_->bytes()), a.bytes());
 }
 
@@ -175,6 +181,19 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
                 || (result->campaign_boss_meter_mode_!=2 && (result->campaign_component_maxima_[0] || result->campaign_component_maxima_[1])))
                 throw std::runtime_error("Invalid saved component boss meter");
         }
+        if(campaign_route_->has_arena()) {
+            std::vector<std::uint8_t> arena;a(arena);
+            const bool expected=campaign_route_->missions[result->campaign_mission_].kind==campaign::MissionKind::arena_sentry;
+            if(expected!=!arena.empty()) throw std::runtime_error("Saved campaign arena ownership mismatch");
+            if(expected) {
+                result->campaign_arena_.emplace();
+                result->campaign_arena_->restore(std::get<ArenaCombatState>(decode_arena_save(arena,campaign_route_->identity,true)));
+                if(result->flow_state_!=GameFlowState::gameplay && result->flow_state_!=GameFlowState::finished)
+                    throw std::runtime_error("Invalid saved arena flow state");
+                if(result->campaign_complete_ && !result->campaign_arena_->state().clear_tick)
+                    throw std::runtime_error("Completed arena campaign has no clear");
+            }
+        }
     }
     a.finish();
     if(legacy_stereo_menu && result->pregame_page_==PregamePage::stereo && result->pregame_selection_>=3U)
@@ -231,6 +250,8 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
     result->select_planet_campaign(result->second_planet_campaign_active_);
     result->objects_.load_state(objects);
     result->map_.load_state(map);
+    if(campaign_route_ && campaign_route_->has_arena() && result->local_players()!=2)
+        throw std::runtime_error("Saved arena campaign requires two local pilots");
     result->particles_.load_state(particles);
     result->dust_.load_state(dust);
     const auto capacity = result->objects_.capacity();

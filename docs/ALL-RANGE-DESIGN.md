@@ -209,6 +209,23 @@ drivers for deterministic tests and starts all children with hidden consoles.
 
 ## Integration order and acceptance
 
+The campaign simulation now has an internal `arena_sentry` mission kind.
+`GameSimulation` owns its combat state, suspends native map/video updates, and
+uses the existing two controller tick inputs. Start pauses during combat,
+continues through the route after clear, or retries after team defeat. Each
+arena entry starts a fresh two-pilot encounter; its clear contributes 240 points
+to the authored route ledger. Moving to a native mission releases arena state
+before the existing native stage launcher runs. Original routes never enter
+this branch. Arena-containing routes currently require two local pilots.
+
+Campaign checkpoints append an arena section only for routes containing arena
+missions. The inner bounded codec is bound to route identity; the outer game
+archive still binds native assets. A native mission must have no arena section,
+while an arena mission must restore validated combat state. Existing native-only
+archive layout remains unchanged. This internal integration is not yet exposed
+by the pack compiler/decoder: desktop campaign presentation and a pack format
+extension must be completed before advertising an arena campaign capability.
+
 1. Add an opt-in arena configuration and select it only for compatible Enhanced
    packs. Stage transitions initialize/release all arena state explicitly.
 2. Provide a stable world coordinate system and actor identities. Disable rail

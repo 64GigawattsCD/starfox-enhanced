@@ -123,6 +123,9 @@ physical-controller validation, campaign support and campaign-owned saves
 remain required.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
+  The internal campaign simulation now owns arena missions and passes headless
+  routing/checkpoint/native-handoff checks. Pack authoring and campaign arena
+  presentation are still gated; this does not close the full mechanics item.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
 - [ ] Establish vehicle adapters for tank/underwater sections before committing the whole SF64 stage list.
 - [ ] Prototype strategic interception and time pressure as a separate SF2-inspired campaign mode.

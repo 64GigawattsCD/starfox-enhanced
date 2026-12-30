@@ -8,12 +8,16 @@
 namespace starfox::campaign {
 inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
 struct Exit {std::string name;std::uint32_t target{ending};};
-struct Mission {std::string id,start_symbol;std::vector<Exit> exits;};
+enum class MissionKind : std::uint8_t {native,arena_sentry};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
     bool authored_boss_meter{};
     bool authored_component_meter{};
+    [[nodiscard]] bool has_arena() const noexcept {
+        return std::any_of(missions.begin(),missions.end(),[](const auto& mission) {return mission.kind==MissionKind::arena_sentry;});
+    }
     static bool valid_id(const std::string& id) {
         return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
             && std::all_of(id.begin(),id.end(),[](char c) {return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-';});
@@ -31,11 +35,15 @@ struct Route {
         std::vector<bool> reached(missions.size()),finishes(missions.size());
         for(std::size_t i=0;i<missions.size();++i) {
             const auto& m=missions[i];
-            if(!valid_id(m.id) || m.start_symbol.empty() || m.start_symbol.size()>128
+            if(!valid_id(m.id) || m.start_symbol.size()>128
                 || m.exits.empty() || m.exits.size()>16) fail();
             const auto letter=[](char c) {return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';};
-            if(!letter(m.start_symbol[0]) || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
-                return letter(c)||(c>='0'&&c<='9');})) fail();
+            if(m.kind==MissionKind::native) {
+                if(m.start_symbol.empty() || !letter(m.start_symbol[0]) || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
+                    return letter(c)||(c>='0'&&c<='9');})) fail();
+            } else if(m.kind==MissionKind::arena_sentry) {
+                if(!m.start_symbol.empty() || m.exits.size()!=1 || m.exits[0].name!="clear") fail();
+            } else fail();
             for(std::size_t j=0;j<i;++j) if(missions[j].id==m.id) fail();
             bool clear=false;
             for(std::size_t j=0;j<m.exits.size();++j) {

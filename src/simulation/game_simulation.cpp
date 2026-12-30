@@ -8,6 +8,7 @@
 
 #include "starfox/assets/decrunch.hpp"
 #include "starfox/input/buttons.hpp"
+#include "starfox/input/all_range_controls.hpp"
 #include "starfox/localization/title_logos.hpp"
 
 #include <algorithm>
@@ -2882,6 +2883,8 @@ unsigned GameSimulation::local_players() const {
         && map_.read_native_byte(ram_symbol("PLAYERTWOCPUACTIVATED"))==0U?2U:1U;
 }
 void GameSimulation::configure_local_players(unsigned count) {
+    if(campaign_route_ && campaign_route_->has_arena() && count!=2)
+        throw std::runtime_error("Arena campaign missions currently require two local pilots");
     if(count<1 || count>2 || (count==2 && !starfox_ex_cartridge_))
         throw std::runtime_error("This experience does not support the requested local player count");
     if(!starfox_ex_cartridge_) return;
@@ -2897,16 +2900,47 @@ void GameSimulation::configure_local_players(unsigned count) {
 
 void GameSimulation::configure_campaign_route(campaign::Route route) {
     route.validate();
-    for(const auto& mission:route.missions) static_cast<void>(rom_symbol(mission.start_symbol));
+    for(const auto& mission:route.missions) if(mission.kind==campaign::MissionKind::native)
+        static_cast<void>(rom_symbol(mission.start_symbol));
     if(!starfox_ex_cartridge_) throw std::runtime_error("Authored routes currently require EX");
     campaign_mission_=route.entry;campaign_clears_=0;campaign_score_=0;campaign_complete_=false;
     campaign_route_=std::make_shared<const campaign::Route>(std::move(route));
+    campaign_arena_.reset();
+    if(campaign_route_->has_arena()) configure_local_players(2);
     campaign_boss_meter_mode_=0;campaign_component_maxima_={};
     if(campaign_route_->authored_component_meter) map_.write_native_word(ram_symbol("MAPVAR1"),0);
     if(campaign_route_->authored_boss_meter) {
         map_.write_native_word(ram_symbol("MAPVAR2"),0);
         map_.write_native_word(ram_symbol("MAPVAR3"),0);
     }
+    if(campaign_route_->missions[campaign_mission_].kind==campaign::MissionKind::arena_sentry)
+        enter_campaign_arena();
+}
+
+void GameSimulation::enter_campaign_arena() {
+    reset_scene_transition_state();
+    campaign_arena_.emplace();
+    flow_state_=GameFlowState::gameplay;frontend_phase_=FrontendPhase::none;paused_=false;
+    stage_hit_score_=0;pending_level_exit_=0;pending_end_game_=false;
+    pending_direct_stage_start_=false;draw_order_.clear();++scene_revision_;
+}
+
+GameTickResult GameSimulation::tick_campaign_arena(const input::TickInput& input) {
+    const auto start_pressed=((input.pressed|secondary_inputs_[0].pressed)&input::start)!=0;
+    const auto& state=campaign_arena_->state();
+    if(start_pressed && state.clear_tick) {
+        stage_hit_score_=state.damage_dealt[0]+state.damage_dealt[1];
+        advance_campaign_mission();return {};
+    }
+    if(start_pressed && state.lost) {enter_campaign_arena();return {};}
+    if(start_pressed) paused_=!paused_;
+    if(paused_) return {};
+    const std::array masks{static_cast<input::ButtonMask>(input.held|input.pressed),
+        static_cast<input::ButtonMask>(secondary_inputs_[0].held|secondary_inputs_[0].pressed)};
+    campaign_arena_->tick({input::all_range_controls(masks[0]),input::all_range_controls(masks[1])},
+        {bool(masks[0]&input::b),bool(masks[1]&input::b)},trigonometry_);
+    ++source_update_sequence_;
+    return {};
 }
 
 void GameSimulation::update_authored_boss_meter() {
@@ -2978,6 +3012,10 @@ void GameSimulation::advance_campaign_mission() {
         return;
     }
     campaign_mission_=next;
+    if(campaign_route_->missions[next].kind==campaign::MissionKind::arena_sentry) {
+        enter_campaign_arena();return;
+    }
+    campaign_arena_.reset();
     const auto& symbol=campaign_route_->missions[next].start_symbol;
     configure_route_for_map(symbol);
     pending_map_=rom_symbol(symbol);
@@ -4682,6 +4720,7 @@ void GameSimulation::advance_msu_fade() {
 }
 
 void GameSimulation::present_frame() {
+    if(campaign_arena_) return; // Native video/RAM do not advance inside an arena mission.
     if (!runtime_options_open_ && briefing_voice_frames_ != 0U) --briefing_voice_frames_;
     if (menu_preview_) {
         if (video_phases_since_tick_ != 0xffU) ++video_phases_since_tick_;
@@ -5934,6 +5973,7 @@ GameTickResult GameSimulation::tick(const input::TickInput& input) {
     // still need to fade in and settle, and the space backdrop keeps moving.
     // Only non-credits terminal states stop the simulation outright.
     if (flow_state_ == GameFlowState::finished && !credits_complete_) return {};
+    if(campaign_arena_) return tick_campaign_arena(input);
     // Snapshot the live encounter track before SETBLACK/background setup or
     // either cartridge's strategies can clear the last boss-health marker.
     // EX does that earlier in its transfer than retail; taking this sample
