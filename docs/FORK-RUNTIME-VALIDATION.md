@@ -130,3 +130,19 @@ Final platform-guard build succeeded. Ordinary hidden/silent Original and EX
 software smoke launches also exited 0 with captures (1.31/1.16 seconds); receipt
 campaign-compatibility/receipt.json. A targeted importer regression confirms an
 inline continuation marker cannot wrap to the beginning of its LoROM bank.
+
+### Native path parameter extension
+
+The importer now accepts named PATH_ entries and resolves exported P_* constants.
+EX FALCO_LV1 + FROG1_1 added 79 path records (2,967 total); no-op import still
+compiled to zero patches. Inline CPU path execution remained an explicit opaque
+boundary. Six asset-free path tests check shifted opcodes, read-only branch
+operands, bounded cycles, overlapping targets, LoROM mapping and ambiguous symbols.
+Total Python authoring checks: 23 passing cases.
+
+Hidden Tk validation filtered all 79 path records, edited the FROG1_1 wait at
+path-025db9-wait from 38 to 48 ticks, undid to zero patches, then redid to one.
+The compiled edited pack cleared the full silent/hidden software co-op replay at
+tick 5874, final checksum ad89c3688f569868. Receipt:
+campaign-path-edited/receipt.json. No native runtime implementation changed in
+this extension; full path creation and authored encounter state machines remain open.

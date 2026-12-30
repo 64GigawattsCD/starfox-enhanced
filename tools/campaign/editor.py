@@ -88,6 +88,18 @@ class Editor:
         self.hidden = tk.BooleanVar(value=False)
         ttk.Checkbutton(bar, text='Silent', variable=self.silent).pack(side='left')
         ttk.Checkbutton(bar, text='Hidden test', variable=self.hidden).pack(side='left')
+        filters = ttk.Frame(window, padding=(8, 0))
+        filters.pack(fill='x')
+        self.filter_kind = tk.StringVar(value='All')
+        self.filter_text = tk.StringVar(value='')
+        ttk.Label(filters, text='Show').pack(side='left')
+        kinds = ttk.Combobox(filters, state='readonly', width=12, textvariable=self.filter_kind,
+                             values=('All', 'Actors', 'Paths', 'Controls'))
+        kinds.pack(side='left', padx=8)
+        ttk.Label(filters, text='Find record / field').pack(side='left')
+        ttk.Entry(filters, textvariable=self.filter_text, width=32).pack(side='left', padx=8)
+        self.filter_kind.trace_add('write', lambda *args:self.populate() if self.doc else None)
+        self.filter_text.trace_add('write', lambda *args:self.populate() if self.doc else None)
         self.status = tk.StringVar(value='Open a project or import an existing local asset companion.')
         ttk.Label(window, textvariable=self.status, wraplength=1020, padding=8).pack(fill='x')
         split = ttk.Panedwindow(window, orient='horizontal')
@@ -175,6 +187,13 @@ class Editor:
         for mission in self.doc.project['missions']:
             self.records.insert('', 'end', iid=mission['id'], text=mission['id'], open=True)
             for record in mission['records']:
+                kind = 'Paths' if record['id'].startswith('path-') else 'Actors' if any(
+                    f['id']=='x' for f in record['fields']) else 'Controls'
+                if self.filter_kind.get() not in ('All', kind):
+                    continue
+                searchable = record['id'] + ' ' + ' '.join(f['id'] for f in record['fields'])
+                if self.filter_text.get().lower() not in searchable.lower():
+                    continue
                 key = mission['id'] + '/' + record['id']
                 self.lookup[key] = (mission, record)
                 self.records.insert(mission['id'], 'end', iid=key, text=record['id'],
@@ -217,7 +236,7 @@ class Editor:
         _, record = self.selected
         values = {f['id']:f['value'] for f in record['fields']}
         if 'x' not in values or 'y' not in values:
-            self.canvas.create_text(w/2, h/2+24, text='Opaque/control record — no actor placement', fill='white')
+            self.canvas.create_text(w/2, h/2+24, text='No actor placement — available native fields are below', fill='white')
             return
         x, y = w/2 + values['x']/8, h/2 + values['y']/8
         self.canvas.create_oval(x-7, y-7, x+7, y+7, fill='#62d6c5', outline='white')
@@ -260,7 +279,7 @@ class Editor:
         if self.doc:
             patches = compile_patches(self.doc.project)
             self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} changed byte spans. '
-                            'Native placement preview only; route and full encounter authoring are still in development.')
+                            'Native placement/path preview; route and full encounter authoring are still in development.')
 
     def save(self, save_as=False):
         from tkinter import filedialog

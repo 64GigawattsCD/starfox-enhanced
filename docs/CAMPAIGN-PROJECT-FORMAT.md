@@ -1,8 +1,8 @@
 # Campaign projects, version 1
 
-This first implementation supports native-map placement editing and explicit
+This first implementation supports native-map placement and native-path parameter editing, plus explicit
 single-mission preview launches. It does not yet execute authored route graphs,
-paths, triggers, objectives, dialogue or boss state machines. Those remain M2
+new path programs, authored triggers/objectives, dialogue or boss state machines. Those remain M2
 work. Graphs can be validated now; compilation rejects multi-mission projects
 instead of dropping their route information.
 
@@ -13,6 +13,7 @@ package install, asset download or third-party editor code is required.
 
 ~~~powershell
 python tools/campaign/native.py EXISTING-ASSETS.BIN LOCAL-PROJECT.json --root MAP1_1B --report LOCAL-REPORT.json
+python tools/campaign/native.py EXISTING-ASSETS.BIN LOCAL-PATHS.json --root MAP1_1B --path FALCO_LV1 --path FROG1_1
 python tools/campaign/editor.py LOCAL-PROJECT.json
 python tools/campaign/project.py LOCAL-PROJECT.json --patches LOCAL-PATCH-PLAN.json
 python tools/campaign/compile.py LOCAL-PROJECT.json EXISTING-ASSETS.BIN LOCAL-PACK.sfcp
@@ -43,7 +44,7 @@ Required root fields (unknown keys are rejected):
 | id | Stable lowercase campaign ID, 1–64 characters; letters, digits, underscore and hyphen |
 | title, revision | Display title, positive 32-bit content revision |
 | base | experience (original/ex), manifest, crc32 and size of the selected base image |
-| required_mechanics | Implemented dependencies: native-map; EX additionally supports ex-two-player |
+| required_mechanics | Implemented dependencies: native-map, native-path; EX additionally supports ex-two-player |
 | players | Unique supported player counts, 1 and/or 2; 2 requires ex-two-player |
 | entry | Existing mission ID |
 | missions | Up to 256 missions; stable IDs, start_symbol, exits and records |
@@ -98,3 +99,26 @@ its supplied scratch data root. Legacy-data migration is skipped for pack
 launches. Revision-specific storage avoids silently mixing modified content
 with a prior revision's state. A full in-game campaign selector and other-platform
 storage integration remain open.
+
+## Native path parameters
+
+Optional --path NAME arguments import exported PATH_NAME entries alongside map
+records. Decoding uses exported P_* constants, not retail opcode numbers: EX
+inserts commands into the dispatch table. Path branch/call targets are followed
+statically and kept read-only. Unknown commands, including inline CPU execution,
+stop that branch and appear in the import report. Path offsets are 16-bit offsets
+from the cartridge's PATHS base, with LoROM bank mapping handled explicitly.
+
+Editable parameters include wait ticks, velocity, relative world/rotation changes,
+loop counts, distance/comparison thresholds and supported child-spawn parameters.
+These are existing native command parameters, not a new host timeline language.
+Arbitrary property writes, dialogue/sound references and native strategy pointers
+remain opaque pending their typed adapters. The editor can filter Actors, Paths
+or Controls and search record/field names. A path parameter change uses the same
+atomic undo and checked patch pipeline as actor placement.
+
+The verified EX sample imports FALCO_LV1 and FROG1_1: 79 path records, including
+one explicitly opaque CPU boundary. A FROG1_1 wait edit from 38 to 48 ticks loaded
+and cleared the full two-player stage through the desktop runtime. This does not
+establish complete path creation, retargeting, arbitrary boss authoring or native
+CPU-code round-trip reconstruction; untouched CPU bytes remain in the base image.

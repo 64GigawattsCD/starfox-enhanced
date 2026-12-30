@@ -131,7 +131,7 @@ def import_records(image, roots):
         pending.append(address + length)
     return [records[at] for at in sorted(records)], warnings
 
-def import_project(bundle, experience, campaign_id, start, roots=()):
+def import_project(bundle, experience, campaign_id, start, roots=(), path_roots=()):
     image, symbols, manifest = read_bundle(bundle, experience)
     addresses = []
     for name in [start, *roots]:
@@ -139,6 +139,12 @@ def import_project(bundle, experience, campaign_id, start, roots=()):
         require(len(values) == 1, name, "missing or ambiguous map symbol")
         addresses.append(values.pop())
     records, warnings = import_records(image, addresses)
+    if path_roots:
+        from paths import import_paths
+        path_records, path_warnings = import_paths(image, symbols, path_roots)
+        records.extend(path_records)
+        records.sort(key=lambda r:r['offset'])
+        warnings.extend(path_warnings)
     result = {"format_version": 1, "id": campaign_id, "title": campaign_id.replace("-", " ").title(),
               "revision": 1, "base": {"experience": experience, "manifest": manifest,
               "crc32": zlib.crc32(image), "size": len(image)},
@@ -146,6 +152,8 @@ def import_project(bundle, experience, campaign_id, start, roots=()):
               "players": [1, 2] if experience == "ex" else [1], "entry": "stage",
               "missions": [{"id": "stage", "start_symbol": start.upper(), "exits": {"clear": None},
                             "records": records}]}
+    if path_roots:
+        result["required_mechanics"].append("native-path")
     verify_base(result, image, manifest)
     require(not compile_patches(result), "import", "no-op import generated changes")
     return result, warnings
@@ -158,10 +166,11 @@ def main():
     parser.add_argument("--experience", choices=("original", "ex"), default="ex")
     parser.add_argument("--id", default="ex-edit")
     parser.add_argument("--start", default="LEVEL1_1")
+    parser.add_argument("--path", action="append", default=[], help="native PATH_ entry name to import")
     parser.add_argument("--root", action="append", default=[], help="additional known map entry symbol")
     args = parser.parse_args()
     try:
-        result, warnings = import_project(args.bundle, args.experience, args.id, args.start, args.root)
+        result, warnings = import_project(args.bundle, args.experience, args.id, args.start, args.root, args.path)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Imported {len(result['missions'][0]['records'])} records; no-op compiled to zero patches")
         print(f"{len(warnings)} opaque inline/unknown boundaries; discovery is partial")
