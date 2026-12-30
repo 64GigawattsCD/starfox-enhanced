@@ -602,3 +602,48 @@ repeated wireframe pickups, P2 death/removal during upgrades and nondefault weap
 Typed laser/wireframe supply choices are still disabled until those policies are
 reviewed. The source retains different collision behavior for hard objects and
 wing contacts; the AP-8 soft-contact result must not be generalized to all damage.
+
+
+## Repeated wireframe collection and deliberate upgrade misses
+
+Recipe 13 --upgrade-pickup wireframe --wireframe-repeat --player-pickups places
+two wireframe supplies 3000 native distance units apart. Both pickups use the
+active-player identity adapter. The matching probe option requires two isolated
+collections, both wire flags and shield indicators, zero native hit counters,
+the real P2 wireframe model and exact post-pickup state restoration. The second
+pickup is accepted while the first pickup's shield flags are still present.
+The existing optional collision-response branches run once after the first pickup.
+
+| Case | Pickup ticks | Boss clear | Final state |
+| --- | --- | --- | --- |
+| Repeat, P1 collector | 560, 609 | 707 | cb190ff394e83f20 |
+| Repeat, P2 collector | 559, 609 | 703 | 9bda46a5e4105b3e |
+| Laser missed by both players | passes at 569 | 659 | 51e2eef40c477535 |
+| Wireframe missed by both players | passes at 569 | 659 | d0b72242391ce7a1 |
+
+The new --pickup-outcome miss alias also accepts laser/wireframe fixtures.
+Both players steer away using independent controller input. The probe requires
+the same item to move from ahead of both players to behind both, without a
+collection flash or a change in the recorded native upgrade flags, shield
+indicators or selected P1 ship. It rejects collection-only setup options in a
+miss run. The prior --bomb-outcome spelling remains supported.
+
+~~~text
+python tools/campaign/example.py ASSETS.BIN NEW-REPEAT --id ex-wireframe-repeat --upgrade-pickup wireframe --wireframe-repeat --player-pickups
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign NEW-REPEAT/campaign.sfcp --upgrade-pickup wireframe --pickup-player 2 --wireframe-repeat --observe-path-boss BOSS_A_1 --require-clear --record REPEAT.inputs
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign REPAIRED-LASER.sfcp --upgrade-pickup laser --pickup-player 2 --pickup-outcome miss --observe-path-boss BOSS_A_1 --require-clear --record MISS.inputs
+~~~
+
+P2 repeated collection and both miss recordings reproduce exactly at 120 FPS
+with stalls. A single-pickup stage with --wireframe-repeat fails after clearing
+because the second collection never occurs. All 16 baseline suites pass, and
+prior bomb/laser/wireframe recipe packs remain byte-identical. No new desktop
+claim is made; all native tests ran hidden and silent.
+
+Receipts under the validation root: wireframe-repeat/{native.log,native.inputs,
+player-1.log,player-1.inputs,stalls.log,missing-second.log},
+upgrade-{laser,wireframe}/{miss.log,miss.inputs,miss-stalls.log},
+upgrade-outcomes-batch.log, upgrade-outcomes-baseline.log and
+upgrade-compile-receipt.json. The repeated fixture is 1303 bytes with 16 patches.
+P2 death/removal during upgrade collection remains the next lifecycle case;
+nondefault weapons and damage-source variation remain separate policy limits.

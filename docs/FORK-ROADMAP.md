@@ -149,8 +149,11 @@ collection and both players' owned default-weapon projectiles. An explicit P1
 wing-health fault now verifies repair by either collector, native tier loss and
 subsequent shared laser recovery. Controlled native collision branches now verify
 independent shield hit counts, health protection, expiry, post-expiry damage and
-restoration of both shields. Natural contact variation, repeated/missed upgrades
-and broader lifecycle coverage still gate typed laser/wireframe randomizer options.
+restoration of both shields. Repeated wireframe collection now passes for either
+player; deliberate laser/wireframe misses preserve upgrade state and clear the
+boss. P2 death/removal during upgrades and the policy review remain before typed
+laser/wireframe randomizer options. Natural contact variation and nondefault
+weapon behavior remain separate coverage limits.
 Calibrated campaign resource balance and broader generated-campaign playability
 remain open.
 

@@ -896,3 +896,15 @@ The existing P2 collection/boss replay retains its checksum at 60 FPS and at
 These are controlled native response checks, not natural collision detection or
 new renderer coverage. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for receipts
 and remaining lifecycle, repeated-pickup and damage-source gates.
+
+
+### Repeated and missed upgrade pickups
+
+Recipe 13 adds a two-wireframe sequence. Either player can collect both supplies
+while transformed and clear the boss; P2's recording matches at 120 FPS with
+stalls. The probe now supports --pickup-outcome miss for laser and wireframe,
+verifying controller-driven avoidance without native upgrade-state changes.
+Both miss cases clear and match stalled replay. A single-pickup negative fails
+the repeat requirement after boss completion. All 16 baseline suites and prior
+pack compatibility checks pass. Tests stayed hidden and silent. See the
+[pickup audit](PICKUP-ADAPTER-AUDIT.md) for receipts and the next P2 lifecycle gate.

@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--laser-progression] [--laser-wing-repair-at TICK] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--wireframe-repeat] [--laser-progression] [--laser-wing-repair-at TICK] [--pickup-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -43,6 +43,7 @@ int main(int argc, char** argv) try {
     bool check_pickup_identity{};
     bool laser_progression{};
     bool check_wireframe_shields{};unsigned wireframe_shield_checks{};
+    bool wireframe_repeat{};unsigned wireframe_collections{};
     unsigned laser_collections{},laser_fire_checks{};
     std::optional<unsigned long> laser_wing_fault_tick;
     bool wing_fault_injected{},wing_broken_seen{},wing_upgrade_lost{},wing_repair_started{},wing_repaired{};
@@ -67,6 +68,7 @@ int main(int argc, char** argv) try {
             laser_wing_fault_tick=std::stoul(value);
             if(*laser_wing_fault_tick>=max_ticks) throw std::runtime_error("Wing-damage tick exceeds run limit");
         }
+        else if(option=="--wireframe-repeat") wireframe_repeat=true;
         else if(option=="--check-wireframe-shields") check_wireframe_shields=true;
         else if(option=="--laser-progression") laser_progression=true;
         else if(option=="--check-pickup-identity") check_pickup_identity=true;
@@ -86,7 +88,7 @@ int main(int argc, char** argv) try {
             bomb_p2_knockout_ticks.push_back(tick);
             if(tick>=max_ticks) throw std::runtime_error("P2 knockout tick exceeds run limit");
         }
-        else if(option=="--bomb-outcome" && index+1<argc) {
+        else if((option=="--bomb-outcome" || option=="--pickup-outcome") && index+1<argc) {
             bomb_outcome=argv[++index];
             if(bomb_outcome!="collect" && bomb_outcome!="capped" && bomb_outcome!="miss" && bomb_outcome!="absent")
                 throw std::runtime_error("Bomb outcome must be collect, capped, miss or absent");
@@ -125,6 +127,8 @@ int main(int argc, char** argv) try {
     std::optional<starfox::campaign::Pack> campaign_pack;
     if(laser_wing_fault_tick && (upgrade_pickup!="laser" || !bomb_pickup_player || pickup_after_wireframe))
         throw std::runtime_error("Wing-repair check requires a laser collector without wireframe setup");
+    if(wireframe_repeat && (upgrade_pickup!="wireframe" || !bomb_pickup_player))
+        throw std::runtime_error("Repeated wireframe check requires a wireframe collector");
     if(check_wireframe_shields && (upgrade_pickup!="wireframe" || !bomb_pickup_player))
         throw std::runtime_error("Shield check requires a wireframe collector");
     if(laser_progression && (upgrade_pickup!="laser" || !bomb_pickup_player))
@@ -132,9 +136,11 @@ int main(int argc, char** argv) try {
     if(pickup_after_wireframe && (bomb_pickup_player!=2 || upgrade_pickup=="wireframe"
         || bomb_outcome!="collect" || bomb_alternate_ship || !bomb_p2_knockout_ticks.empty() || bomb_p2_expect_removed))
         throw std::runtime_error("Wireframe sequence requires P2 bomb/laser collection without bomb-specific setup");
-    if(!upgrade_pickup.empty() && (!bomb_pickup_player || bomb_outcome!="collect"
+    if(!upgrade_pickup.empty() && (!bomb_pickup_player || (bomb_outcome!="collect" && bomb_outcome!="miss")
         || bomb_alternate_ship || !bomb_p2_knockout_ticks.empty() || bomb_p2_expect_removed))
         throw std::runtime_error("Upgrade observation requires a pickup player and no bomb-specific setup/outcome");
+    if(bomb_outcome=="miss" && (laser_progression || laser_wing_fault_tick || wireframe_repeat || check_wireframe_shields))
+        throw std::runtime_error("Miss checks require a single pickup without collection-only setup");
     if(bomb_outcome!="collect" && !bomb_pickup_player)
         throw std::runtime_error("Bomb outcome requires a pickup player");
     if(bomb_alternate_ship && !bomb_pickup_player)
@@ -302,6 +308,7 @@ int main(int argc, char** argv) try {
     };
     bool pickup_before_restored{},pickup_seen_ahead{};
     std::array<unsigned,2> pickup_initial_bombs{};
+    std::array<unsigned,6> pickup_initial_upgrade{};
     std::array<std::array<int,2>,2> pickup_previous_positions{};
     std::array<bool,2> pickup_position_known{};
     starfox::simulation::ObjectHandle previous_pickup_handle{};
@@ -610,7 +617,7 @@ int main(int argc, char** argv) try {
                     if(handle==previous_pickup_handle && pickup_generation==previous_pickup_generation)
                         pickup_step_z=std::abs(static_cast<std::int16_t>(item.world_z-previous_pickup_z));
                     previous_pickup_handle=handle;previous_pickup_generation=pickup_generation;previous_pickup_z=item.world_z;
-                    if(!pickup_before_restored) pickup_initial_bombs=bombs_before;
+                    if(!pickup_before_restored) {pickup_initial_bombs=bombs_before;pickup_initial_upgrade=upgrade_before;}
                     const std::array ships{first_player,second_player()};
                     for(unsigned player=0;player<2;++player) {
                         if(!game->objects().is_active(ships[player])) continue;
@@ -773,8 +780,11 @@ int main(int argc, char** argv) try {
                     }
                 }
                 if(repair_expected) laser_reward=repair_reward;
-                const bool wire_reward=!(upgrade_before[0]&wire_mask) && !(upgrade_before[2]&wire_two_mask)
-                    && (after[0]&wire_mask) && (after[2]&wire_two_mask) && after[3]==1 && after[4]==1;
+                const bool wire_before=wireframe_repeat && wireframe_collections==1
+                    ? (upgrade_before[0]&wire_mask) && (upgrade_before[2]&wire_two_mask)
+                    : !(upgrade_before[0]&wire_mask) && !(upgrade_before[2]&wire_two_mask);
+                const bool wire_reward=wire_before && (after[0]&wire_mask) && (after[2]&wire_two_mask)
+                    && after[3]==1 && after[4]==1 && !byte("PNUMHITS") && !byte("PTWONUMHITS");
                 const auto upgrade_p2=second_player();
                 const bool wire_model=game->objects().is_active(upgrade_p2)
                     && game->objects().at(upgrade_p2).shape==address("WIREPLAYERTWO");
@@ -786,7 +796,15 @@ int main(int argc, char** argv) try {
                     std::cerr<<" p2-shape="<<std::hex<<(game->objects().is_active(p2)?game->objects().at(p2).shape:0)
                         <<" expected-wire-shape="<<address("WIREPLAYERTWO")<<std::dec<<'\n';
                 }
-                if(item_changed && (current_upgrade=="laser"?((flash || transformed_removal) && laser_reward):(wire_reward && wire_model))) {
+                if(bomb_outcome=="miss") {
+                    if(flash || after!=pickup_initial_upgrade)
+                        throw std::runtime_error("Missed upgrade unexpectedly changed native upgrade state");
+                    if(!item_changed && pickup_seen_ahead && pickup_deltas[0][2]<-200 && pickup_deltas[1][2]<-200) {
+                        bomb_verified=true;
+                        std::cerr<<"upgrade-missed kind="<<current_upgrade<<" tick="<<ticks+1<<" native-state-unchanged=1\n";
+                    }
+                }
+                if(bomb_outcome=="collect" && item_changed && (current_upgrade=="laser"?((flash || transformed_removal) && laser_reward):(wire_reward && wire_model))) {
                     for(unsigned player=0;player<2;++player) {
                         if(!game->objects().is_active(before_handles[player])
                             || game->objects().generation(before_handles[player])!=before_generations[player]) continue;
@@ -805,7 +823,11 @@ int main(int argc, char** argv) try {
                     if(game->save_state()!=saved) throw std::runtime_error("Post-upgrade state round-trip mismatch");
                     std::cerr<<"upgrade-collected kind="<<current_upgrade<<" player="<<bomb_pickup_player
                         <<" tick="<<ticks+1<<" native-reward=1 state-roundtrip=1\n";
-                    if(check_wireframe_shields && current_upgrade=="wireframe") check_shields();
+                    if(current_upgrade=="wireframe") {
+                        ++wireframe_collections;
+                        if(check_wireframe_shields && wireframe_collections==1) check_shields();
+                        if(wireframe_repeat) std::cerr<<"wireframe-repeat collected="<<wireframe_collections<<" counters=0,0\n";
+                    }
                     if(repair_expected) {
                         wing_repair_started=true;
                         std::cerr<<"wing-repair-priority tick="<<ticks+1<<" craft-spawned=1 laser-tier=0\n";
@@ -885,7 +907,8 @@ int main(int argc, char** argv) try {
                 previous_pickup_handle={};previous_pickup_generation=0;
                 std::cerr<<"pickup-sequence wireframe=1 next="<<(upgrade_pickup.empty()?"bomb":upgrade_pickup)<<'\n';
             }
-            if(laser_progression && current_upgrade=="laser" && bomb_verified && laser_collections<3) {
+            if(bomb_verified && ((laser_progression && current_upgrade=="laser" && laser_collections<3)
+                || (wireframe_repeat && current_upgrade=="wireframe" && wireframe_collections<2))) {
                 bomb_verified=false;pickup_before_restored=false;pickup_seen_ahead=false;pickup_position_known={};
                 previous_pickup_handle={};previous_pickup_generation=0;
             }
@@ -1111,6 +1134,8 @@ int main(int argc, char** argv) try {
     if(require_clear && bomb_pickup_player && bomb_outcome!="absent" && !bomb_verified)
         throw std::runtime_error(upgrade_pickup.empty()?"Expected bomb outcome was not observed: "+bomb_outcome
             :"Expected native upgrade collection was not observed: "+upgrade_pickup);
+    if(require_clear && wireframe_repeat && wireframe_collections!=2)
+        throw std::runtime_error("Both wireframe pickups must collect while retaining both shields");
     if(require_clear && laser_progression && (laser_collections!=3 || laser_fire_checks!=6))
         throw std::runtime_error("Laser progression did not verify all three collections and both players' firing tiers");
     if(require_clear && laser_wing_fault_tick && (!wing_fault_injected || !wing_broken_seen || !wing_upgrade_lost || !wing_repair_started || !wing_repaired))

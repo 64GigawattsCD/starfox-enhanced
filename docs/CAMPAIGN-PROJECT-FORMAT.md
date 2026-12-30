@@ -813,5 +813,5 @@ a referenced slot requires repairing its pool first. Stale drafts cannot overwri
 pool changes. Seeded variation displays every selected kind and count against
 its limits. Changing settings invalidates the review and save action. Saving
 creates a separate project/report and leaves the open authoring source unchanged.
-Recipe 12 --supply bomb --supply-pools supplies the reviewed example. Other pickup
+Recipe 13 --supply bomb --supply-pools supplies the reviewed example. Other pickup
 types and broader campaign balance/playability remain outside this adapter.

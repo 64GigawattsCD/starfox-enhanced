@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 12 combines authored actor placement, a radio line and trigger,
+Recipe version 13 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -172,3 +172,10 @@ adds isolated native collision-response branches after collection. They check
 shield protection, independent expiry, damaging contacts after expiry and native
 pickup restoration. These synthetic contacts do not alter the main replay and
 do not substitute for natural collision-detection playtests.
+
+
+--upgrade-pickup wireframe --wireframe-repeat --player-pickups adds two wireframe
+supplies. Use --wireframe-repeat on the native probe to require both collections.
+For single laser/wireframe fixtures, --pickup-outcome miss verifies that both
+players avoid the item and retain their native upgrade state. Miss runs reject
+progression, repair and repeated-pickup setup options.
