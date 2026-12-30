@@ -37,9 +37,9 @@ def main():
         campaign = load(args.campaign_project)
         if campaign['base']['experience'] != 'ex':
             parser.error('The co-op harness requires an EX campaign.')
-        image, _, manifest = read_bundle(assets, 'ex')
+        image, symbols, manifest = read_bundle(assets, 'ex')
         pack = output / 'campaign.sfcp'
-        pack.write_bytes(encode(campaign, image, manifest))
+        pack.write_bytes(encode(campaign, image, manifest, symbols))
         command.extend(['--campaign', str(pack)])
     results, traces = [], []
     renderers = ('SOFTWARE', 'GPU') if args.renderer == 'BOTH' else (args.renderer,)
@@ -96,6 +96,7 @@ def main():
         actual = selected.group(1) if selected else None
         result = {'renderer': renderer, 'actual_renderer': actual, 'effects': args.effects, 'exit_code': exit_code, 'capture': capture.is_file(),
             'stage_clear': 'coop-replay clear=1 two_seen=1' in log,
+            'path_dispatch_errors': len(re.findall(r'(?:recovered failed path object|native path cleanup failed|native strategy dispatch failed)', log)),
             'checkpoints': len(trace), 'final': trace[-1] if trace else None,
             'seconds': round(time.monotonic() - started, 2)}
         results.append(result)
@@ -112,7 +113,7 @@ def main():
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({'identical_gameplay_trace': same, 'comparison': comparison}), flush=True)
     return 0 if same and all(r['exit_code'] == 0 and r['capture'] and r['stage_clear']
-        and r['actual_renderer'] == r['renderer'].lower() for r in results) else 1
+        and r['path_dispatch_errors'] == 0 and r['actual_renderer'] == r['renderer'].lower() for r in results) else 1
 
 
 if __name__ == '__main__':

@@ -1,0 +1,147 @@
+"""Assemble bounded authored native path programs from typed, named steps."""
+from project import require, obj, array, ident, integer
+from native import offset
+
+# Native command templates: opcode export, operand descriptors. Branch operands
+# are resolved to PATHS-relative offsets after instruction layout is fixed.
+OPS = {
+    'set-health': ('P_SETB', [('value', 1, False), ('@AL_HP', 1, False)]),
+    'if-health-at-most': ('P_IFBETWEENB', [('@AL_HP', 1, False), ('@0', 1, False), ('value', 1, False), ('target', 2, False)]),
+    'wait': ('P_WAIT', [('ticks', 1, False)]),
+    'velocity': ('P_SETVEL', [('value', 1, True)]),
+    'move-x': ('P_ADDWORLDX', [('delta', 1, True)]),
+    'move-y': ('P_ADDWORLDY', [('delta', 1, True)]),
+    'move-z': ('P_ADDWORLDZ', [('delta', 1, True)]),
+    'rotate-x': ('P_ADDROTX', [('delta', 1, True)]),
+    'rotate-y': ('P_ADDROTY', [('delta', 1, True)]),
+    'rotate-z': ('P_ADDROTZ', [('delta', 1, True)]),
+    'jump': ('P_GOTO', [('target', 2, False)]),
+    'if-distance-less': ('P_DISTLESS', [('distance', 2, False), ('target', 2, False)]),
+    'fire-forward': ('P_FIRE', []),
+    'fire-at-player': ('P_FIREATPLAYER', []),
+    'collisions-on': ('P_COLLISIONSON', []),
+    'collisions-off': ('P_COLLISIONSOFF', []),
+    'remove-behind-on': ('P_ZREMOVEON', []),
+    'remove-behind-off': ('P_ZREMOVEOFF', []),
+    'relative-to-player-on': ('P_RELTOPLAYERON', []),
+    'relative-to-player-off': ('P_RELTOPLAYEROFF', []),
+    'end': ('P_END', []),
+    'remove': ('P_REMOVE', []),
+}
+
+def validate(program):
+    obj(program, 'format_version id target commands', 'program')
+    require(type(program['format_version']) is int and program['format_version']==1,
+            'program', 'unsupported path program version')
+    ident(program['id'], 'program.id')
+    require(type(program['target']) is str and program['target'].startswith('PATH_')
+            and program['target'][5:].replace('_','').isalnum(), 'program.target',
+            'select an exported PATH_ entry')
+    commands = program['commands']
+    array(commands, program['id'], 512)
+    require(commands, program['id'], 'program is empty')
+    labels = {}
+    for index, command in enumerate(commands):
+        require(type(command) is dict and type(command.get('op')) is str and command['op'] in OPS,
+                program['id'], 'unsupported path operation')
+        _, operands = OPS[command['op']]
+        obj(command, 'id op ' + ' '.join(o[0] for o in operands if not o[0].startswith('@')), program['id'])
+        ident(command['id'], program['id']+'.step')
+        require(command['id'] not in labels, program['id'], 'duplicate step ID')
+        labels[command['id']] = index
+        if command['op'] in ('set-health', 'if-health-at-most'):
+            integer(command['value'], 1, 255, command['id']+'.value')
+        for name, width, signed in operands:
+            if name.startswith('@'):
+                continue
+            if name == 'target':
+                ident(command[name], command['id']+'.target')
+            else:
+                integer(command[name], -(1 << (8*width-1)) if signed else 0,
+                        (1 << (8*width-int(signed)))-1, command['id']+'.'+name)
+    graph = {}
+    for index, command in enumerate(commands):
+        targets = []
+        if 'target' in command:
+            require(command['target'] in labels, command['id'], 'unknown branch target')
+            targets.append(labels[command['target']])
+        if command['op'] not in ('end','remove','jump'):
+            require(index+1 < len(commands), command['id'], 'fallthrough would execute old source after the program')
+            targets.append(index+1)
+        graph[index] = targets
+    reached, pending = set(), [0]
+    while pending:
+        index = pending.pop()
+        if index not in reached:
+            reached.add(index)
+            pending.extend(graph[index])
+    require(len(reached)==len(commands), program['id'], 'unreachable authored steps')
+    # Removing positive waits must make the control graph acyclic. Every cycle
+    # therefore advances native gameplay time, rather than exhausting the CPU budget.
+    yielding = {i for i,c in enumerate(commands) if c['op']=='wait' and c['ticks']>0}
+    colors = {}
+    def visit(index):
+        if index in yielding:
+            return
+        require(colors.get(index)!=1, commands[index]['id'], 'loop has no positive wait')
+        if colors.get(index)==2:
+            return
+        colors[index]=1
+        for target in graph[index]:
+            visit(target)
+        colors[index]=2
+    for index in graph:
+        visit(index)
+    return program
+
+def assemble(program, image, symbols):
+    validate(program)
+    def symbol(name):
+        values=set(symbols.get(name, []))
+        require(len(values)==1, name, 'missing or ambiguous native symbol')
+        return values.pop()
+    base=offset(symbol('PATHS'), len(image))
+    start=symbol(program['target'])
+    require(0<=start<65536, program['target'], 'invalid path entry offset')
+    next_entries = [value for name,values in symbols.items() if name.startswith('PATH_')
+                    for value in values if start<value<=65535]
+    require(next_entries, program['target'], 'no following exported path entry bounds this slot')
+    limit=min(next_entries)
+    labels, length={}, 0
+    for command in program['commands']:
+        labels[command['id']]=start+length
+        length += 1+sum(width for _,width,_ in OPS[command['op']][1])
+    require(length<=limit-start and base+start+length<=len(image), program['id'],
+            f'program requires {length} bytes; native slot allows {limit-start}')
+    code=bytearray()
+    for command in program['commands']:
+        name,operands=OPS[command['op']]
+        opcode=symbol(name)
+        require(0<=opcode<=255, name, 'invalid opcode constant')
+        code.append(opcode)
+        for field,width,signed in operands:
+            if field.startswith('@'):
+                token=field[1:]
+                value=int(token) if token.isdecimal() else symbol(token)
+            else:
+                value=labels[command[field]] if field=='target' else command[field]
+            integer(value, -(1 << (8*width-1)) if signed else 0,
+                    (1 << (8*width-int(signed)))-1, command['id']+'.'+field)
+            code.extend(value.to_bytes(width,'little',signed=signed))
+    return base+start, bytes(code)
+
+def patches(program, image, symbols):
+    at, code = assemble(program,image,symbols)
+    original = image[at:at+len(code)]
+    result=[]
+    i=0
+    while i<len(code):
+        if code[i]==original[i]:
+            i+=1
+            continue
+        end=i+1
+        while end<len(code) and code[end]!=original[end]:
+            end+=1
+        result.append({'offset':at+i, 'expected':original[i:end].hex(), 'replacement':code[i:end].hex()})
+        i=end
+    return result, (at,at+len(code))

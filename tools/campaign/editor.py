@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from project import load, validate, compile_patches, ProjectError
 
+MISSING = object()
+
 class Document:
     def __init__(self, project):
         self.project = copy.deepcopy(validate(project))
@@ -16,6 +18,27 @@ class Document:
     def dirty(self):
         return self.project != self.saved_project
 
+    @staticmethod
+    def assign(container, key, value):
+        if value is MISSING:
+            container.pop(key, None)
+        else:
+            container[key] = value
+
+    def commit(self, changes):
+        if not changes:
+            return
+        for container, key, old, new in changes:
+            self.assign(container, key, new)
+        try:
+            validate(self.project)
+        except Exception:
+            for container, key, old, new in reversed(changes):
+                self.assign(container, key, old)
+            raise
+        self.undo_stack.append(changes)
+        self.redo_stack.clear()
+
     def change(self, mission_id, record_id, field_id, value):
         self.change_many(mission_id, record_id, {field_id:value})
 
@@ -26,32 +49,32 @@ class Document:
         for name, value in values.items():
             field = next(f for f in record['fields'] if f['id'] == name)
             if field['value'] != value:
-                changes.append((field, field['value'], value))
-        if not changes:
+                changes.append((field, 'value', field['value'], value))
+        self.commit(changes)
+
+    def replace_programs(self, programs):
+        old = self.project.get('programs', MISSING)
+        if old == programs:
             return
-        for field, old, new in changes:
-            field['value'] = new
-        try:
-            validate(self.project)
-        except Exception:
-            for field, old, new in changes:
-                field['value'] = old
-            raise
-        self.undo_stack.append(changes)
-        self.redo_stack.clear()
+        mechanics = self.project['required_mechanics']
+        updated = list(mechanics)
+        if programs and 'native-path-program' not in updated:
+            updated.append('native-path-program')
+        self.commit([(self.project, 'required_mechanics', mechanics, updated),
+                     (self.project, 'programs', old, copy.deepcopy(programs))])
 
     def undo(self):
         if self.undo_stack:
             changes = self.undo_stack.pop()
-            for field, old, new in changes:
-                field['value'] = old
+            for container, key, old, new in reversed(changes):
+                self.assign(container, key, old)
             self.redo_stack.append(changes)
 
     def redo(self):
         if self.redo_stack:
             changes = self.redo_stack.pop()
-            for field, old, new in changes:
-                field['value'] = new
+            for container, key, old, new in changes:
+                self.assign(container, key, new)
             self.undo_stack.append(changes)
 
     def save(self, path):
@@ -90,6 +113,7 @@ class Editor:
         ttk.Checkbutton(bar, text='Hidden test', variable=self.hidden).pack(side='left')
         filters = ttk.Frame(window, padding=(8, 0))
         filters.pack(fill='x')
+        ttk.Button(filters, text='Authored paths', command=lambda:self.safe(self.edit_programs)).pack(side='right')
         self.filter_kind = tk.StringVar(value='All')
         self.filter_text = tk.StringVar(value='')
         ttk.Label(filters, text='Show').pack(side='left')
@@ -277,8 +301,8 @@ class Editor:
 
     def check(self):
         if self.doc:
-            patches = compile_patches(self.doc.project)
-            self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} changed byte spans. '
+            patches = compile_patches(self.doc.project, allow_programs=True)
+            self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} field edits; {len(self.doc.project.get("programs", []))} authored programs. '
                             'Native placement/path preview; route and full encounter authoring are still in development.')
 
     def save(self, save_as=False):
@@ -307,11 +331,43 @@ class Editor:
         output = filedialog.asksaveasfilename(defaultextension='.sfcp', filetypes=[('Campaign pack', '*.sfcp')])
         if not output:
             return
-        image, _, manifest = read_bundle(bundle, self.doc.project['base']['experience'])
-        encoded = encode(self.doc.project, image, manifest)
+        image, symbols, manifest = read_bundle(bundle, self.doc.project['base']['experience'])
+        encoded = encode(self.doc.project, image, manifest, symbols)
         Path(output).write_bytes(encoded)
         self.status.set(f'Compiled {len(encoded)} bytes. Launch: starfox_pc --campaign "{output}"')
         return Path(output).resolve(), Path(bundle).resolve()
+
+    def edit_programs(self):
+        if not self.doc:
+            return
+        from tkinter import ttk, filedialog
+        dialog = self.tk.Toplevel(self.window)
+        dialog.title('Authored native paths')
+        dialog.geometry('760x620')
+        ttk.Label(dialog, text='Edit the program array. Each step has a stable id and typed op. '
+                  'Targets name exported PATH_ slots; branch targets name steps. '
+                  'Positive waits are required on every loop. Compile checks available slot space.',
+                  wraplength=720, padding=10).pack(fill='x')
+        text = self.tk.Text(dialog, wrap='none', undo=True)
+        text.pack(fill='both', expand=True, padx=10)
+        text.insert('1.0', json.dumps(self.doc.project.get('programs', []), indent=2))
+        bar = ttk.Frame(dialog, padding=10)
+        bar.pack(fill='x')
+        def load_program():
+            path = filedialog.askopenfilename(title='Load authored path program',
+                    initialdir=Path(__file__).resolve().parents[2] / 'examples' / 'campaign',
+                    filetypes=[('Path program', '*.json')], parent=dialog)
+            if path:
+                program = json.loads(Path(path).read_text(encoding='utf-8'))
+                text.delete('1.0', 'end')
+                text.insert('1.0', json.dumps(program if isinstance(program,list) else [program], indent=2))
+        def apply():
+            self.doc.replace_programs(json.loads(text.get('1.0', 'end')))
+            self.check()
+            dialog.destroy()
+        ttk.Button(bar, text='Load program file', command=lambda:self.safe(load_program)).pack(side='left')
+        ttk.Button(bar, text='Validate and apply', command=lambda:self.safe(apply)).pack(side='right')
+        ttk.Button(bar, text='Cancel', command=dialog.destroy).pack(side='right', padx=8)
 
     def preview(self):
         from tkinter import filedialog

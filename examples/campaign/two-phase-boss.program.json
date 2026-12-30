@@ -1,0 +1,66 @@
+{
+  "format_version": 1,
+  "id": "two-phase-boss",
+  "target": "PATH_MINICASTANETLR",
+  "commands": [
+    {
+      "id": "initialize",
+      "op": "set-health",
+      "value": 80
+    },
+    {
+      "id": "slow-attack",
+      "op": "if-health-at-most",
+      "value": 40,
+      "target": "fast-telegraph"
+    },
+    {
+      "id": "slow-telegraph",
+      "op": "rotate-z",
+      "delta": 8
+    },
+    {
+      "id": "slow-windup",
+      "op": "wait",
+      "ticks": 30
+    },
+    {
+      "id": "slow-fire",
+      "op": "fire-at-player"
+    },
+    {
+      "id": "slow-recover",
+      "op": "wait",
+      "ticks": 30
+    },
+    {
+      "id": "slow-repeat",
+      "op": "jump",
+      "target": "slow-attack"
+    },
+    {
+      "id": "fast-telegraph",
+      "op": "rotate-z",
+      "delta": -16
+    },
+    {
+      "id": "fast-windup",
+      "op": "wait",
+      "ticks": 15
+    },
+    {
+      "id": "fast-fire",
+      "op": "fire-at-player"
+    },
+    {
+      "id": "fast-recover",
+      "op": "wait",
+      "ticks": 15
+    },
+    {
+      "id": "fast-repeat",
+      "op": "jump",
+      "target": "fast-telegraph"
+    }
+  ]
+}

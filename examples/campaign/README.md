@@ -1,0 +1,20 @@
+# Authored path examples
+
+These JSON files contain newly authored commands, not game assets. Load one with
+the editor's Authored paths / Load program file, then validate and apply. Compile
+against the existing companion to check native symbols and available slot space.
+
+- escort-patrol.program.json replaces EX PATH_FROG1_1 with a player-relative lateral
+  patrol, disabling its actor's collision and behind-player removal. This deliberately
+  replaces that wingman's prior scripted behavior in the selected pack. The full
+  EX first-stage co-op replay passed with this program.
+- two-phase-boss.program.json demonstrates health-driven phase changes, visible
+  rotation before attacks, windup/recovery waits and faster attacks below half
+  health. Its current binding is PATH_MINICASTANETLR, not a complete boss installation.
+  It compiles to 29 bytes but has not been placed as a boss or gameplay-tested.
+  Mission spawning, weak points, targeting, difficulty and completion wiring remain.
+
+Programs replace the selected path entry for all native callers in that pack.
+The compiler does not relocate callers into the middle of an old path. Choose a
+binding deliberately and test the affected mission. It refuses to overwrite the
+next exported path entry or conflict with existing native-field edits.

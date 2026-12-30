@@ -6,7 +6,7 @@ import zlib
 from native import read_bundle
 from project import load, require, verify_base, compile_patches
 
-def encode(project, image, manifest):
+def encode(project, image, manifest, symbols=None):
     verify_base(project, image, manifest)
     require(len(project["missions"]) == 1, "missions", "runtime route adapter is not implemented yet")
     mission = project["missions"][0]
@@ -20,7 +20,19 @@ def encode(project, image, manifest):
         require(b"\0" not in encoded, "metadata", "NUL characters are not supported")
         output.extend(struct.pack("<I", len(encoded)))
         output.extend(encoded)
-    patches = compile_patches(project)
+    patches = compile_patches(project, allow_programs=True)
+    owned = []
+    for program in project.get('programs', []):
+        require(symbols is not None, 'programs', 'native symbols are required')
+        from program import patches as program_patches
+        authored, span = program_patches(program, image, symbols)
+        require(not any(span[0]<end and begin<span[1] for begin,end in owned), program['id'],
+                'authored programs overlap the same native slot')
+        require(not any(p['offset']<span[1] and span[0]<p['offset']+len(p['expected'])//2 for p in patches),
+                program['id'], 'program conflicts with an existing native field edit')
+        owned.append(span)
+        patches.extend(authored)
+    patches.sort(key=lambda p:p['offset'])
     output.extend(struct.pack("<I", len(patches)))
     for patch in patches:
         expected, replacement = bytes.fromhex(patch["expected"]), bytes.fromhex(patch["replacement"])
@@ -43,9 +55,9 @@ def main():
         for mission in project["missions"]:
             require(len(set(symbols.get(mission["start_symbol"].upper(), []))) == 1,
                     mission["id"], "missing or ambiguous start symbol")
-        output = encode(project, image, manifest)
+        output = encode(project, image, manifest, symbols)
         args.output.write_bytes(output)
-        print(f"Compiled {project['id']}: {len(output)} bytes, {len(compile_patches(project))} patches")
+        print(f"Compiled {project['id']}: {len(output)} bytes, {len(project.get('programs', []))} authored programs")
     except (OSError, ValueError) as error:
         parser.exit(1, str(error) + "\n")
 

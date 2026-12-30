@@ -40,6 +40,26 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(doc.project, p)
         self.assertFalse(doc.undo_stack)
 
+    def test_program_transaction_rolls_back_and_undo_restores_absent_key(self):
+        from campaign_program_tests import authored
+        doc=Document(fixture())
+        program=authored()
+        doc.replace_programs([program])
+        self.assertIn('native-path-program', doc.project['required_mechanics'])
+        self.assertTrue(doc.dirty)
+        doc.undo()
+        self.assertEqual(doc.project,fixture())
+        self.assertFalse(doc.dirty)
+        doc.redo()
+        self.assertEqual(doc.project['programs'],[program])
+        before=copy.deepcopy(doc.project)
+        program['commands'][1]['ticks']=0
+        with self.assertRaises(ProjectError):
+            doc.replace_programs([program])
+        self.assertEqual(doc.project,before)
+        doc.undo()
+        self.assertEqual(doc.project,fixture())
+
     def test_save_load_retains_opaque_records_and_recovery_file(self):
         doc = Document(fixture())
         doc.change('stage', 'actor-1', 'x', 20)

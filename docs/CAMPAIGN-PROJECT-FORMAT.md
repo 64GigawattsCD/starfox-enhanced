@@ -2,7 +2,7 @@
 
 This first implementation supports native-map placement and native-path parameter editing, plus explicit
 single-mission preview launches. It does not yet execute authored route graphs,
-new path programs, authored triggers/objectives, dialogue or boss state machines. Those remain M2
+full mission/route programs, objectives, dialogue or complete boss installations. Those remain M2
 work. Graphs can be validated now; compilation rejects multi-mission projects
 instead of dropping their route information.
 
@@ -44,7 +44,7 @@ Required root fields (unknown keys are rejected):
 | id | Stable lowercase campaign ID, 1–64 characters; letters, digits, underscore and hyphen |
 | title, revision | Display title, positive 32-bit content revision |
 | base | experience (original/ex), manifest, crc32 and size of the selected base image |
-| required_mechanics | Implemented dependencies: native-map, native-path; EX additionally supports ex-two-player |
+| required_mechanics | Implemented dependencies: native-map, native-path, native-path-program; EX additionally supports ex-two-player |
 | players | Unique supported player counts, 1 and/or 2; 2 requires ex-two-player |
 | entry | Existing mission ID |
 | missions | Up to 256 missions; stable IDs, start_symbol, exits and records |
@@ -122,3 +122,36 @@ one explicitly opaque CPU boundary. A FROG1_1 wait edit from 38 to 48 ticks load
 and cleared the full two-player stage through the desktop runtime. This does not
 establish complete path creation, retargeting, arbitrary boss authoring or native
 CPU-code round-trip reconstruction; untouched CPU bytes remain in the base image.
+
+## Authored native path programs
+
+Projects may additionally contain a programs array and declare native-path-program
+in required_mechanics. Each program has format_version 1, a stable id, an exported
+PATH_ target and commands. Every command has a stable id, a typed op and exactly
+its supported operands. Branch targets name steps and resolve after instruction
+layout. See examples/campaign for source examples and their tested scope.
+
+Operations: wait (ticks); velocity (signed value); move-x/y/z and rotate-x/y/z
+(signed delta); jump (target); if-distance-less (distance, target); set-health
+(positive value); if-health-at-most (positive value, target); fire-forward and
+fire-at-player; collision, relative-to-player and behind-player removal toggles;
+end and remove. Health conditions apply to living objects (1 through threshold);
+native death handling owns zero health. Aimed fire retains source targeting.
+
+Programs require unique/reachable steps, valid targets and no fallthrough into
+old source after the final command. Every cycle must pass a positive wait.
+Assembly resolves exported opcodes/property offsets and confines code to its
+slot, bounded by the next exported PATH_ entry. Oversized programs, missing
+symbols, overlapping programs and conflicting native-field edits fail. Patches
+still carry expected source bytes and apply atomically in memory.
+
+This explicitly replaces a path body. All native callers of that entry use it.
+The compiler does not fix arbitrary external jumps into the old body; native
+caller analysis and mission playtesting remain necessary. Source outside the
+compiled body is preserved. This is separate from lossless no-op importing.
+
+The editor's Authored paths dialog edits the program array, loads source examples,
+and applies changes as one undo transaction. Save/load retains authored programs.
+Validation works without assets; final compilation requires the companion for
+symbols and space bounds. Field-only patch export rejects projects containing
+programs rather than silently omitting them.

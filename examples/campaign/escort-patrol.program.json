@@ -1,0 +1,49 @@
+{
+  "format_version": 1,
+  "id": "escort-patrol",
+  "target": "PATH_FROG1_1",
+  "commands": [
+    {
+      "id": "hold-speed",
+      "op": "velocity",
+      "value": 0
+    },
+    {
+      "id": "safe-escort",
+      "op": "collisions-off"
+    },
+    {
+      "id": "keep-visible",
+      "op": "remove-behind-off"
+    },
+    {
+      "id": "follow-player",
+      "op": "relative-to-player-on"
+    },
+    {
+      "id": "right",
+      "op": "move-x",
+      "delta": 8
+    },
+    {
+      "id": "right-pause",
+      "op": "wait",
+      "ticks": 10
+    },
+    {
+      "id": "left",
+      "op": "move-x",
+      "delta": -8
+    },
+    {
+      "id": "left-pause",
+      "op": "wait",
+      "ticks": 10
+    },
+    {
+      "id": "repeat",
+      "op": "jump",
+      "target": "right"
+    }
+  ]
+}

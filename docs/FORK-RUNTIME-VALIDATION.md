@@ -146,3 +146,23 @@ The compiled edited pack cleared the full silent/hidden software co-op replay at
 tick 5874, final checksum ad89c3688f569868. Receipt:
 campaign-path-edited/receipt.json. No native runtime implementation changed in
 this extension; full path creation and authored encounter state machines remain open.
+
+### Authored native path programs
+
+Added typed named-step assembly, bounded native slot placement, branch resolution,
+positive-wait cycle validation and atomic program editing/undo. The authored
+escort-patrol example compiled into a 138-byte pack with two changed runs.
+The hidden/silent software co-op replay cleared at tick 5874, checksum
+e890d0cb82fde09d, with 59 checkpoints and zero native path-dispatch errors.
+Receipt: campaign-authored/receipt.json. The harness now rejects native path
+recovery/dispatch warnings even if the stage later clears; prior placement/path
+logs also contained zero such errors.
+
+The two-phase boss example assembles to 29 bytes in PATH_MINICASTANETLR. Only
+assembly and health/label encoding are tested. It is not a placed/playtested boss;
+mission binding, weak points, readability and completion wiring remain open.
+Binding that 29-byte program to the 10-byte PATH_DBALLBOSS slot was correctly
+rejected; neighboring path data was not overwritten.
+
+Authored-program validation finished with 10/10 fast targets (30 Python cases).
+The hidden program dialog applied a typed edit and undid it successfully.
