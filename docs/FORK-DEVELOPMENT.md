@@ -18,12 +18,21 @@ mod's license before importing it.
 
 ## Fast check
 
-The baseline now includes the experimental all-range movement core (17 suites
-total). On 2026-12-30 the complete Release `starfox_pc` build and all 17 suites
-passed after adding it. The new checks use mathematical trig fixtures and no
-ROM/audio/window. Receipts are `all-range-build.log`, `all-range-baseline.log`
-and `all-range-game-build.log` in the existing local validation directory.
-This core is not called by gameplay yet; see [its integration plan](ALL-RANGE-DESIGN.md).
+The baseline includes experimental all-range movement and independent software
+chase views (18 suites total). The asset-free checks use mathematical trig and
+synthetic shape fixtures without audio or windows. The optional native view
+check reads the existing user asset bundle and captures two independently
+turning EX Arwings. It checks full-bank lower-edge framing and uses a diagnostic
+palette. This is not desktop arena gameplay; see
+[the integration plan](ALL-RANGE-DESIGN.md).
+
+The 2026-12-30 movement-only full build and 17-suite baseline receipts remain
+`all-range-build.log`, `all-range-baseline.log` and `all-range-game-build.log`
+in the local validation directory. Split-view validation uses
+`all-range-view-baseline-final.log`, `all-range-view-native-final.log` and
+`all-range-view-runtime-final.log`; captures are in `all-range-views`.
+Earlier view logs record the initial framing/stale-build failures; the final
+receipts and 420-unit chase distance supersede them.
 
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 

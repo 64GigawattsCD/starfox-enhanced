@@ -315,6 +315,7 @@ add_library(starfox_core
     src/render/row_workers.cpp
     src/render/scaled_text_renderer.cpp
     src/render/software_renderer.cpp
+    src/render/all_range_view.cpp
     src/render/face_material.cpp
     src/render/asteroid_models.cpp
     src/render/projectile_models.cpp
@@ -2153,6 +2154,9 @@ if(STARFOX_BUILD_TESTS)
 
     add_executable(starfox_coop_replay_tests tests/coop_replay_tests.cpp)
     add_executable(starfox_all_range_tests tests/all_range_tests.cpp)
+    add_executable(starfox_all_range_view_tests tests/all_range_view_tests.cpp)
+    target_link_libraries(starfox_all_range_view_tests PRIVATE starfox_core)
+    add_test(NAME starfox_all_range_view_tests COMMAND starfox_all_range_view_tests)
     target_link_libraries(starfox_all_range_tests PRIVATE starfox_core)
     add_test(NAME starfox_all_range_tests COMMAND starfox_all_range_tests)
     target_include_directories(starfox_coop_replay_tests PRIVATE include)

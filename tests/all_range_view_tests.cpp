@@ -1,0 +1,167 @@
+#include "starfox/render/all_range_view.hpp"
+#include "starfox/render/palette.hpp"
+#include "starfox/assets/runtime_bundle.hpp"
+#include "starfox/assets/shape_decoder.hpp"
+
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <numbers>
+#include <cmath>
+#include <stdexcept>
+
+using namespace starfox;
+namespace {
+void require(bool value, const char* message) {
+    if (!value) throw std::runtime_error(message);
+}
+template<class Function> void rejects(Function function) {
+    bool rejected = false;
+    try { function(); } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "invalid view request accepted");
+}
+simulation::TrigTables test_trig() {
+    std::vector<std::uint8_t> bytes(0x8000);
+    for (unsigned index=0; index<256; ++index) {
+        const auto value=static_cast<std::uint16_t>(static_cast<std::int16_t>(
+            std::lround(32767*std::sin(2*std::numbers::pi*index/256))));
+        bytes[512+index*2]=static_cast<std::uint8_t>(value);
+        bytes[513+index*2]=static_cast<std::uint8_t>(value>>8);
+    }
+    return simulation::TrigTables::load(assets::RomImage{std::move(bytes)},
+        assets::SymbolMap::parse("SINTAB $008000\nCOSTAB $008100\nSINTAB16 $008200\n"));
+}
+assets::Shape marker() {
+    assets::Shape shape;
+    shape.vertices={{-50,-30,0},{50,-30,0},{0,40,0}};
+    shape.word_coordinates={true,true,true};
+    shape.faces={{-1,0,{0,0,127},{0,1,2}}};
+    shape.colour_words={0xc00e};
+    return shape;
+}
+const render::RenderPose& pose(const render::AllRangeView& view, unsigned id) {
+    for (const auto& item:view.draws) if (item.id==id) return item.pose;
+    throw std::runtime_error("actor lost from view snapshot");
+}
+void close(double a, double b) { require(std::abs(a-b)<0.01, "camera transform mismatch"); }
+void checks(const simulation::TrigTables& trig) {
+    auto shape=marker();
+    simulation::AllRangeFlight flight;
+    for (unsigned yaw : {0U,8192U,16384U,32768U,49152U,65535U}) {
+        for (int pitch : {-8192,0,8192}) {
+            auto pilot=flight.state().pilots[0];
+            pilot.yaw=static_cast<std::uint16_t>(yaw);
+            pilot.pitch=static_cast<std::int16_t>(pitch);
+            pilot.bank=4096;
+            const std::array actors{render::all_range_pilot_instance(shape,1,pilot)};
+            const auto view=render::prepare_all_range_view(pilot,actors,trig);
+            close(pose(view,1).x,0); close(pose(view,1).y,48); close(pose(view,1).z,420);
+            for (unsigned a=0;a<3;++a) for (unsigned b=0;b<3;++b) {
+                double dot=0;
+                for (unsigned i=0;i<3;++i) dot+=view.axes[a][i]*view.axes[b][i];
+                close(dot,a==b?1:0);
+            }
+        }
+    }
+    auto state=flight.state(); state.pilots[1].yaw=32768;
+    flight.restore(state);
+    std::vector actors{
+        render::all_range_pilot_instance(shape,1,state.pilots[0]),
+        render::all_range_pilot_instance(shape,2,state.pilots[1]),
+        render::AllRangeInstance{&shape,3,{0,-128*256,1000*256}},
+        render::AllRangeInstance{&shape,4,{0,-128*256,-1000*256}}};
+    const auto p1=render::prepare_all_range_view(state.pilots[0],actors,trig);
+    const auto p2=render::prepare_all_range_view(state.pilots[1],actors,trig);
+    require(pose(p1,3).z>0 && pose(p2,3).z<0, "P2 reused P1 visibility");
+    require(pose(p1,4).z<0 && pose(p2,4).z>0, "rear actor lost for opposing camera");
+    render::Framebuffer first(224,192),second(224,192);
+    render::draw_all_range_view(p1,first); render::draw_all_range_view(p2,second);
+    require(std::count_if(first.pixels().begin(),first.pixels().end(),[](auto p){return p!=0;})>50,
+        "P1 scene is blank");
+    require(std::count_if(second.pixels().begin(),second.pixels().end(),[](auto p){return p!=0;})>50,
+        "P2 scene is blank");
+    const auto pixels=first.pixels();
+    auto turned=state.pilots[1]; turned.yaw=12000; turned.pitch=-2000;
+    render::draw_all_range_view(render::prepare_all_range_view(turned,actors,trig),second);
+    require(first.pixels()==pixels, "drawing P2 changed P1 target");
+    require(flight.state()==state, "rendering changed simulation state");
+    std::reverse(actors.begin(),actors.end());
+    render::draw_all_range_view(render::prepare_all_range_view(state.pilots[0],actors,trig),first);
+    require(first.pixels()==pixels, "actor storage order changed scene");
+    auto invalid=actors; invalid[0].id=invalid[1].id;
+    rejects([&]{static_cast<void>(render::prepare_all_range_view(state.pilots[0],invalid,trig));});
+    invalid=actors;invalid[0].shape=nullptr;
+    rejects([&]{static_cast<void>(render::prepare_all_range_view(state.pilots[0],invalid,trig));});
+    invalid=actors;invalid[0].scale=0;
+    rejects([&]{static_cast<void>(render::prepare_all_range_view(state.pilots[0],invalid,trig));});
+    render::Framebuffer wrong(225,192);
+    rejects([&]{render::draw_all_range_view(p1,wrong);});
+    rejects([&]{static_cast<void>(render::prepare_all_range_view(state.pilots[0],actors,{}));});
+}
+
+void native_capture(const char* path, const char* output) {
+    std::ifstream file(path,std::ios::binary);
+    require(bool(file),"cannot open supplied asset companion");
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file),{}};
+    require(bytes.size()>=12,"truncated asset companion");
+    const auto manifest=std::uint32_t(bytes[8]) | (std::uint32_t(bytes[9])<<8)
+        | (std::uint32_t(bytes[10])<<16) | (std::uint32_t(bytes[11])<<24);
+    auto bundle=assets::decode_runtime_bundle(bytes,manifest);
+    const assets::RomImage rom{std::move(bundle.starfox_ex_rom)};
+    const auto symbols=assets::SymbolMap::parse(bundle.starfox_ex_symbols);
+    const auto trig=simulation::TrigTables::load(rom,symbols);
+    checks(trig);
+    const assets::ShapeDecoder decoder{rom,symbols};
+    const auto ship=decoder.decode_by_name(symbols,"P1SHPARWING");
+    auto landmark=marker();
+    simulation::AllRangeFlight flight;
+    for (int bank : {-4096,0,4096}) {
+        auto pilot=flight.state().pilots[0];pilot.bank=static_cast<std::int16_t>(bank);
+        const std::array own{render::all_range_pilot_instance(ship,1,pilot)};
+        render::Framebuffer framed(224,192);
+        render::draw_all_range_view(render::prepare_all_range_view(pilot,own,trig),framed);
+        require(std::all_of(framed.pixels().end()-224,framed.pixels().end(),[](auto p){return p==0;}),
+            "banked native ship is clipped by lower view edge");
+    }
+    auto state=flight.state();state.pilots[1].yaw=32768;
+    flight.restore(state);
+    std::filesystem::create_directories(output);
+    for (unsigned tick=0;tick<=140;++tick) {
+        if (tick==0 || tick==40 || tick==80 || tick==140) {
+            std::vector actors{
+                render::all_range_pilot_instance(ship,1,flight.state().pilots[0]),
+                render::all_range_pilot_instance(ship,2,flight.state().pilots[1])};
+            for (unsigned i=0;i<8;++i) {
+                const auto angle=static_cast<std::uint16_t>(i*8192);
+                actors.push_back({&landmark,10+i,
+                    {trig.sin_q15(angle)*8,-128*256,trig.cos_q15(angle)*8}});
+            }
+            render::Framebuffer split(448,192);
+            for (unsigned player=0;player<2;++player) {
+                render::Framebuffer target(224,192);
+                render::draw_all_range_view(render::prepare_all_range_view(
+                    flight.state().pilots[player],actors,trig),target);
+                const auto lit=std::count_if(target.pixels().begin(),target.pixels().end(),[](auto p){return p!=0;});
+                require(lit>20,"native ship view is blank");
+                for (unsigned row=0;row<192;++row)
+                    std::copy_n(target.pixels().begin()+row*224,224,
+                        split.pixels().begin()+row*448+player*224);
+                std::cout<<"tick="<<tick<<" player="<<player+1<<" visible_pixels="<<lit<<'\n';
+            }
+            render::write_bmp(split,std::filesystem::path(output)/("split-"+std::to_string(tick)+".bmp"));
+        }
+        std::array<simulation::AllRangeControls,2> controls{};
+        controls[0].yaw=1;controls[1].yaw=-1;
+        controls[0].boost=tick<15;controls[1].brake=tick<25;
+        flight.tick(controls,trig);
+    }
+    std::cout<<"native all-range split-view capture passed (diagnostic palette; no combat or UI)\n";
+}
+}
+int main(int argc,char** argv) try {
+    if (argc!=1 && argc!=3) throw std::invalid_argument("usage: all_range_view_tests [ASSETS.BIN OUTPUT_DIRECTORY]");
+    checks(test_trig());
+    if (argc==3) native_capture(argv[1],argv[2]);
+    std::cout<<"all-range view checks passed\n";
+    return 0;
+} catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; }

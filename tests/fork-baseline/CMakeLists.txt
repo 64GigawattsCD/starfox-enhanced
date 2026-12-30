@@ -14,6 +14,25 @@ target_include_directories(starfox_fork_all_range_tests PRIVATE "${STARFOX_ROOT}
 target_compile_features(starfox_fork_all_range_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_all_range_tests COMMAND starfox_fork_all_range_tests)
 
+add_executable(starfox_fork_all_range_view_tests
+    "${STARFOX_ROOT}/tests/all_range_view_tests.cpp"
+    "${STARFOX_ROOT}/src/render/all_range_view.cpp"
+    "${STARFOX_ROOT}/src/render/software_renderer.cpp"
+    "${STARFOX_ROOT}/src/render/face_material.cpp"
+    "${STARFOX_ROOT}/src/render/framebuffer.cpp"
+    "${STARFOX_ROOT}/src/render/palette.cpp"
+    "${STARFOX_ROOT}/src/render/row_workers.cpp"
+    "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/math.cpp"
+    "${STARFOX_ROOT}/src/assets/rom.cpp"
+    "${STARFOX_ROOT}/src/assets/runtime_bundle.cpp"
+    "${STARFOX_ROOT}/src/assets/bps.cpp"
+    "${STARFOX_ROOT}/src/assets/shape_decoder.cpp")
+target_include_directories(starfox_fork_all_range_view_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_all_range_view_tests PRIVATE cxx_std_20)
+target_link_libraries(starfox_fork_all_range_view_tests PRIVATE Threads::Threads)
+add_test(NAME starfox_fork_all_range_view_tests COMMAND starfox_fork_all_range_view_tests)
+
 # Exercise the real upstream timing/input/interpolation tests without SDL,
 # cartridge data, generated shaders, downloads, or a complete game build.
 add_executable(starfox_fork_timing_tests
