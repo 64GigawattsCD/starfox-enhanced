@@ -191,8 +191,7 @@ reject this option until campaign-specific storage is implemented. Pack launches
 use campaign/revision-specific settings and skip legacy migration. The native-route capability executes validated EX mission graphs after each
 native tally or supported special exit. Packs without it retain single-mission
 preview behavior. Route position is included in manual save states. Routed packs also save a
-mission-boundary checkpoint; --campaign PACK.sfcp --resume restores it. The
-in-game campaign selector remains separate work. New compiled packs retain their
+mission-boundary checkpoint; --campaign PACK.sfcp --resume restores it. The native campaign selector offers New and Continue. New compiled packs retain their
 allowed player counts; use --players 2 for a new co-op pack session or the editor
 Players control. Resume keeps its saved mode and rejects a conflicting override.
 
@@ -239,3 +238,39 @@ the opening flight sequence, with P1 alive. Checking at frame 4800 was premature
 while that sequence still owned control. The final selector capture contains
 295 title pixels; both a readable title and rejection of a blank title were
 verified. See campaign-library-checks/final-ui-receipt.json.
+
+### Distinct stages and conditional native bosses
+
+The route test now covers LEVEL1_1 followed by LEVEL2_1, each with a bounded
+authored encounter and native boss/outro. campaign-distinct-probe clears at
+2757 ticks with 1724 both-alive ticks and 1350 distinct-input ticks. The second
+mission alone records 811 both-alive and 691 distinct-input ticks. Software/GPU
+library launches match all 28 gameplay checkpoints (9deb815dd75dfe5e). This is
+a two-stage validation fixture, not a finished authored campaign.
+
+branch-byte was exercised with one compiled pack and two ordinary-input
+recordings: native BOSS7 versus BOSSA in the second stage. The test pilot now
+targets BOSSA's visible, damageable turrets/cups using native health/flags as
+observations. It changes only steering/fire input; it never changes boss HP,
+phase state, invulnerability or completion. The fallback clear includes a
+native player-one death/respawn.
+
+The probe accepts --trace-map to log changed map cursors and
+--input-at TICK:PLAYER:MASK to OR a decimal button mask into one zero-based
+source tick of an autonomous recording. Players are 1/2. Exact replay rejects
+these overrides. The branch fixture uses 2082:1:512 (P1 Left) at the authored
+decision; its recorded inputs subsequently replay without any override.
+
+The encounter branch does not yet prove a fork to different next-mission nodes.
+That route-outcome gate, arbitrary boss objectives, complete authoring coverage
+and a produced Enhanced Original campaign remain open.
+
+Both same-pack recordings also passed the real desktop library launch on software
+and Vulkan GPU with identical gameplay traces: BOSS7 at tick 2757, 28 checkpoints
+(state 471c7cf8f9c4e4e3); BOSSA at tick 3120, 32 checkpoints
+(state 3bb425d224c2cdb9). Each selector capture has 371 title pixels, and neither
+run reports checkpoint or path dispatch errors. Receipts are
+campaign-player-branch-desktop-taken/receipt.json and
+campaign-player-branch-desktop-fallback/receipt.json in local scratch.
+The 15-test baseline, hidden branch-editor edit/undo check and invalid timed-input
+checks passed. All desktop runs were hidden with dummy audio.

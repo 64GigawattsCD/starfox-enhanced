@@ -202,6 +202,17 @@ def validate(project):
         for command in program['commands']:
             if command['op']=='say':
                 require(command['dialogue'] in line_ids,command['id'],'unknown dialogue ID')
+            if command['op']=='branch-byte':
+                matches=[r for m in missions for r in m['records'] if r['id']==command['then_record']]
+                require(len(matches)==1,command['id'],'unknown or ambiguous branch continuation record')
+                target=matches[0]
+                require(target['id']==f"record-{target['offset']:06x}",command['id'],
+                        'branch continuation must be an imported native map record')
+                resume=[r for m in missions if m['id']==program['mission'] for r in m['records']
+                        if r['id']==program['resume_record']]
+                require(len(resume)==1,command['id'],'unknown branch default continuation')
+                require(resume[0]['offset']<=target['offset'] and resume[0]['offset']//0x8000==target['offset']//0x8000,
+                        command['id'],'branch continuation must follow the authored prefix in the same native map bank')
     return project
 
 def compile_patches(project, *, allow_programs=False):

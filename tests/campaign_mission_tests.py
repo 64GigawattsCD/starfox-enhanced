@@ -91,5 +91,54 @@ class BossObjectiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError,'sequential'):
             mission.validate(p)
 
+class BranchTests(unittest.TestCase):
+    def fixture(self):
+        p=example()
+        p['commands'].append({'id':'rescue-route','op':'branch-byte','field':'falco-health',
+                              'equals':0,'then_record':'record-000090'})
+        project={'missions':[{'id':'stage','records':[
+            {'id':'record-000080','offset':128}, {'id':'record-000090','offset':144}]}]}
+        return p,project,dict(SYMBOLS,COCK=[0x1234])
+
+    def test_exact_byte_branch_then_default_continuation(self):
+        p,project,symbols=self.fixture()
+        _,code=mission.assemble(p,project,IMAGE,symbols)
+        self.assertEqual(code[-11:],bytes([128,0x34,0x12,0,0,144,0,46,128,0,0]))
+
+    def test_branch_is_terminal_and_fields_are_explicit(self):
+        p,project,symbols=self.fixture();p['commands'].append({'id':'later','op':'wait-distance','distance':1})
+        with self.assertRaisesRegex(ProjectError,'final encounter command'):mission.validate(p)
+        p,project,symbols=self.fixture();p['commands'][-1]['field']='arbitrary-memory'
+        with self.assertRaisesRegex(ProjectError,'unsupported branch field'):mission.validate(p)
+        p,project,symbols=self.fixture();p['commands'][-1]['equals']=256
+        with self.assertRaisesRegex(ProjectError,'expected integer'):mission.validate(p)
+
+    def test_branch_cannot_enter_authored_prefix_or_another_bank(self):
+        for at in (64,0x8000):
+            p,project,symbols=self.fixture();name=f'record-{at:06x}'
+            project['missions'][0]['records'].append({'id':name,'offset':at})
+            p['commands'][-1]['then_record']=name
+            with self.assertRaisesRegex(ProjectError,'follow the authored prefix'):
+                mission.assemble(p,project,IMAGE,symbols)
+
+    def test_branch_can_reuse_a_unique_imported_continuation_from_another_mission(self):
+        p,project,symbols=self.fixture()
+        target=project['missions'][0]['records'].pop()
+        project['missions'].append({'id':'other','records':[target]})
+        _,code=mission.assemble(p,project,IMAGE,symbols)
+        self.assertEqual(code[-6:-4],bytes([144,0]))
+        project['missions'][0]['records'].append(target)
+        with self.assertRaisesRegex(ProjectError,'ambiguous branch continuation'):
+            mission.assemble(p,project,IMAGE,symbols)
+
+    def test_branch_requires_imported_record_and_low_wram_binding(self):
+        p,project,symbols=self.fixture();p['commands'][-1]['then_record']='missing'
+        with self.assertRaisesRegex(ProjectError,'unknown branch continuation'):mission.assemble(p,project,IMAGE,symbols)
+        p,project,symbols=self.fixture();symbols['COCK']=[0x808000]
+        with self.assertRaisesRegex(ProjectError,'low WRAM'):mission.assemble(p,project,IMAGE,symbols)
+        p,project,symbols=self.fixture();project['missions'][0]['records'][1]['id']='named-record'
+        p['commands'][-1]['then_record']='named-record'
+        with self.assertRaisesRegex(ProjectError,'imported native map'):mission.assemble(p,project,IMAGE,symbols)
+
 if __name__=='__main__':
     unittest.main()

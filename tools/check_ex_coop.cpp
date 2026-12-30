@@ -16,12 +16,13 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <sstream>
 
 // Headless observation of the real EX strategies. Reads the user's existing
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -35,12 +36,23 @@ int main(int argc, char** argv) try {
     const auto max_ticks = argc > 3 ? std::stoul(argv[3]) : 6000UL;
     const auto fps = argc > 4 ? std::stoul(argv[4]) : 60UL;
     std::string record_path, replay_path, campaign_path;
-    bool require_clear = false, pause_check = false, schedule_stalls = false;
+    bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
+    std::uint32_t previous_map_cursor{};
+    struct TimedInput {unsigned long tick;unsigned player,buttons;};
+    std::vector<TimedInput> timed_inputs;
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
         if (option == "--require-clear") require_clear = true;
         else if (option == "--pause-check") pause_check = true;
         else if (option == "--stalls") schedule_stalls = true;
+        else if (option == "--trace-map") trace_map = true;
+        else if(option=="--input-at" && index+1<argc) {
+            TimedInput press{};char first{},second{};std::istringstream spec{argv[++index]};
+            if(!(spec>>press.tick>>first>>press.player>>second>>press.buttons) || !spec.eof()
+                || first!=':' || second!=':' || press.tick>=max_ticks || press.player<1 || press.player>2 || press.buttons>65535)
+                throw std::runtime_error("Expected --input-at zero-based-tick:player-1-or-2:decimal-button-mask");
+            timed_inputs.push_back(press);
+        }
         else if ((option == "--record" || option == "--replay" || option == "--campaign") && index + 1 < argc) {
             if(option == "--campaign") campaign_path = argv[++index];
             else (option == "--record" ? record_path : replay_path) = argv[++index];
@@ -64,6 +76,7 @@ int main(int argc, char** argv) try {
     };
     if (!record_path.empty() && !replay_path.empty())
         throw std::runtime_error("Record and replay are mutually exclusive");
+    if(!replay_path.empty() && !timed_inputs.empty()) throw std::runtime_error("Replay input cannot be overridden");
     starfox::input::CoopReplay replay;
     if (!replay_path.empty()) replay = starfox::input::load_coop_replay(replay_path, map, manifest);
     std::ofstream recording;
@@ -111,6 +124,8 @@ int main(int argc, char** argv) try {
     for (unsigned player = 0; player < 2; ++player)
         for (unsigned part = 0; part < target_names[player].size(); ++part)
             target_strategies[player][part] = address(target_names[player][part]);
+    const auto boss_a_turret=address("BOSS_A_1");
+    const auto boss_a_cup=address("BOSS_A_6");
     unsigned long ticks{};
     unsigned long both_active_ticks{}, both_alive_ticks{}, independent_input_ticks{};
     std::array<unsigned long, 2> movement_ticks{};
@@ -178,6 +193,25 @@ int main(int argc, char** argv) try {
                         }
                         if (found_target) break;
                     }
+                    if(!found_target) {
+                        // BOSSA exposes three turrets and moving cups in native
+                        // phases. Aim only at visible, damageable parts; do not
+                        // alter HP, invulnerability, collision or phase state.
+                        int best=2'000'000;
+                        for(const auto handle:game->objects().active_handles()) {
+                            const auto& target=game->objects().at(handle);
+                            if((target.shape!=boss_a_turret && target.shape!=boss_a_cup)
+                                || !target.health || target.health==255) continue;
+                            const auto flag=[&](unsigned bit){return (target.strategy_flags[bit/8]&(1U<<(bit%8)))!=0;};
+                            if(flag(8) || flag(21) || flag(27)) continue;
+                            const auto dz=static_cast<std::int16_t>(target.world_z-ship.world_z);
+                            if(dz<=0) continue;
+                            const int score=(target.shape==boss_a_cup?0:1'000'000)
+                                +std::abs(int(target.world_x)-(player?240:-240))+dz;
+                            if(score>=best) continue;
+                            best=score;target_x=target.world_x;target_y=target.world_y;target_z=target.world_z;found_target=true;
+                        }
+                    }
                     if (found_target) {
                         // Weapon yaw has the opposite sign to world-X offset.
                         // Aim using angles: distant weak points lie outside the
@@ -203,6 +237,8 @@ int main(int argc, char** argv) try {
                 }
             }
             }
+            for(const auto& press:timed_inputs) if(press.tick==ticks)
+                held[press.player-1]|=static_cast<starfox::input::ButtonMask>(press.buttons);
             if (pause_check && replay_path.empty()) {
                 if (game->paused()) {
                     held = {};
@@ -231,6 +267,11 @@ int main(int argc, char** argv) try {
             game->set_secondary_inputs(secondary);
             const bool was_paused = game->paused();
             static_cast<void>(game->tick(input(0)));
+            if(trace_map && game->map().cursor()!=previous_map_cursor) {
+                previous_map_cursor=game->map().cursor();
+                std::cerr<<"map-cursor tick="<<ticks+1<<" mission="<<game->campaign_mission()
+                    <<" address="<<std::hex<<previous_map_cursor<<std::dec<<'\n';
+            }
             if(game->campaign_active() && game->campaign_clears()==1 && !route_state_checked) {
                 const auto saved=game->save_state();
                 auto restored=game->restored_state(saved);

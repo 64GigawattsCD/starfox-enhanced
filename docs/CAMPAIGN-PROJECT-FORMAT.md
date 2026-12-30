@@ -346,3 +346,40 @@ The co-op harness supports --library-selection with --campaign-project to drive
 this real UI before replaying. With --resume it selects Continue and verifies
 the remaining reference checkpoints. UI scripts are finite test-only controls,
 active only with STARFOX_TEST_FRAMES; ordinary input follows the same paths.
+
+## Conditional encounter continuations
+
+An encounter can end with branch-byte to choose between imported native map
+continuations. This is a read-only equality test, sampled when the map reaches
+the command. For example:
+
+```json
+{"id":"wingman-lost","op":"branch-byte","field":"falco-health","equals":0,"then_record":"record-000090"}
+```
+
+The true path jumps to then_record; the false path uses the program's existing
+resume_record. The branch must be the last authored command. Its target must
+be a uniquely identified imported map record, at or after the default
+continuation, in the same native map bank. A unique record from another mission
+may be reused because missions share the compiled image. Compilation checks
+base bytes and prevents branches into the overwritten prefix or another bank.
+Do not point at an arbitrary byte offset or an interior instruction operand.
+
+Supported fields are players, player-one-lives, player-two-lives, falco-health,
+peppy-health, slippy-health, player-one-buttons and player-two-buttons. Values
+are bytes (0–255). Button fields read the native controller high byte: B=128,
+Y=64, Select=32, Start=16, Up=8, Down=4, Left=2, Right=1. Equality compares the
+whole byte, including simultaneously held buttons. Low-byte buttons are outside
+this first condition adapter. Other memory addresses and callbacks are rejected.
+
+The compiler emits native mapjmpvareq, whose byte equality has identical native
+and host behavior. It does not use the native signed-subtraction ordering tests
+for thresholds. The editor lists branch conditions under Controls, with a field
+chooser and editable value/destination; invalid edits roll back and undo/redo
+preserves the entire transaction. The Encounters JSON editor can add the command.
+
+This selects a continuation within the current mission. It does not itself
+finish a mission, synthesize a native exit, or select a route-graph node. The
+chosen native content still controls completion; the route graph consumes its
+existing native-N outcome. A timed player choice needs an authored cue and
+approach interval. Required mechanics and compiled pack version remain unchanged.

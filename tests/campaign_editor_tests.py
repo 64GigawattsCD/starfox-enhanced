@@ -118,6 +118,25 @@ class EditorTests(unittest.TestCase):
             doc.replace_programs([encounter], 'map_programs')
         self.assertEqual(doc.project,changed)
 
+    def test_encounter_branch_fields_and_undo_reject_missing_destinations(self):
+        from campaign_mission_tests import BranchTests
+        from editor import Editor
+        p=fixture();p['base']['size']=256
+        for at in (128,144):
+            p['missions'][0]['records'].append({'id':f'record-{at:06x}','offset':at,'source':'02','fields':[]})
+        doc=Document(p);encounter,_,_=BranchTests().fixture()
+        doc.replace_programs([encounter],'map_programs')
+        doc.change_encounter('encounter','rescue-route',{'equals':50,'field':'slippy-health'})
+        changed=copy.deepcopy(doc.project)
+        for values in ({'equals':256},{'field':'unknown'},{'then_record':'record-000099'}):
+            with self.assertRaises(ProjectError):doc.change_encounter('encounter','rescue-route',values)
+            self.assertEqual(doc.project,changed)
+        doc.undo();self.assertEqual(doc.project['map_programs'][0]['commands'][-1]['equals'],0)
+        doc.redo();self.assertEqual(doc.project,changed)
+        fields=Editor.encounter_fields(doc.project['map_programs'][0]['commands'][-1])
+        self.assertEqual([f['id'] for f in fields],['field','equals','then_record'])
+        self.assertEqual([f['text'] for f in fields],[True,False,True])
+
     def test_save_load_retains_opaque_records_and_recovery_file(self):
         doc = Document(fixture())
         doc.change('stage', 'actor-1', 'x', 20)

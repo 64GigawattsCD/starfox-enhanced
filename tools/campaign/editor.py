@@ -57,7 +57,7 @@ class Document:
         command=next(c for c in program['commands'] if c['id']==command_id)
         changes=[]
         for key,value in values.items():
-            if key not in ('x','y','z','delay','health','damage','distance') or key not in command:
+            if key not in ('x','y','z','delay','health','damage','distance','field','equals','then_record') or key not in command:
                 raise ProjectError('Unsupported encounter placement field: '+key)
             if command[key]!=value:
                 changes.append((command,key,command[key],value))
@@ -268,6 +268,9 @@ class Editor:
 
     @staticmethod
     def encounter_fields(command):
+        if command['op']=='branch-byte':
+            return [{'id':key,'offset':0,'width':1,'signed':False,'scale':1,
+                     'value':command[key],'text':key!='equals'} for key in ('field','equals','then_record')]
         return [{'id':key,'offset':0,'width':1 if key in ('health','damage') else 2,
                  'signed':key in ('x','y','z'),'scale':1,'value':command[key]}
                 for key in ('x','y','z','delay','health','damage','distance') if key in command]
@@ -359,9 +362,13 @@ class Editor:
             for row, field in enumerate(record['fields']):
                 ttk.Label(self.fields, text=field['id']).grid(row=row, column=0, sticky='w')
                 value = self.tk.StringVar(value=str(field['value']))
-                entry = (ttk.Combobox(self.fields, textvariable=value, width=24, state='readonly',
-                         values=[c['id'] for c in record['_program']['commands']]) if field.get('text') and record.get('_path')
-                         else ttk.Entry(self.fields, textvariable=value, width=48 if field.get('text') else 16))
+                choices=([c['id'] for c in record['_program']['commands']]
+                         if field.get('text') and record.get('_path') else None)
+                if record.get('_command',{}).get('op')=='branch-byte' and field['id']=='field':
+                    from mission import BRANCH_FIELDS
+                    choices=list(BRANCH_FIELDS)
+                entry = (ttk.Combobox(self.fields, textvariable=value, width=24, state='readonly',values=choices)
+                         if choices is not None else ttk.Entry(self.fields, textvariable=value, width=48 if field.get('text') else 16))
                 entry.grid(row=row, column=1, padx=8)
                 action = lambda f=field,v=value:self.safe(lambda:self.edit(f['id'], v.get() if f.get('text') else int(v.get())))
                 ttk.Button(self.fields, text='Apply', command=action).grid(row=row, column=2)

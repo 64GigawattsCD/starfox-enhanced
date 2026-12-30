@@ -3,6 +3,10 @@ from project import require, obj, array, ident, integer, SYMBOL
 from native import offset
 
 COMMON='id op x y z delay shape'
+# Read-only byte conditions. Equality matches both native and host semantics.
+BRANCH_FIELDS={'players':'NUMPLAYERS','player-one-lives':'LIVES','player-two-lives':'LIVESTWO',
+               'falco-health':'COCK','peppy-health':'BUNNY','slippy-health':'FROG',
+               'player-one-buttons':'CONT0','player-two-buttons':'CONT1'}
 
 def validate(program):
     obj(program,'format_version id mission target resume_record commands','map program')
@@ -17,16 +21,22 @@ def validate(program):
     ids=set()
     bosses={}
     completed=set()
-    for command in program['commands']:
-        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss','say'),
+    for index,command in enumerate(program['commands']):
+        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss','say','branch-byte'),
                 program['id'],'unsupported encounter operation')
         op=command['op']
-        keys=('id op dialogue channel' if op=='say' else 'id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
+        keys=('id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
               else COMMON+(' strategy' if op=='spawn-native' else ' path health damage'))
         obj(command,keys,program['id'])
         ident(command['id'],program['id']+'.actor/step')
         require(command['id'] not in ids,program['id'],'duplicate actor/step ID')
         ids.add(command['id'])
+        if op=='branch-byte':
+            require(index==len(program['commands'])-1,command['id'],'branch must be the final encounter command')
+            require(type(command['field']) is str and command['field'] in BRANCH_FIELDS,command['id'],'unsupported branch field')
+            integer(command['equals'],0,255,command['id']+'.equals')
+            ident(command['then_record'],command['id']+'.then_record')
+            continue
         if op=='say':
             ident(command['dialogue'],command['id']+'.dialogue')
             integer(command['channel'],1,2,command['id']+'.channel')
@@ -64,6 +74,10 @@ def assemble(program, project, image, symbols):
     missions={m['id']:m for m in project['missions']}
     require(program['mission'] in missions,program['id'],'unknown mission')
     records={r['id']:r for r in missions[program['mission']]['records']}
+    branch_records={}
+    for m in project['missions']:
+        for record in m['records']:
+            branch_records.setdefault(record['id'],[]).append(record)
     require(program['resume_record'] in records,program['id'],'unknown continuation record')
     resume=records[program['resume_record']]
     require(resume['id']==f"record-{resume['offset']:06x}",program['id'],'continuation must be an imported native map record')
@@ -83,6 +97,20 @@ def assemble(program, project, image, symbols):
     def map_pointer(at):
         return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
+        if command['op']=='branch-byte':
+            require(command['then_record'] in branch_records,command['id'],'unknown branch continuation record')
+            matches=branch_records[command['then_record']]
+            require(len(matches)==1,command['id'],'ambiguous branch continuation record')
+            target=matches[0]
+            at=target['offset']
+            require(target['id']==f"record-{at:06x}",command['id'],'branch continuation must be an imported native map record')
+            require(end<=at<len(image) and at//0x8000==start//0x8000,command['id'],
+                    'branch continuation must follow the authored prefix in the same native map bank')
+            address=symbol(BRANCH_FIELDS[command['field']])
+            require(0<=address<0x2000,command['id'],'branch field must bind native low WRAM')
+            # Native mapjmpvareq compares one byte without signed-order ambiguity.
+            emit(128);emit(address,3);emit(command['equals']);emit(at%0x8000,2)
+            continue
         if command['op']=='say':
             lines={line['id']:line for line in project.get('dialogue',[])}
             require(command['dialogue'] in lines,command['id'],'unknown dialogue ID')
