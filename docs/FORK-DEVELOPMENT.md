@@ -95,6 +95,23 @@ retry covers the shared reset after clear, not manual button handling or a
 rendered team-defeat retry. Physical hardware, GPU scenes and campaign/saves
 remain open. These receipts supersede the earlier rendered-rejoining limitation.
 
+The opt-in arena now accepts `--gpu`, using independent `GpuScene` instances
+for the two cameras. Model transformation, clipping and rasterization run on
+the GPU; completed views are read back for CPU HUD and split composition.
+The full build and hidden/silent Direct3D 12 combat/lifecycle batches passed in
+`arena-gpu/receipt.json` and `arena-gpu-lifecycle/receipt.json`. Combat still
+clears at tick 50 with 110/130 damage; final state `87dd632c84208cb4` and capture
+match software across 30/60/120 FPS and pause/stalls. All lifecycle event lists,
+final states/frames, and six down/respawn captures match software exactly;
+`arena-gpu-lifecycle/software-comparison.json` records the comparison. Retry
+also matches a fresh attempt. This supersedes the earlier GPU-geometry gap,
+but does not establish GPU-resident composition, lighting effects, physical
+controller handling or campaign integration. The helpers accept `--gpu` and
+require an explicit GPU-selection log; errors do not silently use software.
+`arena-gpu-flight/receipt.json` additionally passes opposing-camera flight,
+pause/stalls and recording/replay, retaining software state `6262e0fbb89f48e4`
+and the identical final capture at all three tested presentation rates.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

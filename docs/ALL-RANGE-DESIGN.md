@@ -1,6 +1,6 @@
 # All-range mechanics integration
 
-Status: opt-in desktop flight and sentry-combat prototype with software chase
+Status: opt-in desktop flight and sentry-combat prototype with software/GPU chase
 views; **not an advertised campaign capability**. Original and EX rail gameplay do not call this core.
 The G04/M3 acceptance item remains open.
 
@@ -37,8 +37,8 @@ The square arena bounds are 64..8192 units from center with height 256..8192.
 Wall contact clamps the crossed coordinate and reflects the heading; ceiling
 and floor reflect pitch. No partner teleport or shared-camera tether is used.
 An inactive pilot stays frozen. A disconnected active pilot cruises neutrally;
-session pause remains available to the owner. Death, respawn and reconnection
-policy still require integration with the playable arena.
+session pause remains available to the owner. The desktop adapter supplies
+keyboard fallback, while sentry combat supplies death and respawn rules below.
 
 State restoration validates all pilots before committing. No binary save format
 is defined here: the arena adapter must add a versioned, bounded save section
@@ -83,6 +83,14 @@ EX ship and font with a diagnostic palette. Add `--boss` for the original sentry
 encounter described below. There is no scenery collision or campaign integration
 yet. Audio is not initialized.
 The mode bypasses ordinary settings/save loading and leaves Original untouched.
+
+Add `--gpu` to run model transform, clipping and rasterization through the
+existing GPU scene pipeline. Each pilot owns a separate scene and target; the
+same prepared camera poses and ordered actors feed either renderer. This first
+integration reads back each completed view for the existing HUD and split-screen
+composition. It is not a zero-readback presentation path or a lighting-effects
+implementation. GPU failure is explicit, with no silent software fallback.
+The default remains software, and builds without SDL GPU support reject the flag.
 
 | Action | Player 1 keyboard | Player 2 keyboard | Each gamepad |
 | --- | --- | --- | --- |
@@ -166,7 +174,8 @@ The optional `--boss` flag on `tools/fork-arena-runtime.py` checks this gate acr
 30/60/120 FPS, pauses/stalls, a mid-fight capture and a no-fire negative. Asset-free
 combat tests additionally cover shot ownership, pre-contact enemy damage,
 friendly fire, death/respawn, team defeat and restored continuation. Physical
-controller combat and GPU geometry remain unverified.
+controller combat remains unverified. Optional GPU geometry uses the same
+replay checks with `--gpu` on the runtime helper.
 
 `tools/fork-arena-lifecycle.py --exe EXE --assets BIN --output NEW_DIRECTORY`
 checks natural input-only deaths and rendered respawns for each pilot. P1 goes
@@ -203,8 +212,8 @@ drivers for deterministic tests and starts all children with hidden consoles.
 3. Integrate the chase views with split-screen local co-op. A shared camera does
    not support independently turning pilots reliably. Validate projection, HUD,
    culling and software/GPU rendering separately for both views; this is a
-   design decision; the software desktop prototype exists, while GPU and full
-   combat HUD integration remain open.
+   design decision. Software and GPU geometry paths exist in the desktop;
+   GPU presentation still reads back for CPU HUD/split composition.
 4. Expand the implemented player-owned shots, collisions, damage and original
    sentry into campaign-ready encounters. Both players contribute to the desktop
    clear; death/respawn is covered in simulation and rendered software replays.
@@ -222,5 +231,5 @@ disconnect/pause/inactive behavior, boost/brake, corner reflection, long bounded
 movement, rejected restores and restored continuation. Five presentation rates
 and batched catch-up must yield identical final state. These movement tests do
 not prove collision, combat, campaign or save-file integration. The separate
-view tests exercise software model rendering; GPU, combat HUD and campaign
-integration remain open. Desktop replay tests cover the opt-in flight window.
+view tests exercise software model rendering; optional desktop GPU replays
+exercise both independent scenes. Campaign integration remains open.

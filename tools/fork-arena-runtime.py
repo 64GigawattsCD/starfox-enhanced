@@ -15,6 +15,7 @@ def main():
     for name in ('exe', 'assets', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--boss', action='store_true', help='Exercise owned fire, sentry damage and clear')
+    parser.add_argument('--gpu', action='store_true', help='Use GPU model geometry with readback composition')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file():
@@ -57,7 +58,7 @@ def main():
         started = time.monotonic()
         with (output / f'{name}.log').open('w') as log:
             completed = subprocess.run([str(exe), '--arena', str(assets), '--hidden',
-                *(['--boss'] if args.boss else []), *options],
+                *(['--boss'] if args.boss else []), *(['--gpu'] if args.gpu else []), *options],
                 cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT,
                 timeout=180, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         text = (output / f'{name}.log').read_text(errors='replace')
@@ -71,6 +72,8 @@ def main():
         results.append(result)
         if success and (completed.returncode or not match):
             raise RuntimeError(f'{name} failed; see {name}.log')
+        if success and args.gpu and 'arena_geometry=gpu driver=' not in text:
+            raise RuntimeError(f'{name} did not select GPU geometry')
         if not success and completed.returncode == 0:
             raise RuntimeError(f'{name} incorrectly accepted invalid input')
         return result
@@ -111,8 +114,9 @@ def main():
             if negative.get('boss', {}).get('health') != 240:
                 raise RuntimeError('No-fire negative did not preserve full boss health')
         receipt = {'passed': True, 'results': results, 'final_capture_sha256': captures[0],
-                   'scope': ('Desktop software sentry combat with two-player damage and clear; no physical-controller, GPU or campaign proof.'
-                             if args.boss else 'Desktop software arena replay; no physical-controller, GPU, combat or campaign proof.')}
+                   'geometry': 'gpu-readback' if args.gpu else 'software',
+                   'scope': ('Desktop sentry combat with two-player damage and clear.' if args.boss else 'Desktop flight replay.') +
+                            ' Selected geometry only; no physical-controller or campaign proof. GPU mode uses CPU composition/readback.'}
     except Exception as error:
         receipt = {'passed': False, 'results': results, 'error': str(error)}
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')

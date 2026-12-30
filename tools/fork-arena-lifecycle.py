@@ -13,6 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('exe', 'assets', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--gpu', action='store_true', help='Use GPU geometry with readback composition')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file() or output.exists():
@@ -34,7 +35,7 @@ def main():
         replay.write_text(f'SFE_COOP_INPUT_V1 ALL_RANGE_BOSS_V1 {manifest}\n' +
                           ''.join(f'{tick} {p1} {p2}\n' for tick, (p1, p2) in enumerate(rows)), encoding='ascii')
         command = [str(exe), '--arena', str(assets), '--boss', '--hidden', '--replay', str(replay),
-                   '--fps', str(fps), '--capture', str(folder / 'final.bmp'), *extra]
+                   '--fps', str(fps), '--capture', str(folder / 'final.bmp'), *(['--gpu'] if args.gpu else []), *extra]
         with (folder / 'runtime.log').open('w') as log:
             completed = subprocess.run(command, cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT,
                 timeout=180, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -52,6 +53,8 @@ def main():
         results.append(result)
         if completed.returncode or not summary or int(summary[1]) != len(rows):
             raise RuntimeError(f'{name} failed; inspect its runtime.log')
+        if args.gpu and 'arena_geometry=gpu driver=' not in text:
+            raise RuntimeError(f'{name} did not select GPU geometry')
         return result, text
 
     try:
@@ -84,8 +87,8 @@ def main():
             raise RuntimeError('Retry did not reset health, reserves and boss')
         if fresh['checksum'] != retried['checksum'] or fresh['capture_sha256'] != retried['capture_sha256']:
             raise RuntimeError('Retried encounter differs from a fresh encounter')
-        receipt = {'passed': True, 'results': results,
-                   'scope': 'Natural input-only deaths, rendered respawns, deterministic lifecycle and clear/retry; software only.'}
+        receipt = {'passed': True, 'results': results, 'geometry': 'gpu-readback' if args.gpu else 'software',
+                   'scope': 'Natural input-only deaths, rendered respawns, deterministic lifecycle and clear/retry; selected geometry only.'}
     except Exception as error:
         receipt = {'passed': False, 'results': results, 'error': str(error)}
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')

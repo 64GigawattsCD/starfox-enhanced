@@ -7,6 +7,9 @@
 #include "starfox/render/all_range_view.hpp"
 #include "starfox/render/palette.hpp"
 #include "starfox/render/scaled_text_renderer.hpp"
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+#include "starfox/render/gpu_scene.hpp"
+#endif
 #include "starfox/timing/fixed_step.hpp"
 #include "starfox/simulation/arena_combat.hpp"
 #include <SDL3/SDL.h>
@@ -23,7 +26,7 @@ namespace {
 struct Options {
     std::filesystem::path assets, replay, record, capture, lifecycle_captures;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{};
-    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{};
+    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -35,7 +38,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--retry-on-clear] [--fps 20..480] [--capture FILE.bmp] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -43,6 +46,7 @@ Options parse(int argc,char** argv) {
         if (option=="--hidden") options.hidden=true;
         else if (option=="--stalls") options.stalls=true;
         else if (option=="--boss") options.boss=true;
+        else if (option=="--gpu") options.gpu=true;
         else if (option=="--require-clear") options.require_clear=true;
         else if (option=="--retry-on-clear") options.retry_on_clear=true;
         else {
@@ -78,11 +82,33 @@ Options parse(int argc,char** argv) {
 }
 struct Surface {
     SDL_Window* window{};SDL_Renderer* renderer{};SDL_Texture* texture{};
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+    SDL_GPUDevice* device{};
+    std::array<render::GpuScene,2> scenes;
+#endif
     ArenaInput input;
     ~Surface() {
         input.close();
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+        for(auto& scene:scenes) scene.release_device();
+        if(device) SDL_DestroyGPUDevice(device);
+#endif
         SDL_DestroyTexture(texture);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);
         SDL_Quit();
+    }
+    void draw(const render::AllRangeView& prepared,render::Framebuffer& target,unsigned pilot,bool gpu) {
+        if(!gpu) {render::draw_all_range_view(prepared,target);return;}
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+        std::vector<render::GpuSceneDraw> draws;
+        draws.reserve(prepared.draws.size());
+        for(const auto& draw:prepared.draws)
+            draws.emplace_back(render::GpuModelDraw{draw.shape,draw.pose,{},false});
+        auto& scene=scenes.at(pilot);
+        if(!scene.render_resident(device,224,192,draws) || !scene.readback(target,nullptr))
+            throw std::runtime_error("arena GPU scene: "+scene.status());
+#else
+        throw std::runtime_error("arena GPU scenes are unavailable in this build");
+#endif
     }
     void add(SDL_JoystickID id) {input.attach(id);}
     void remove(SDL_JoystickID id) {input.detach(id);}
@@ -191,6 +217,15 @@ int run_all_range_desktop(int argc,char** argv) try {
     const auto check=[](bool value){if(!value) throw std::runtime_error(SDL_GetError());};
     // No audio initialization: this experimental arena has no authored audio.
     check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD));
+    if(options.gpu) {
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+        surface.device=SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV|SDL_GPU_SHADERFORMAT_DXIL|SDL_GPU_SHADERFORMAT_MSL,false,nullptr);
+        check(surface.device!=nullptr);
+        std::cout<<"arena_geometry=gpu driver="<<SDL_GetGPUDeviceDriver(surface.device)<<" composition=readback\n";
+#else
+        throw std::runtime_error("arena GPU scenes are unavailable in this build");
+#endif
+    }
     surface.window=SDL_CreateWindow("Star Fox Enhanced - All-range prototype",1120,480,
         SDL_WINDOW_RESIZABLE|(options.hidden?SDL_WINDOW_HIDDEN:0));check(surface.window!=nullptr);
     surface.renderer=SDL_CreateRenderer(surface.window,"software");check(surface.renderer!=nullptr);
@@ -297,7 +332,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         }
         for(unsigned p=0;p<2;++p) {
             render::Framebuffer view(224,192);
-            render::draw_all_range_view(render::prepare_all_range_view(current().pilots[p],actors,trig),view);
+            surface.draw(render::prepare_all_range_view(current().pilots[p],actors,trig),view,p,options.gpu);
             text.draw_ascii("P"+std::to_string(p+1)+"  ALL-RANGE",4,4,view,14,0);
             text.draw_ascii("BOOST "+std::to_string(current().pilots[p].boost_energy),4,17,view,14,0);
             if(options.boss) {
