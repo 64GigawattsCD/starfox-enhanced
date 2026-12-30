@@ -76,8 +76,10 @@ and native boss objectives also clear; custom radio packs match software/GPU
 traces with localized UI. Authored EX routes now execute across mission handoffs,
 with route-aware saves and native P2 respawn. Declared player counts now reach
 the production launch path and editor; a two-visit boss route is validated;
-distinct-stage branches, campaign selection, arbitrary boss completion
-and full authoring coverage remain open.
+the desktop campaign library now selects built-ins/packs with New/Continue,
+player modes and isolated data. Original launch parity and native EX checkpoint
+resume are verified. Distinct-stage branches, Enhanced Original content,
+arbitrary boss completion and full authoring coverage remain open.
 
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission previews and a two-visit native route are verified; broader host-encounter adapters remain in the tasks below.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.

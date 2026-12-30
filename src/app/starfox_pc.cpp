@@ -41,6 +41,7 @@ extern "C" void StarfoxPS5_HideSplashScreen(void);
 #include "starfox/input/buttons.hpp"
 #include "starfox/input/coop_replay.hpp"
 #include "starfox/campaign/pack.hpp"
+#include "starfox/app/campaign_library_ui.hpp"
 #include "starfox/input/input_latch.hpp"
 #include "starfox/render/framebuffer.hpp"
 #include "starfox/render/camera_world.hpp"
@@ -7943,17 +7944,26 @@ int main(int argc, char** argv) {
 #if defined(STARFOX_PS5)
     StarfoxPS5_ProcessSetup();
 #endif
+    const auto run_session=[&](bool reopen_library) {
     std::optional<StartupTrace> startup_trace;
     try {
         bool startup_fullscreen = false;
         bool startup_leia=false;
         std::optional<starfox::campaign::Pack> campaign_pack;
         bool resume_campaign{};
+        bool campaign_menu_requested{};
+        std::optional<std::filesystem::path> campaign_library;
+        std::optional<bool> library_experience;
         std::optional<unsigned> campaign_players;
         std::vector<const char*> launch_args;
         for (int index = 1; index < argc; ++index) {
             if (std::string_view{argv[index]} == "--fullscreen") {
                 startup_fullscreen = true;
+            } else if(std::string_view(argv[index])=="--campaign-menu") {
+                campaign_menu_requested=true;
+            } else if(std::string_view(argv[index])=="--campaign-library") {
+                if(campaign_library || index+1>=argc) throw std::runtime_error("Expected one campaign library folder");
+                campaign_library=std::filesystem::u8path(argv[++index]);campaign_menu_requested=true;
             } else if(std::string_view(argv[index])=="--players") {
                 if(campaign_players || index+1>=argc) throw std::runtime_error("Expected --players 1 or 2");
                 const std::string_view count{argv[++index]};
@@ -7965,7 +7975,9 @@ int main(int argc, char** argv) {
             } else if(std::string_view(argv[index])=="--campaign") {
                 if(campaign_pack || index+1>=argc) throw std::runtime_error("Expected one campaign pack path");
 #if (defined(_WIN32) && !defined(STARFOX_UWP)) || (defined(__linux__) && !defined(__ANDROID__))
-                campaign_pack=starfox::campaign::load(std::filesystem::u8path(argv[++index]));
+                const auto pack_path=std::filesystem::u8path(argv[++index]);
+                if(!reopen_library) campaign_pack=starfox::campaign::load(pack_path);
+                if(!campaign_library) campaign_library=pack_path.parent_path();
 #else
                 throw std::runtime_error("Campaign preview storage is currently supported on Windows and Linux desktop builds");
 #endif
@@ -7978,6 +7990,11 @@ int main(int argc, char** argv) {
                 launch_args.push_back(argv[index]);
             }
         }
+        if(reopen_library) {
+            campaign_pack.reset();campaign_players.reset();resume_campaign=false;campaign_menu_requested=true;
+        }
+        if(campaign_menu_requested && (campaign_pack || campaign_players || resume_campaign || !launch_args.empty()))
+            throw std::runtime_error("Campaign library selection cannot be combined with a direct campaign or asset launch");
         if(campaign_players && (!campaign_pack || !campaign_pack->supports_players(*campaign_players)))
             throw std::runtime_error("Requested player count is not supported by this campaign pack");
         if(resume_campaign && (!campaign_pack || !campaign_pack->route))
@@ -8025,16 +8042,37 @@ int main(int argc, char** argv) {
         if(std::getenv("STARFOX_TEST_FRAMES"))
             if(const auto* directory=std::getenv("STARFOX_TEST_DATA_DIRECTORY"))
                 data_directory=std::filesystem::path{directory};
+        const auto campaign_data_root=data_directory;
+#if (defined(_WIN32) && !defined(STARFOX_UWP)) || (defined(__linux__) && !defined(__ANDROID__))
+        const bool campaign_library_available=launch_args.empty();
+        const auto library_folder=campaign_library.value_or(executable_directory/"campaigns"/"packs");
+        if(!campaign_pack && launch_args.empty()) {
+            auto catalog=starfox::app::scan_campaigns(library_folder,campaign_data_root);
+            if(campaign_menu_requested || (!std::getenv("STARFOX_TEST_FRAMES") && catalog.entries.size()>2)) {
+                auto selection=starfox::app::show_campaign_library(std::move(catalog),library_folder,reopen_library);
+                if(!selection) return 0;
+                library_experience=selection->ex;
+                campaign_pack=std::move(selection->pack);
+                resume_campaign=selection->resume;
+                if(selection->players) campaign_players=selection->players;else campaign_players.reset();
+                data_directory=std::move(selection->data_directory);
+                std::filesystem::create_directories(data_directory);
+                std::cerr<<"campaign-library selected="<<(campaign_pack?campaign_pack->id:*library_experience?"builtin-ex":"builtin-original")
+                    <<" resume="<<resume_campaign<<" players="<<campaign_players.value_or(0)<<'\n';
+            }
+        }
+#else
+        constexpr bool campaign_library_available=false;
+        if(campaign_menu_requested) throw std::runtime_error("Campaign library storage is currently supported on Windows and Linux desktop builds");
+#endif
         if(campaign_pack) {
-            data_directory/="campaigns";
-            data_directory/="pack-"+campaign_pack->id;
-            data_directory/="revision-"+std::to_string(campaign_pack->revision);
+            data_directory=starfox::app::campaign_data_directory(campaign_data_root,*campaign_pack);
             std::filesystem::create_directories(data_directory);
             std::cerr<<"campaign id="<<campaign_pack->id<<" revision="<<campaign_pack->revision
                 <<" data="<<data_directory.string()<<'\n';
         }
         starfox::app::set_portable_data_directory(data_directory);
-        if (std::getenv("STARFOX_TEST_FRAMES") == nullptr && !campaign_pack) {
+        if (std::getenv("STARFOX_TEST_FRAMES") == nullptr && !campaign_pack && !library_experience) {
             starfox::app::migrate_legacy_user_data();
         }
 #if defined(STARFOX_UWP)
@@ -8343,6 +8381,8 @@ int main(int argc, char** argv) {
                 ? starfox::simulation::Experience::starfox_ex
                 : starfox::simulation::Experience::original;
         }
+        if(library_experience) active_experience=*library_experience
+            ?starfox::simulation::Experience::starfox_ex:starfox::simulation::Experience::original;
         if(campaign_pack) active_experience=campaign_pack->ex
             ?starfox::simulation::Experience::starfox_ex:starfox::simulation::Experience::original;
         const auto persist_pregame_changes =
@@ -8381,6 +8421,8 @@ int main(int argc, char** argv) {
             initial_map = "TITLEMAP";
         while (restart_runtime) {
         restart_runtime = false;
+        if(library_experience) active_experience=*library_experience
+            ?starfox::simulation::Experience::starfox_ex:starfox::simulation::Experience::original;
         if(campaign_pack) {
             initial_map=campaign_pack->start_symbol;
             active_experience=campaign_pack->ex?starfox::simulation::Experience::starfox_ex
@@ -8394,6 +8436,7 @@ int main(int argc, char** argv) {
         const auto menu_preview = std::exchange(launch_menu_preview, false);
         if (active_experience == starfox::simulation::Experience::starfox_ex
             && !starfox_ex_assets) {
+            if(library_experience) throw std::runtime_error("Selected campaign requires Star Fox EX runtime assets");
             // The selector persists its choice before requesting this restart,
             // so failing here would strand every later launch outside the
             // pre-game screen. Correct the stored choice and stay on Original.
@@ -9611,6 +9654,7 @@ int main(int argc, char** argv) {
         bool exit_confirmation =
             std::getenv("STARFOX_TEST_EXIT_CONFIRMATION") != nullptr;
         bool exit_yes_selected{};
+        bool library_confirmation{},reopen_library_request{};
         bool suppress_editor_input{};
         const auto save_hud_layout = [&] {
             static_cast<void>(starfox::app::save_hud_layout(
@@ -10017,8 +10061,9 @@ int main(int argc, char** argv) {
         std::size_t coop_replay_tick{};
         std::array<starfox::input::ButtonMask, 2> coop_previous{};
         bool coop_replay_finished{}, coop_replay_clear{}, coop_replay_two_seen{};
-        if(campaign_pack && !resume_campaign && (campaign_players || campaign_pack->declared_players)) {
-            const auto count=campaign_players.value_or(campaign_pack->supports_players(1)?1U:2U);
+        bool pending_library_players=library_experience && !campaign_pack && !resume_campaign && initial_map=="BOOT";
+        if(!resume_campaign && (campaign_players || (campaign_pack && campaign_pack->declared_players))) {
+            const auto count=campaign_players.value_or(campaign_pack && !campaign_pack->supports_players(1)?2U:1U);
             game.configure_local_players(count);
             std::cerr<<"campaign-players count="<<game.local_players()<<" source=launch\n";
         }
@@ -10209,6 +10254,7 @@ int main(int argc, char** argv) {
                 <<" tick="<<source_logic_frames<<'\n';
         }
         auto checkpoint_clears=game.campaign_clears();
+        bool checkpoint_results=game.stage_results_state().active;
         starfox::timing::LiveFpsCounter live_fps{
             std::chrono::milliseconds{250}};
         live_fps.reset(raster_timestamp, game.presentation_fps());
@@ -10311,7 +10357,7 @@ int main(int argc, char** argv) {
                 text_renderer.draw_ascii("ENTER: CLOSE", 8, 29, exit_confirmation_overlay, 1U, 0U);
             }
             if (exit_confirmation) {
-                constexpr std::string_view prompt{"EXIT GAME?"};
+                const std::string_view prompt=library_confirmation?"CAMPAIGNS?":"EXIT GAME?";
                 text_renderer.draw_ascii(prompt,
                     (static_cast<std::int32_t>(
                          exit_confirmation_overlay.width())
@@ -10410,7 +10456,9 @@ int main(int argc, char** argv) {
                     : action.buttons == 2 ? SDL_SCANCODE_F2
                     : action.buttons == 3 ? SDL_SCANCODE_F3
                     : action.buttons == 4 ? SDL_SCANCODE_RIGHT
-                    : action.buttons == 6 ? SDL_SCANCODE_F1 : SDL_SCANCODE_RETURN;
+                    : action.buttons == 6 ? SDL_SCANCODE_F1
+                    : action.buttons == 7 ? SDL_SCANCODE_F4
+                    : action.buttons == 8 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RETURN;
                 SDL_PushEvent(&key);
             }
 #if defined(STARFOX_MSU1_PACK_PICKER)
@@ -10439,7 +10487,7 @@ int main(int argc, char** argv) {
                     && !state_slot_window && !frame_frozen) {
                     if(exit_confirmation) exit_confirmation=false;
                     else if(game.runtime_options_open() || game.in_setup_menu()) {
-                        exit_confirmation=true;exit_yes_selected=false;input.reset();
+                        exit_confirmation=true;library_confirmation=false;exit_yes_selected=false;input.reset();
                     } else if(game.toggle_runtime_options()) {
                         audio.set_paused(game.runtime_options_open());input.reset();
                     }
@@ -10513,6 +10561,16 @@ int main(int argc, char** argv) {
                         remap_menu.waiting_for_input = false;
                     }
                     remap_input.reset(bindings.sample_fixed_menu_navigation(gamepad,true));
+                    continue;
+                }
+                if(event.type==SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode==SDL_SCANCODE_F4
+                    && (event.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_ALT|SDL_KMOD_SHIFT))==0
+                    && !remap_menu.active && !hud_editor.active && !touch_editor.active && !state_slot_window) {
+                    if(campaign_library_available) {
+                        library_confirmation=exit_confirmation=true;exit_yes_selected=false;input.reset();
+                        mouse_camera.active=false;window.set_relative_mouse_mode(false);
+                        window.show_temporary_status("RETURN TO CAMPAIGNS - LAST CHECKPOINT KEPT");
+                    } else window.show_temporary_status("CAMPAIGNS REQUIRE COMPANION ASSET LAUNCH");
                     continue;
                 }
                 const auto reset_to_setup_key =
@@ -10614,7 +10672,7 @@ int main(int argc, char** argv) {
                     if (exit_confirmation) {
                         exit_confirmation = false;
                     } else {
-                        exit_confirmation = true;
+                        exit_confirmation = true;library_confirmation=false;
                         // Default to the non-destructive choice. Keyboard and
                         // controller navigation can move to YES explicitly.
                         exit_yes_selected = false;
@@ -10634,7 +10692,7 @@ int main(int argc, char** argv) {
                     } else if (event.key.scancode == SDL_SCANCODE_RETURN
                                || event.key.scancode == SDL_SCANCODE_KP_ENTER
                                || event.key.scancode == SDL_SCANCODE_SPACE) {
-                        if (exit_yes_selected) running = false;
+                        if (exit_yes_selected) {reopen_library_request=library_confirmation;running=false;}
                         else exit_confirmation = false;
                     }
                 }
@@ -11264,7 +11322,7 @@ int main(int argc, char** argv) {
                     exit_confirmation = false;
                 } else if ((controls.pressed & (starfox::input::a
                                | starfox::input::start)) != 0U) {
-                    if (exit_yes_selected) running = false;
+                    if (exit_yes_selected) {reopen_library_request=library_confirmation;running=false;}
                     else exit_confirmation = false;
                 }
             }
@@ -11372,6 +11430,15 @@ int main(int argc, char** argv) {
                         == starfox::simulation::Experience::original);
                 if (game.logic_tick_ready()) {
                     auto controls = input.consume();
+                    if(campaign_library_available && game.in_setup_menu()
+                        && game.pregame_page()==starfox::simulation::PregamePage::main && game.pregame_selection()==0
+                        && !remap_menu.active && !hud_editor.active && !touch_editor.active
+                        && (controls.pressed&starfox::input::a)!=0) {
+                        library_confirmation=exit_confirmation=true;exit_yes_selected=false;input.reset();
+                        mouse_camera.active=false;window.set_relative_mouse_mode(false);
+                        window.show_temporary_status("RETURN TO CAMPAIGNS - LAST CHECKPOINT KEPT");
+                        break;
+                    }
                     std::array<starfox::input::TickInput, 4>
                         secondary_controls{};
                     for (std::size_t player = 0;
@@ -11601,9 +11668,14 @@ int main(int argc, char** argv) {
                     }
                     const bool runtime_options_were_open=game.runtime_options_open();
                     const auto tick_result = game.tick(controls);
-                    if(campaign_pack && game.experience()!=active_experience) {
+                    if(pending_library_players && !menu_preview && !editor_preview
+                        && game.flow_state()==starfox::simulation::GameFlowState::gameplay) {
+                        game.configure_local_players(campaign_players.value_or(1));pending_library_players=false;
+                        std::cerr<<"campaign-players count="<<game.local_players()<<" source=first-gameplay\n";
+                    }
+                    if((campaign_pack || library_experience) && game.experience()!=active_experience) {
                         game.set_experience(active_experience);
-                        window.show_temporary_status(campaign_pack->ex?"CAMPAIGN BASE: EX":"CAMPAIGN BASE: ORIGINAL");
+                        window.show_temporary_status(active_experience==starfox::simulation::Experience::starfox_ex?"CAMPAIGN BASE: EX":"CAMPAIGN BASE: ORIGINAL");
                     }
                     if (!coop_replay.empty()) {
                         ++coop_replay_tick;
@@ -11771,7 +11843,11 @@ int main(int argc, char** argv) {
                 }
             }
             if (restart_runtime) break;
-            if(game.campaign_active() && checkpoint_clears!=game.campaign_clears()) {
+            const bool at_stage_results=game.stage_results_state().active;
+            const bool builtin_checkpoint=library_experience && !campaign_pack && at_stage_results && !checkpoint_results;
+            checkpoint_results=at_stage_results;
+            if(!menu_preview && !editor_preview && !game.runtime_options_open()
+                && (builtin_checkpoint || (game.campaign_active() && checkpoint_clears!=game.campaign_clears()))) {
                 checkpoint_clears=game.campaign_clears();
                 try {
                     save_runtime_state(campaign_checkpoint_path);
@@ -12218,7 +12294,8 @@ int main(int argc, char** argv) {
                                         y, framebuffer, colour);
                                 }
                             };
-                        draw_graphics_row("EXPERIENCE", game.runtime_options_open()?"LOCKED":experience, row_y[0],
+                        draw_graphics_row(campaign_library_available?"CAMPAIGN (A)":"EXPERIENCE",
+                            campaign_library_available?experience:game.runtime_options_open()?"LOCKED":experience, row_y[0],
                             game.pregame_selection() == 0U);
                         draw_graphics_row("PACE/SPEED", timing, row_y[1],
                             game.pregame_selection() == 1U);
@@ -12440,7 +12517,7 @@ int main(int argc, char** argv) {
                 if(exit_confirmation || state_slot_window) {
                     const int centre=int(display_width)/2;
                     for(int y=88;y<136;++y) for(int x=centre-78;x<centre+78;++x) setup_overlay.set(x,y,0);
-                    text_renderer.draw_ascii(exit_confirmation?"EXIT GAME?":"SAVE SLOT "+std::to_string(state_slot),
+                    text_renderer.draw_ascii(exit_confirmation?(library_confirmation?"CAMPAIGNS?":"EXIT GAME?"):"SAVE SLOT "+std::to_string(state_slot),
                         centre-44,94,setup_overlay,126,0);
                     if(exit_confirmation) text_renderer.draw_ascii(exit_yes_selected?"> YES    NO":"  YES  > NO",
                         centre-50,116,setup_overlay,126,0);
@@ -12593,7 +12670,7 @@ int main(int argc, char** argv) {
                         std::optional<std::array<int,4>> dim;
                         if(exit_confirmation) {
                             dim=std::array<int,4>{52,88,204,136};
-                            text_renderer.draw_ascii("EXIT GAME?",84,92,ui_bitmap,1,0);
+                            text_renderer.draw_ascii(library_confirmation?"CAMPAIGNS?":"EXIT GAME?",84,92,ui_bitmap,1,0);
                             text_renderer.draw_ascii(exit_yes_selected?"> YES    NO":"  YES  > NO",78,116,ui_bitmap,1,0);
                         } else if(state_slot_window) {
                             dim=std::array<int,4>{52,88,204,136};
@@ -16891,6 +16968,10 @@ int main(int argc, char** argv) {
                 }
                 if (!capture_path.empty()) window.save_bmp(capture_path);
                 if (std::getenv("STARFOX_TRACE_RENDER_STATE") != nullptr) {
+                    const auto player_state=game.peek_meter_state();
+                    std::cerr<<"runtime-players count="<<game.local_players()
+                        <<" p2-active="<<player_state.player_two_activated
+                        <<" p1-dead="<<player_state.player_one_dead<<'\n';
                     std::cerr << "reticle experience=" << unsigned(active_experience)
                         << " colour=" << unsigned(game.crosshair_colour())
                         << " strategy=" << ex_crosshair_strategy_address
@@ -16947,6 +17028,12 @@ int main(int argc, char** argv) {
             }
         }
 
+        if(reopen_library_request) {
+            save_pregame_settings();
+            if(!editor_preview) synchronize_ex_save();
+            close_gamepads();window.mark_successful_shutdown();
+            return 2;
+        }
         if (!coop_replay.empty() && (!coop_replay_finished || !coop_replay_clear))
             throw std::runtime_error("Desktop co-op replay did not complete the recorded stage");
         if (!editor_preview) synchronize_ex_save();
@@ -16983,4 +17070,7 @@ int main(int argc, char** argv) {
 #endif
         return 1;
     }
+    };
+    bool reopen_library=false;
+    for(;;) {const int result=run_session(reopen_library);if(result!=2) return result;reopen_library=true;}
 }

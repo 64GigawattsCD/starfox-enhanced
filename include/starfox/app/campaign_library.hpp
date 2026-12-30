@@ -1,0 +1,108 @@
+#pragma once
+#include "starfox/campaign/pack.hpp"
+#include <cctype>
+#include <optional>
+#include <utility>
+
+namespace starfox::app {
+struct CampaignEntry {
+    std::string title,error;
+    std::filesystem::path file,data_directory;
+    std::optional<campaign::Pack> pack;
+    bool ex{},checkpoint{};
+    unsigned players{1};
+    bool allows(unsigned count) const noexcept {
+        return count>=1 && count<=2 && (players&(1U<<(count-1U)))!=0;
+    }
+};
+inline std::filesystem::path campaign_data_directory(const std::filesystem::path& root,const campaign::Pack& pack) {
+    return root/"campaigns"/("pack-"+pack.id)/("revision-"+std::to_string(pack.revision));
+}
+struct CampaignCatalog {
+    std::vector<CampaignEntry> entries;
+    std::string notice;
+};
+inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const std::filesystem::path& data_root) {
+    CampaignCatalog result;
+    result.entries.push_back({"Original",{}, {},data_root/"campaigns"/"builtin-original",{},false,false,1});
+    result.entries.push_back({"Star Fox EX",{}, {},data_root/"campaigns"/"builtin-ex",{},true,false,3});
+    std::error_code ec;
+    if(std::filesystem::exists(library,ec)) {
+        std::vector<std::filesystem::path> paths;
+        for(std::filesystem::directory_iterator it(library,ec),end;!ec && it!=end;it.increment(ec)) {
+            auto extension=it->path().extension().string();
+            std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+            if(extension==".sfcp" && it->is_regular_file(ec)) paths.push_back(it->path());
+            if(paths.size()>256) {result.notice="More than 256 packs. Split this library into smaller folders.";paths.clear();break;}
+        }
+        if(ec) result.notice="Cannot read part of the campaign folder: "+ec.message();
+        std::sort(paths.begin(),paths.end());
+        if(paths.size()>256) paths.resize(256);
+        for(const auto& path:paths) {
+            CampaignEntry entry;entry.file=path;
+            const auto filename=path.filename().u8string();entry.title.assign(filename.begin(),filename.end());
+            try {
+                entry.pack=campaign::load(path);const auto& pack=*entry.pack;
+                entry.title=pack.title;entry.ex=pack.ex;entry.players=pack.player_counts;
+                entry.data_directory=campaign_data_directory(data_root,pack);
+                for(auto& existing:result.entries) if(existing.pack && existing.pack->id==pack.id && existing.pack->revision==pack.revision) {
+                    existing.error=entry.error="Duplicate campaign ID and revision. Keep one pack to avoid mixed saves.";
+                }
+            } catch(const std::exception& error) {entry.error=error.what();}
+            result.entries.push_back(std::move(entry));
+        }
+    } else if(ec) result.notice="Cannot read the campaign folder: "+ec.message();
+    for(auto& entry:result.entries) {
+        ec.clear();entry.checkpoint=entry.error.empty() && (!entry.pack || entry.pack->route)
+            && std::filesystem::is_regular_file(entry.data_directory/"campaign-checkpoint.sfe",ec);
+    }
+    return result;
+}
+struct CampaignLaunch {
+    std::optional<campaign::Pack> pack;
+    std::filesystem::path data_directory;
+    bool ex{},resume{};
+    unsigned players{1}; // Zero means retain the saved mode when resuming.
+};
+enum class CampaignAction {up,down,left,right,accept,back};
+class CampaignMenu {
+public:
+    explicit CampaignMenu(CampaignCatalog catalog):catalog_(std::move(catalog)) {
+        if(catalog_.entries.empty()) throw std::runtime_error("Campaign catalog is empty");
+    }
+    const CampaignCatalog& catalog() const noexcept {return catalog_;}
+    const CampaignEntry& entry() const {return catalog_.entries.at(selected_);}
+    std::size_t selected() const noexcept {return selected_;}
+    unsigned action() const noexcept {return action_;}
+    unsigned players() const noexcept {return players_;}
+    bool details() const noexcept {return details_;}
+    bool cancelled() const noexcept {return cancelled_;}
+    const std::string& message() const noexcept {return message_;}
+    void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;message_.clear();}}
+    void select_action(unsigned row) {if(row<4) {action_=row;message_.clear();}}
+    std::optional<CampaignLaunch> input(CampaignAction input) {
+        message_.clear();
+        if(input==CampaignAction::back) {if(details_) details_=false;else cancelled_=true;return {};}
+        if(input==CampaignAction::up || input==CampaignAction::down) {
+            const int delta=input==CampaignAction::down?1:-1;
+            if(details_) action_=static_cast<unsigned>((int(action_)+delta+4)%4);
+            else select((selected_+catalog_.entries.size()+delta)%catalog_.entries.size());
+        } else if(details_ && (input==CampaignAction::left || input==CampaignAction::right || (input==CampaignAction::accept && action_==2))) {
+            if(entry().allows(3-players_)) players_=3-players_;
+        } else if(input==CampaignAction::accept) {
+            if(!details_) {details_=true;action_=0;players_=entry().allows(1)?1:2;}
+            else if(action_==3) details_=false;
+            else if(!entry().error.empty()) message_=entry().error;
+            else if(action_==1 && !entry().checkpoint) message_="No mission checkpoint has been saved yet.";
+            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_};
+        }
+        return {};
+    }
+private:
+    CampaignCatalog catalog_;
+    std::size_t selected_{};
+    unsigned action_{},players_{1};
+    bool details_{},cancelled_{};
+    std::string message_;
+};
+} // namespace starfox::app

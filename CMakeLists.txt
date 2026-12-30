@@ -989,6 +989,7 @@ if(STARFOX_BUILD_RUNTIME)
     endif()
     set(STARFOX_RUNTIME_SOURCES
         src/app/starfox_pc.cpp
+        src/app/campaign_library_ui.cpp
         src/app/runtime_input.cpp)
     if(STARFOX_DXR_ENABLED)
         # SDL's pinned DirectX headers include DXR interfaces missing from

@@ -201,3 +201,41 @@ against the existing companion and runs the normal hidden/silent stage replay.
 Use --reference with the previous desktop trace for a no-op pack. A modified
 stage has a different trace; validate its own completion instead of requiring
 identity with the original stage.
+
+### Campaign library validation
+
+Run the desktop executable with --campaign-menu, or --campaign-library FOLDER.
+The selector includes Original and EX plus compiled .sfcp packs. F4 and A on
+the setup menu Campaign row return through a confirmation dialog. See
+[the format guide](CAMPAIGN-PROJECT-FORMAT.md#desktop-campaign-library) for
+player modes, save isolation and checkpoint boundaries.
+
+The asset-free baseline now includes campaign catalog/model checks: missing and
+invalid folders, malformed packs, case-insensitive extensions, bounded scanning,
+duplicate identities, revision isolation, player restrictions and Continue.
+The runtime co-op harness accepts --library-selection to exercise the native UI;
+it also checks title pixels in the captured menu so a missing title fails.
+
+Local validation receipts in the existing scratch tree:
+
+- campaign-library-desktop: library-selected two-player route, 28 exact reference
+  checkpoints through tick 2735, state 12dcfd3b3a9067a2.
+- campaign-library-checks: Original gameplay pixels unchanged; isolated built-in
+  modes; malformed entry blocked; completed Continue keeps its checkpoint;
+  keyboard/controller return and cancellation preserve the expected session.
+- campaign-library-builtin: native EX stage/boss clear, 59 exact reference
+  checkpoints through tick 5874, state 88a1b2b90e52ded5; native-results checkpoint
+  reopened through Continue without changing the saved file.
+- campaign-library-gpu: deliberately interrupted pack run saved tick 1516;
+  library Continue matched all 13 remaining reference checkpoints to both clears.
+
+All runtime checks used hidden windows and dummy audio. These are deterministic
+recording and UI checks; they do not complete the human whole-route gate or
+constitute an authored Enhanced Original campaign.
+
+The native EX BOOT/controls/Game path was also checked through 6000 presentation
+frames: the chosen two-human mode reaches gameplay and P2 becomes active after
+the opening flight sequence, with P1 alive. Checking at frame 4800 was premature
+while that sequence still owned control. The final selector capture contains
+295 title pixels; both a readable title and rejection of a blank title were
+verified. See campaign-library-checks/final-ui-receipt.json.

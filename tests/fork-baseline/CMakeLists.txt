@@ -53,3 +53,10 @@ target_compile_features(starfox_fork_campaign_dialogue_renderer_tests PRIVATE cx
 add_test(NAME starfox_fork_campaign_dialogue_renderer_tests COMMAND starfox_fork_campaign_dialogue_renderer_tests)
 
 target_link_libraries(starfox_fork_campaign_dialogue_renderer_tests PRIVATE Threads::Threads)
+
+add_executable(starfox_fork_campaign_library_tests
+    "${STARFOX_ROOT}/tests/campaign_library_tests.cpp"
+    "${STARFOX_ROOT}/src/assets/bps.cpp")
+target_include_directories(starfox_fork_campaign_library_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_campaign_library_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_campaign_library_tests COMMAND starfox_fork_campaign_library_tests)

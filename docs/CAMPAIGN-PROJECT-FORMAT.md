@@ -243,8 +243,7 @@ the selected stage directly. Special exits use their transition fade before the
 route handoff. It records campaign clears and score outside the cartridge-sized
 percentage array. Mission position and totals are included in game save states
 and checked against the exact compiled pack identity on restore. Ordinary v1/v2
-packs and non-campaign archives retain their previous behavior. The campaign-selection interface remains separate work; checkpoint resume is
-described below.
+packs and non-campaign archives retain their previous behavior. Campaign library selection and checkpoint resume are described below.
 
 Version 3 retains the v2 dialogue section (zero entries is allowed), followed by
 entry mission index, mission count, and each mission: length-prefixed ID and
@@ -271,7 +270,7 @@ completion signals.
 Routed packs save campaign-checkpoint.sfe after each mission handoff and at
 campaign completion, inside their campaign/revision data directory. This is an
 atomic full runtime snapshot: simulation, route position/totals, audio and pending
-commands. Ordinary launches and non-routed packs do not create this checkpoint.
+commands. Ordinary direct launches and non-routed packs do not create this checkpoint; built-in campaigns selected through the library checkpoint at native stage results.
 A failed write reports an error while play continues; it does not replace a
 valid prior file with a partial snapshot. Manual save slots remain available.
 
@@ -305,5 +304,45 @@ health/lives rules. Replay tests use this same launch path for new packs.
 
 A pack stays on its declared base experience across runtime restarts. Switching
 Original/EX in its settings cannot silently attach its route to different assets.
-Ordinary launches retain the normal experience selector. A full pack-library
-selector and New/Continue interface remain under development.
+Ordinary launches retain left/right experience switching. The campaign library
+provides explicit New/Continue and player selection as described below.
+
+## Desktop campaign library
+
+Open --campaign-menu, or --campaign-library FOLDER to use a particular pack
+folder. Normal desktop startup also opens the library when .sfcp packs are
+present in campaigns/packs beside the executable. Direct --campaign launches
+remain available for editor previews. Do not combine direct campaign/asset
+arguments with library selection. Windows and Linux desktop are supported.
+
+The list includes Original, Star Fox EX and up to 256 pack files. Subfolders
+are not scanned. An oversized library must be split into smaller folders; it
+does not load an arbitrary subset. Malformed packs appear as unavailable.
+Duplicate IDs/revisions are blocked together because they would share saves.
+Different revisions have separate progression. Nothing is installed or rewritten
+by browsing. Pack/base verification still runs before gameplay begins.
+
+Use arrow keys/D-pad to navigate, Enter or A to select, Escape or B to go back.
+Mouse selection and double-click are supported. A campaign's details provide
+New Game, Continue and its permitted player modes. Left/right changes players.
+Continue keeps the saved player count. A visible checkpoint is validated on
+load; a corrupt or mismatched file produces an error and remains untouched.
+
+Library-selected built-ins use campaigns/builtin-original and campaigns/builtin-ex
+under the data root. Packs retain campaigns/pack-ID/revision-N, shared with their
+direct-launch path. Existing installed saves are not migrated. Built-in New Game
+retains the real pre-game/native menus; EX applies the chosen human-player mode
+on entering gameplay. Original remains single-player. Native stage results save
+a built-in checkpoint; special exits without a tally are not yet a built-in
+checkpoint boundary. Routed pack checkpoints remain at handoffs/completion.
+
+Press F4, or A on the setup menu's Campaign row, to return to the library.
+Confirming releases the current game/audio/render session before opening the
+selector. The last checkpoint is kept; current mid-mission progress is not saved.
+Cancel keeps the current run. Raw custom asset launches must restart with the
+companion bundle to use this library. Preview/editor sessions do not autosave.
+
+The co-op harness supports --library-selection with --campaign-project to drive
+this real UI before replaying. With --resume it selects Continue and verifies
+the remaining reference checkpoints. UI scripts are finite test-only controls,
+active only with STARFOX_TEST_FRAMES; ordinary input follows the same paths.

@@ -5,8 +5,27 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import struct
 import time
 import sys
+
+
+def library_title_pixels(path):
+    """Check the title region in the library's bounded 24-bit BMP capture."""
+    if not path.is_file():
+        return 0
+    data = path.read_bytes()
+    if len(data) < 54 or data[:2] != b'BM':
+        return 0
+    offset = struct.unpack_from('<I', data, 10)[0]
+    width, height = struct.unpack_from('<ii', data, 18)
+    if width != 320 or height != 240 or struct.unpack_from('<H', data, 28)[0] != 24:
+        return 0
+    stride = (width * 3 + 3) & ~3
+    if len(data) < offset + stride * height:
+        return 0
+    return sum(data[offset + (height - 1 - y) * stride + x * 3:offset + (height - 1 - y) * stride + x * 3 + 3] == bytes((84, 205, 255))
+               for y in range(32, 60) for x in range(12, 308))
 
 
 def main():
@@ -14,6 +33,7 @@ def main():
     for name in ('exe', 'assets', 'replay', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--campaign-project', type=Path, help='Compile and preview this EX project with isolated campaign settings')
+    parser.add_argument('--library-selection', action='store_true', help='Select the compiled pack and player mode through the native campaign library')
     parser.add_argument('--resume', action='store_true', help='Resume the campaign checkpoint already in each renderer data directory')
     parser.add_argument('--frames', type=int, default=20000)
     parser.add_argument('--renderer', choices=('BOTH', 'SOFTWARE', 'GPU'), default='BOTH')
@@ -45,11 +65,17 @@ def main():
         image, symbols, manifest = read_bundle(assets, 'ex')
         pack = output / 'campaign.sfcp'
         pack.write_bytes(encode(campaign, image, manifest, symbols))
-        command.extend(['--campaign', str(pack), '--players', '2'])
+        if args.library_selection:
+            command.extend(['--campaign-library', str(output)])
+        else:
+            command.extend(['--campaign', str(pack), '--players', '2'])
     if args.resume:
         if not campaign:
             parser.error('--resume requires --campaign-project')
-        command.append('--resume')
+        if not args.library_selection:
+            command.append('--resume')
+    if args.library_selection and not campaign:
+        parser.error('--library-selection requires --campaign-project')
     results, traces, resume_ticks = [], [], []
     renderers = ('SOFTWARE', 'GPU') if args.renderer == 'BOTH' else (args.renderer,)
     for renderer in renderers:
@@ -84,6 +110,10 @@ def main():
             'STARFOX_TEST_TIMING_MODE': 'UNLOCKED', 'STARFOX_TEST_GOD_MODE': '0',
             'STARFOX_CAPTURE_PATH': str(capture), 'SDL_AUDIO_DRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy',
         })
+        if args.library_selection:
+            env['STARFOX_TEST_CAMPAIGN_ACTIONS'] = ('0:down,1:down,2:enter,3:down,4:enter' if args.resume
+                else '0:down,1:down,2:enter,3:right,4:enter')
+            env['STARFOX_TEST_CAMPAIGN_CAPTURE_PATH'] = str(scratch / 'library.bmp')
         if args.effects:
             env.update(STARFOX_TEST_ENHANCED='1', STARFOX_TEST_RTX_LIGHTING='1',
                 STARFOX_TEST_DYNAMIC_LIGHTING='1', STARFOX_TEST_BLOOM='1',
@@ -115,6 +145,7 @@ def main():
             'resume_tick': resume_tick, 'checkpoint_errors': log.count('campaign checkpoint failed:'),
             'path_dispatch_errors': len(re.findall(r'(?:recovered failed path object|native path cleanup failed|native strategy dispatch failed)', log)),
             'checkpoints': len(trace), 'final': trace[-1] if trace else None,
+            'library_title_pixels': library_title_pixels(scratch / 'library.bmp') if args.library_selection else None,
             'seconds': round(time.monotonic() - started, 2)}
         results.append(result)
         print(json.dumps(result), flush=True)
@@ -132,6 +163,7 @@ def main():
     print(json.dumps({'identical_gameplay_trace': same, 'comparison': comparison}), flush=True)
     return 0 if same and all(r['exit_code'] == 0 and r['capture'] and r['stage_clear']
         and r['path_dispatch_errors'] == 0 and r['checkpoint_errors'] == 0
+        and (not args.library_selection or r['library_title_pixels'] > 0)
         and (not args.resume or r['resume_tick'] > 0) and r['actual_renderer'] == r['renderer'].lower() for r in results) else 1
 
 
