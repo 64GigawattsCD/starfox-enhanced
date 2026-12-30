@@ -39,6 +39,7 @@ add_test(NAME starfox_fork_arena_save_tests COMMAND starfox_fork_arena_save_test
 add_executable(starfox_fork_all_range_view_tests
     "${STARFOX_ROOT}/tests/all_range_view_tests.cpp"
     "${STARFOX_ROOT}/src/render/all_range_view.cpp"
+    "${STARFOX_ROOT}/src/render/walker_model.cpp"
     "${STARFOX_ROOT}/src/render/software_renderer.cpp"
     "${STARFOX_ROOT}/src/render/face_material.cpp"
     "${STARFOX_ROOT}/src/render/framebuffer.cpp"

@@ -13,6 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('exe', 'assets', 'output'):
         parser.add_argument('--' + key, type=Path, required=True)
+    parser.add_argument('--motion', action='store_true', help='Exercise moving articulated walkers instead of the stationary boss clear')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, k).resolve() for k in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file() or output.exists():
@@ -21,7 +22,8 @@ def main():
     with assets.open('rb') as source:
         manifest = struct.unpack_from('<I', source.read(12), 8)[0]
     rows = [f'SFE_COOP_INPUT_V1 ALL_RANGE_BOSS_V1 {manifest}']
-    for tick in range(120):
+    ending = 122 if args.motion else 120
+    for tick in range(ending):
         # Both land, then independently aim at different elevations and fire.
         masks = []
         for pilot in range(2):
@@ -32,6 +34,8 @@ def main():
                 mask |= 2048
             if tick >= 22:
                 mask |= 32768
+            if args.motion and tick >= 15:
+                mask = (2048 | (64 if tick < 40 else 0)) if pilot == 0 else (1024 | 256)
             masks.append(mask)
         rows.append(f'{tick} {masks[0]} {masks[1]}')
     replay = output / 'walkers.inputs'
@@ -42,12 +46,12 @@ def main():
         env['SDL_JOYSTICK_' + driver] = '0'
     results = []
 
-    def run(name, extra, ticks=120, recording=replay):
+    def run(name, extra, ticks=ending, recording=replay):
         capture, save = output / (name + '.bmp'), output / (name + '.sfe')
         with (output / (name + '.log')).open('w') as log:
             result = subprocess.run([str(exe), '--arena', str(assets), '--boss', '--hidden',
                 '--replay', str(recording), '--ticks', str(ticks), '--capture', str(capture),
-                '--save', str(save), *(['--require-clear'] if ticks == 120 else []), *extra],
+                '--save', str(save), *(['--require-clear'] if ticks == ending and not args.motion else []), *extra],
                 cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         text = (output / (name + '.log')).read_text(errors='replace')
@@ -85,7 +89,8 @@ def main():
     airborne = run('takeoff', ['--fps', '60'], recording=takeoff_path)
     if airborne['vehicles'] != [0, 0]:
         raise RuntimeError('Both walkers failed to return to flight.')
-    (output / 'receipt.json').write_text(json.dumps(dict(runs=results, matched=True), indent=2) + '\n')
+    (output / 'receipt.json').write_text(json.dumps(dict(runs=results, matched=True,
+        scenario='articulated-motion' if args.motion else 'walker-boss-clear'), indent=2) + '\n')
 
 
 if __name__ == '__main__':

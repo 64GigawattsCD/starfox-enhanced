@@ -14,7 +14,7 @@ public:
         const simulation::TrigTables&,Framebuffer& split,bool paused,
         std::string_view outcome_hint={},const DrawView& draw_view={}) const;
 private:
-    assets::Shape ship_,walker_,grid_,sentry_,laser_,enemy_shot_;
+    assets::Shape ship_,grid_,sentry_,laser_,enemy_shot_;
     ScaledTextRenderer text_;
 };
 } // namespace starfox::render

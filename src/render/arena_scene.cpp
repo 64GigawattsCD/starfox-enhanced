@@ -1,5 +1,6 @@
 #include "starfox/render/arena_scene.hpp"
 #include "starfox/assets/shape_decoder.hpp"
+#include "starfox/render/walker_model.hpp"
 #include <stdexcept>
 namespace starfox::render {
 namespace {
@@ -26,33 +27,21 @@ assets::Shape arena_crystal(int radius,std::uint8_t colour) {
         shape.faces.push_back({-1,0,{0,0,127},{triangle[0],triangle[1],triangle[2]}});
     return shape;
 }
-assets::Shape arena_walker() {
-    assets::Shape shape;shape.colour_words={0xc00e,0xc009};
-    const auto box=[&](int x,int y,int z,int w,int h,int d,unsigned colour) {
-        const auto first=static_cast<std::uint8_t>(shape.vertices.size());
-        shape.vertices.insert(shape.vertices.end(),{{x-w,y-h,z-d},{x+w,y-h,z-d},{x+w,y+h,z-d},{x-w,y+h,z-d},
-            {x-w,y-h,z+d},{x+w,y-h,z+d},{x+w,y+h,z+d},{x-w,y+h,z+d}});
-        for(auto face:std::array<std::array<std::uint8_t,4>,6>{{{0,3,2,1},{4,5,6,7},{0,4,7,3},{1,2,6,5},{0,1,5,4},{3,7,6,2}}}) {
-            for(auto& vertex:face) vertex+=first;
-            shape.faces.push_back({-1,static_cast<std::uint8_t>(colour),{0,0,127},{face[0],face[1],face[2],face[3]}});
-        }
-    };
-    box(0,-8,0,20,12,24,0);box(-14,12,0,6,12,12,1);box(14,12,0,6,12,12,1);
-    box(0,-10,32,5,5,16,1);shape.word_coordinates.resize(shape.vertices.size(),true);return shape;
-}
 }
 ArenaScene::ArenaScene(const assets::RomImage& rom,const assets::SymbolMap& symbols)
- :ship_(assets::ShapeDecoder{rom,symbols}.decode_by_name(symbols,"P1SHPARWING")),walker_(arena_walker()),grid_(arena_grid()),
+ :ship_(assets::ShapeDecoder{rom,symbols}.decode_by_name(symbols,"P1SHPARWING")),grid_(arena_grid()),
   sentry_(arena_crystal(120,8)),laser_(arena_crystal(8,14)),enemy_shot_(arena_crystal(10,9)),text_(rom,symbols) {}
 void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::ArenaCombatState* combat,
  const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view) const {
  if(split.width()!=448 || split.height()!=192 || split.draw_scale()!=1 || split.command_buffer())
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
+        std::array<assets::Shape,2> walkers;
         std::vector<render::AllRangeInstance> actors{{&grid_,3,{0,0,0}}};
         for(unsigned p=0;p<2;++p) if(flight.pilots[p].active) {
             auto pose=flight.pilots[p];const bool airborne=pose.vehicle==simulation::ArenaVehicle::flight;
             if(!airborne) pose.pitch=0; // Aiming must not lift the walker's feet off the floor.
-            actors.push_back(render::all_range_pilot_instance(airborne?ship_:walker_,p+1,pose));
+            if(!airborne) walkers[p]=walker_model(flight.pilots[p],flight.ticks,trig,p);
+            actors.push_back(render::all_range_pilot_instance(airborne?ship_:walkers[p],p+1,pose));
         }
         if(combat) {
             if((*combat).boss_health) actors.push_back({&sentry_,4,simulation::ArenaCombat::boss_position});

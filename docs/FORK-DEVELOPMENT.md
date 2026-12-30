@@ -240,6 +240,28 @@ validation root. Tests ran hidden and silent. Gameplay code was unchanged;
 the existing full build was reused. GPU walker respawn, terrain, animation and
 physical handling remain open.
 
+### Articulated walker presentation
+
+The shared arena scene now prepares a separate original walker mesh for each
+pilot. Legs swing/lift while walking or reversing; idle feet stay still. The
+gun rotates with vertical aim while the torso and feet remain level. P1 uses
+blue accents and P2 green. Geometry comes from the saved pilot/tick snapshot,
+with no wall-clock animation state or simulation writes. Both software and GPU
+receive the same mesh, owned through completion of both chase-view draws.
+
+Core view tests verify visible stride changes, idle stability, bounded sole
+height, isolated gun articulation, distinct colors and no physics mutation.
+All 20 baseline suites and the full desktop build pass. The --motion replay
+batch matches state e0ddb011428baa2d, save bytes and image bytes at tick 122
+across 30/60/120/240 FPS, pause/stalls, GPU geometry and checkpoint continuation.
+The ending tick deliberately selects a non-neutral stride. Both pilots also
+return to flight. Receipts: walker-animation/receipt.json,
+walker-animation-baseline.log and walker-animation-runtime-build.log under the
+validation root. walker-animation/combat-receipt.json additionally verifies the
+aiming boss replay retains the prior 8d5ebd4fc84cf4be state and exact save bytes,
+with matching new software/GPU images. Tests stayed hidden and silent. Flat terrain, transformation
+morphing, pose interpolation and polished character art remain open.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

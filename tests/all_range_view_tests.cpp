@@ -1,4 +1,5 @@
 #include "starfox/render/all_range_view.hpp"
+#include "starfox/render/walker_model.hpp"
 #include "starfox/render/palette.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/assets/shape_decoder.hpp"
@@ -47,6 +48,39 @@ void close(double a, double b) { require(std::abs(a-b)<0.01, "camera transform m
 void checks(const simulation::TrigTables& trig) {
     auto shape=marker();
     simulation::AllRangeFlight flight;
+    auto walking=flight.state().pilots[0];walking.vehicle=simulation::ArenaVehicle::walker;
+    walking.position={0,-24*256,0};walking.speed=8*256;
+    const auto before_walking=walking;
+    const auto stride0=render::walker_model(walking,0,trig,0);
+    const auto stride2=render::walker_model(walking,2,trig,0);
+    require(stride0.vertices!=stride2.vertices,"walking mesh has no animated stride");
+    require(std::equal(stride0.vertices.begin(),stride0.vertices.begin()+8,stride2.vertices.begin()),"stride moved the torso");
+    require(render::walker_model(walking,2,trig,1).colour_words!=stride2.colour_words,"pilot walker colors are identical");
+    require(walking==before_walking,"model preparation mutated physics");
+    render::Framebuffer gait0(224,192),gait2(224,192);
+    const std::array frame0{render::all_range_pilot_instance(stride0,1,walking)};
+    const std::array frame2{render::all_range_pilot_instance(stride2,1,walking)};
+    render::draw_all_range_view(render::prepare_all_range_view(walking,frame0,trig),gait0);
+    render::draw_all_range_view(render::prepare_all_range_view(walking,frame2,trig),gait2);
+    require(gait0.pixels()!=gait2.pixels(),"walker stride is not visible in the chase view");
+    for(unsigned tick=0;tick<32;++tick) {
+        const auto mesh=render::walker_model(walking,tick,trig,0);
+        for(unsigned foot:{24U,48U}) {
+            int bottom=-100;
+            for(unsigned vertex=foot;vertex<foot+8;++vertex)bottom=std::max(bottom,mesh.vertices[vertex].y);
+            require(bottom<=24 && bottom>=16,"walking foot penetrated floor or exceeded lift");
+        }
+        require(mesh.vertices==render::walker_model(walking,tick+8,trig,0).vertices,"stride cycle is not deterministic");
+    }
+    walking.speed=0;
+    require(render::walker_model(walking,0,trig,0).vertices==render::walker_model(walking,2,trig,0).vertices,"idle walker kept stepping");
+    walking.pitch=-4096;const auto aimed=render::walker_model(walking,2,trig,0);
+    walking.pitch=4096;const auto lowered=render::walker_model(walking,2,trig,0);
+    require(std::equal(aimed.vertices.begin(),aimed.vertices.end()-8,lowered.vertices.begin()),"gun aim moved feet or torso");
+    int up_y=0,down_y=0;
+    for(unsigned i=56;i<64;++i){up_y+=aimed.vertices[i].y;down_y+=lowered.vertices[i].y;}
+    require(up_y<down_y,"gun barrel does not follow vertical aim");
+    rejects([&]{static_cast<void>(render::walker_model(walking,0,trig,2));});
     for (unsigned yaw : {0U,8192U,16384U,32768U,49152U,65535U}) {
         for (int pitch : {-8192,0,8192}) {
             auto pilot=flight.state().pilots[0];

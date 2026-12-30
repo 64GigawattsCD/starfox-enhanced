@@ -163,9 +163,13 @@ degrees. Aim remains set when released. Ground movement clamps at arena walls
 without reflecting yaw. Disconnected walkers decelerate to rest rather than
 cruising; no input or movement is transferred to the partner.
 
-The shared scene uses a small original geometric walker model and mode labels.
-Its body stays level while aiming; animated legs, articulated gun aiming, terrain
-height/collision and visual transformation animation remain open. This is new
+The shared scene uses an original articulated geometric walker and mode labels.
+The torso stays level, legs swing and lift during forward/reverse movement, and
+the gun barrel follows the weapon's vertical aim. P1 uses blue accents and P2
+green. Geometry is derived from the saved tick, speed and aim without a separate
+animation clock, so pause and checkpoint continuation retain the same pose.
+Idle pilots stop stepping. Terrain height/collision, smooth pose interpolation,
+turn-in-place animation and visual transformation morphing remain open. This is new
 prototype tuning inspired by the requested mechanic, not an SF2 physics port.
 The standalone bindings above and arena campaign SNES A input select transform.
 Native rail missions retain their existing A-button behavior. Checkpoints retain
@@ -175,6 +179,9 @@ vehicle mode and held-transform history through the version-2 extension.
 30/60/120/240 FPS, with pause/stalls, software/GPU geometry, mid-fight save/resume,
 and return to flight. It uses hidden windows and dummy audio. Walker integration
 does not close the full M3 mechanics, terrain, controller or campaign-content gates.
+Add `--motion` to exercise forward/dash and reverse/turn articulation, with
+the same renderer, timing and save/resume comparisons. The motion case ends
+at tick 122 so its final capture includes a non-neutral stride pose.
 
 `tools/fork-arena-lifecycle.py --walker --exe EXE --assets BIN --output NEW_DIRECTORY`
 lands one pilot while the partner keeps flying. Input-only sentry attacks kill

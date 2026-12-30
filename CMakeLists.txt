@@ -326,6 +326,7 @@ add_library(starfox_core
     src/simulation/arena_combat.cpp
     src/simulation/arena_save.cpp
     src/render/arena_scene.cpp
+    src/render/walker_model.cpp
     src/simulation/dust_system.cpp
     src/simulation/game_simulation.cpp
     src/simulation/game_state.cpp

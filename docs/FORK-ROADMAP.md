@@ -135,8 +135,11 @@ Two ground pilots defeat the sentry with matching software/GPU and
 also clears through both desktop backends. Flat-floor geometry and diagnostic
 walker art remain prototype limitations. Natural walker deaths now preserve the
 live partner and return either slot to flight after 60 ticks, with identical
-checkpoint continuation and software captures. Terrain, animation, GPU walker
-respawn and physical handling acceptance remain open.
+checkpoint continuation and software captures. The original walker now has
+deterministic leg/foot motion, independent gun elevation and distinct P1/P2
+accents; moving software/GPU frames and checkpoint continuation match.
+Terrain, transformation morphing, pose interpolation, GPU walker respawn and
+physical handling acceptance remain open.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless
