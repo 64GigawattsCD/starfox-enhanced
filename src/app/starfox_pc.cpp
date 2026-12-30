@@ -40,6 +40,7 @@ extern "C" void StarfoxPS5_HideSplashScreen(void);
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/input/buttons.hpp"
 #include "starfox/input/coop_replay.hpp"
+#include "starfox/campaign/pack.hpp"
 #include "starfox/input/input_latch.hpp"
 #include "starfox/render/framebuffer.hpp"
 #include "starfox/render/camera_world.hpp"
@@ -7946,10 +7947,18 @@ int main(int argc, char** argv) {
     try {
         bool startup_fullscreen = false;
         bool startup_leia=false;
+        std::optional<starfox::campaign::Pack> campaign_pack;
         std::vector<const char*> launch_args;
         for (int index = 1; index < argc; ++index) {
             if (std::string_view{argv[index]} == "--fullscreen") {
                 startup_fullscreen = true;
+            } else if(std::string_view(argv[index])=="--campaign") {
+                if(campaign_pack || index+1>=argc) throw std::runtime_error("Expected one campaign pack path");
+#if (defined(_WIN32) && !defined(STARFOX_UWP)) || (defined(__linux__) && !defined(__ANDROID__))
+                campaign_pack=starfox::campaign::load(std::filesystem::u8path(argv[++index]));
+#else
+                throw std::runtime_error("Campaign preview storage is currently supported on Windows and Linux desktop builds");
+#endif
             } else if(std::string_view(argv[index])=="--leia-sr") {
                 startup_leia=true;
             } else if (std::string_view{argv[index]}.starts_with("--")) {
@@ -7993,13 +8002,25 @@ int main(int argc, char** argv) {
         startup_trace.emplace(writable_runtime_directory(executable_directory));
 #endif
         startup_trace->mark("SDL ready; loading settings");
-        starfox::app::set_portable_data_directory(executable_directory);
+        if(campaign_pack && !launch_args.empty())
+            throw std::runtime_error("Campaign launch cannot override its base assets or start map");
+        auto data_directory=executable_directory;
+        starfox::app::set_portable_data_directory(data_directory);
         // Automation may exercise Apply without touching the player's real
         // layouts, input bindings, settings or saves. Never active normally.
         if(std::getenv("STARFOX_TEST_FRAMES"))
             if(const auto* directory=std::getenv("STARFOX_TEST_DATA_DIRECTORY"))
-                starfox::app::set_portable_data_directory(std::filesystem::path{directory});
-        if (std::getenv("STARFOX_TEST_FRAMES") == nullptr) {
+                data_directory=std::filesystem::path{directory};
+        if(campaign_pack) {
+            data_directory/="campaigns";
+            data_directory/="pack-"+campaign_pack->id;
+            data_directory/="revision-"+std::to_string(campaign_pack->revision);
+            std::filesystem::create_directories(data_directory);
+            std::cerr<<"campaign id="<<campaign_pack->id<<" revision="<<campaign_pack->revision
+                <<" data="<<data_directory.string()<<'\n';
+        }
+        starfox::app::set_portable_data_directory(data_directory);
+        if (std::getenv("STARFOX_TEST_FRAMES") == nullptr && !campaign_pack) {
             starfox::app::migrate_legacy_user_data();
         }
 #if defined(STARFOX_UWP)
@@ -8203,7 +8224,7 @@ int main(int argc, char** argv) {
         log_uwp_startup("runtime assets loaded");
 #endif
 #endif
-        const auto original_assets = [&]() -> RuntimeAssets {
+        auto original_assets = [&]() -> RuntimeAssets {
             if (launch_args.size() <= 1) {
                 if (!launch_args.empty()) initial_map = launch_args[0];
 #if defined(STARFOX_HAS_EMBEDDED_ASSETS)
@@ -8272,6 +8293,22 @@ int main(int argc, char** argv) {
             }
         }
 #endif
+        if(campaign_pack) {
+#if defined(STARFOX_HAS_EMBEDDED_ASSETS)
+            if(campaign_pack->ex && !starfox_ex_assets)
+                throw std::runtime_error("Campaign requires EX assets");
+            auto& target=campaign_pack->ex?*starfox_ex_assets:original_assets;
+            if(target.symbols.find(campaign_pack->start_symbol).size()!=1)
+                throw std::runtime_error("Campaign start symbol is missing or ambiguous");
+            auto image=target.rom.bytes();
+            starfox::campaign::apply(*campaign_pack,image,embedded_asset_manifest());
+            target.rom=starfox::assets::RomImage{std::move(image)};
+            initial_map=campaign_pack->start_symbol;
+            std::cerr<<"campaign applied patches="<<campaign_pack->patches.size()<<'\n';
+#else
+            throw std::runtime_error("Campaign packs require an asset-companion build");
+#endif
+        }
         const auto ex_save_path = starfox::app::starfox_ex_save_ram_path();
         auto persisted_ex_save = std::vector<std::uint8_t>{};
         const auto persist_ex_save =
@@ -8290,6 +8327,8 @@ int main(int argc, char** argv) {
                 ? starfox::simulation::Experience::starfox_ex
                 : starfox::simulation::Experience::original;
         }
+        if(campaign_pack) active_experience=campaign_pack->ex
+            ?starfox::simulation::Experience::starfox_ex:starfox::simulation::Experience::original;
         const auto persist_pregame_changes =
             std::getenv("STARFOX_TEST_FRAMES") == nullptr
             && std::getenv("STARFOX_TEST_PRESSES") == nullptr

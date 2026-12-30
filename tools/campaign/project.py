@@ -1,0 +1,222 @@
+"""Versioned, asset-free campaign project validation and native patch compilation.
+
+All offsets are file offsets in the selected in-memory base image, not CPU addresses.
+Unknown source records stay opaque. This module never reads or writes a ROM file.
+"""
+from __future__ import annotations
+import argparse
+import json
+import re
+import zlib
+from pathlib import Path
+
+VERSION = 1
+MAX_BYTES = 4 * 1024 * 1024
+ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
+SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
+CAPABILITIES = {"original": {"native-map"}, "ex": {"native-map", "ex-two-player"}}
+
+class ProjectError(ValueError):
+    pass
+
+def require(ok, path, message):
+    if not ok:
+        raise ProjectError(f"{path}: {message}")
+
+def integer(value, low, high, path):
+    require(type(value) is int and low <= value <= high, path,
+            f"expected integer in [{low}, {high}]")
+    return value
+
+def obj(value, keys, path):
+    require(type(value) is dict, path, "expected object")
+    require(set(value) == set(keys.split()), path,
+            f"expected keys: {keys}; got: {', '.join(sorted(value))}")
+
+def array(value, path, limit=65536):
+    require(type(value) is list and len(value) <= limit, path, "expected bounded array")
+
+def ident(value, path):
+    require(type(value) is str and ID.fullmatch(value) is not None, path,
+            "use a lowercase letter followed by at most 63 letters, digits, _ or -")
+
+def hexbytes(value, path):
+    require(type(value) is str and len(value) % 2 == 0 and
+            re.fullmatch(r"[0-9a-f]*", value) is not None, path,
+            "expected lowercase hexadecimal byte pairs")
+    require(len(value) <= MAX_BYTES * 2, path, "source span is too large")
+    return bytes.fromhex(value)
+
+def validate(project):
+    obj(project, "format_version id title revision base required_mechanics players entry missions", "project")
+    require(project["format_version"] == VERSION and type(project["format_version"]) is int,
+            "format_version", "unsupported project version")
+    ident(project["id"], "id")
+    require(type(project["title"]) is str and 0 < len(project["title"]) <= 160,
+            "title", "expected 1 to 160 characters")
+    integer(project["revision"], 1, 2**32-1, "revision")
+    base = project["base"]
+    obj(base, "experience manifest crc32 size", "base")
+    require(type(base["experience"]) is str and base["experience"] in CAPABILITIES,
+            "base.experience", "expected original or ex")
+    integer(base["manifest"], 0, 2**32-1, "base.manifest")
+    integer(base["crc32"], 0, 2**32-1, "base.crc32")
+    integer(base["size"], 1, MAX_BYTES, "base.size")
+    mechanics = project["required_mechanics"]
+    array(mechanics, "required_mechanics", 32)
+    require(all(type(x) is str for x in mechanics), "required_mechanics", "expected strings")
+    require(len(mechanics) == len(set(mechanics)), "required_mechanics", "duplicate dependency")
+    require("native-map" in mechanics, "required_mechanics", "native-map is required by this adapter")
+    for mechanism in mechanics:
+        require(mechanism in CAPABILITIES[base["experience"]], "required_mechanics",
+                f"adapter unavailable: {mechanism}")
+    players = project["players"]
+    array(players, "players", 2)
+    require(players and all(type(p) is int and p in (1, 2) for p in players)
+            and len(players) == len(set(players)), "players", "select unique player counts 1 and/or 2")
+    require(2 not in players or "ex-two-player" in mechanics, "players",
+            "two players require the ex-two-player adapter")
+    missions = project["missions"]
+    array(missions, "missions", 256)
+    require(missions, "missions", "at least one mission is required")
+    ids, spans = set(), []
+    for mission in missions:
+        obj(mission, "id start_symbol exits records", "mission")
+        mid = mission["id"]
+        ident(mid, "mission.id")
+        require(mid not in ids, mid, "duplicate mission ID")
+        ids.add(mid)
+        require(type(mission["start_symbol"]) is str and SYMBOL.fullmatch(mission["start_symbol"]),
+                mid, "invalid start symbol")
+        require(type(mission["exits"]) is dict and len(mission["exits"]) <= 16, mid, "expected named exits")
+        for name, target in mission["exits"].items():
+            ident(name, mid + ".exit")
+            if target is not None:
+                ident(target, mid + "." + name)
+        records = mission["records"]
+        array(records, mid + ".records")
+        rids = set()
+        for record in records:
+            obj(record, "id offset source fields", mid + ".record")
+            rid = record["id"]
+            ident(rid, mid + ".record.id")
+            where = mid + "." + rid
+            require(rid not in rids, where, "duplicate record ID")
+            rids.add(rid)
+            offset = integer(record["offset"], 0, base["size"]-1, where + ".offset")
+            source = hexbytes(record["source"], where + ".source")
+            require(source and offset + len(source) <= base["size"], where, "source outside base image")
+            spans.append((offset, offset + len(source), where))
+            fields = record["fields"]
+            array(fields, where + ".fields", 64)
+            occupied, names = set(), set()
+            for field in fields:
+                obj(field, "id offset width signed scale value", where + ".field")
+                fid = field["id"]
+                ident(fid, where + ".field.id")
+                require(fid not in names, where, "duplicate field ID")
+                names.add(fid)
+                at = integer(field["offset"], 0, len(source)-1, where + "." + fid)
+                width = integer(field["width"], 1, 3, where + ".width")
+                require(type(field["signed"]) is bool, where, "signed must be boolean")
+                scale = integer(field["scale"], 1, 65536, where + ".scale")
+                positions = set(range(at, at + width))
+                require(at + width <= len(source) and not occupied.intersection(positions), where,
+                        "field is outside its record or overlaps another field")
+                occupied.update(positions)
+                value = integer(field["value"], -(2**31), 2**31-1, where + "." + fid)
+                lo = -(1 << (8*width-1)) if field["signed"] else 0
+                hi = (1 << (8*width - int(field["signed"]))) - 1
+                require(value % scale == 0 and lo <= value // scale <= hi, where + "." + fid,
+                        f"must be a multiple of {scale} in [{lo*scale}, {hi*scale}]")
+    spans.sort()
+    for previous, current in zip(spans, spans[1:]):
+        require(previous[1] <= current[0], current[2], f"source overlaps {previous[2]}")
+    require(type(project["entry"]) is str and project["entry"] in ids, "entry", "unknown entry mission")
+    graph = {m["id"]: list(m["exits"].values()) for m in missions}
+    for mid, targets in graph.items():
+        require(all(t is None or t in ids for t in targets), mid, "exit points to unknown mission")
+    reached, pending = set(), [project["entry"]]
+    while pending:
+        mid = pending.pop()
+        if mid in reached:
+            continue
+        reached.add(mid)
+        pending.extend(t for t in graph[mid] if t is not None)
+    require(reached == ids, "missions", "unreachable missions: " + ", ".join(sorted(ids-reached)))
+    # Every reachable mission must have some route to an explicit campaign ending.
+    finishing = {mid for mid, targets in graph.items() if None in targets}
+    while True:
+        expanded = finishing | {mid for mid, targets in graph.items() if any(t in finishing for t in targets)}
+        if expanded == finishing:
+            break
+        finishing = expanded
+    require(finishing == ids, "missions", "missions without a reachable ending: " + ", ".join(sorted(ids-finishing)))
+    return project
+
+def compile_patches(project):
+    """Return minimal changed runs with expected original bytes; no-op yields []."""
+    validate(project)
+    patches = []
+    for mission in project["missions"]:
+        for record in mission["records"]:
+            source = bytes.fromhex(record["source"])
+            edited = bytearray(source)
+            for field in record["fields"]:
+                at, width = field["offset"], field["width"]
+                edited[at:at+width] = (field["value"] // field["scale"]).to_bytes(
+                    width, "little", signed=field["signed"])
+            at = 0
+            while at < len(source):
+                if source[at] == edited[at]:
+                    at += 1
+                    continue
+                end = at + 1
+                while end < len(source) and source[end] != edited[end]:
+                    end += 1
+                patches.append({"offset": record["offset"] + at,
+                                "expected": source[at:end].hex(), "replacement": edited[at:end].hex()})
+                at = end
+    return sorted(patches, key=lambda p: p["offset"])
+
+def verify_base(project, image, manifest):
+    """Check the whole base and every imported span before applying any change."""
+    validate(project)
+    base = project["base"]
+    require(manifest == base["manifest"], "base.manifest", "asset companion does not match")
+    require(len(image) == base["size"] and zlib.crc32(image) == base["crc32"],
+            "base", "base image size/checksum does not match")
+    for mission in project["missions"]:
+        for record in mission["records"]:
+            expected = bytes.fromhex(record["source"])
+            at = record["offset"]
+            require(image[at:at+len(expected)] == expected, mission["id"] + "." + record["id"],
+                    "imported source bytes do not match the base image")
+
+def load(path):
+    require(Path(path).stat().st_size <= 16 * 1024 * 1024, "project", "project file exceeds 16 MiB")
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, key, "duplicate JSON key")
+            result[key] = value
+        return result
+    return validate(json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique))
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", type=Path)
+    parser.add_argument("--patches", type=Path, help="write a reviewable patch plan (not yet a runtime pack)")
+    args = parser.parse_args()
+    try:
+        project = load(args.project)
+        patches = compile_patches(project)
+        if args.patches:
+            args.patches.write_text(json.dumps({"campaign": project["id"], "base": project["base"],
+                                               "patches": patches}, indent=2) + "\n", encoding="utf-8")
+        print(f"{project['id']}: valid, {len(project['missions'])} missions, {len(patches)} changed spans")
+    except (ProjectError, OSError, ValueError) as error:
+        parser.exit(1, str(error) + "\n")
+
+if __name__ == "__main__":
+    main()

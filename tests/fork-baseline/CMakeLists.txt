@@ -26,3 +26,16 @@ endforeach()
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     target_compile_definitions(starfox_fork_bit_cast_compat_tests PRIVATE STARFOX_FORCE_BIT_CAST_BUILTIN=1)
 endif()
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+foreach(check IN ITEMS campaign_project campaign_native campaign_editor)
+    add_test(NAME starfox_fork_${check}_tests
+        COMMAND "${Python3_EXECUTABLE}" "${STARFOX_ROOT}/tests/${check}_tests.py")
+endforeach()
+
+add_executable(starfox_fork_campaign_pack_tests
+    "${STARFOX_ROOT}/tests/campaign_pack_tests.cpp"
+    "${STARFOX_ROOT}/src/assets/bps.cpp")
+target_include_directories(starfox_fork_campaign_pack_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_campaign_pack_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_campaign_pack_tests COMMAND starfox_fork_campaign_pack_tests)

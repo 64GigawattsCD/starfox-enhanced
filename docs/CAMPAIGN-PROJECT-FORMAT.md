@@ -1,0 +1,100 @@
+# Campaign projects, version 1
+
+This first implementation supports native-map placement editing and explicit
+single-mission preview launches. It does not yet execute authored route graphs,
+paths, triggers, objectives, dialogue or boss state machines. Those remain M2
+work. Graphs can be validated now; compilation rejects multi-mission projects
+instead of dropping their route information.
+
+## Tools
+
+Use Python 3.10 or newer. The editor uses standard-library Tkinter. No server,
+package install, asset download or third-party editor code is required.
+
+~~~powershell
+python tools/campaign/native.py EXISTING-ASSETS.BIN LOCAL-PROJECT.json --root MAP1_1B --report LOCAL-REPORT.json
+python tools/campaign/editor.py LOCAL-PROJECT.json
+python tools/campaign/project.py LOCAL-PROJECT.json --patches LOCAL-PATCH-PLAN.json
+python tools/campaign/compile.py LOCAL-PROJECT.json EXISTING-ASSETS.BIN LOCAL-PACK.sfcp
+starfox_pc.exe --campaign LOCAL-PACK.sfcp
+~~~
+
+Keep imported projects local: their source inventory includes bytes from the
+user's asset companion. The compiled pack contains only changed byte runs and
+metadata. No complete ROM or asset companion is written. Do not commit imported
+projects or packs containing source material. Authored synthetic fixtures are
+used for CI.
+
+The editor exposes every discovered record, including opaque records. Actor X/Y/Z
+placement and native delay-distance fields are editable. Rotation controls are
+also exposed. Click placement snaps to each native field's precision; one click
+is one undo transaction. Invalid edits roll back. Save uses a temporary file and
+atomic replacement; an existing recovery file is never overwritten. Open/import
+and close ask before discarding unsaved edits. Preview has silent and finite
+hidden-test options. Its visible mode is for an explicit user preview action.
+
+## JSON contract
+
+Required root fields (unknown keys are rejected):
+
+| Field | Meaning |
+|---|---|
+| format_version | Integer 1; other versions fail explicitly |
+| id | Stable lowercase campaign ID, 1–64 characters; letters, digits, underscore and hyphen |
+| title, revision | Display title, positive 32-bit content revision |
+| base | experience (original/ex), manifest, crc32 and size of the selected base image |
+| required_mechanics | Implemented dependencies: native-map; EX additionally supports ex-two-player |
+| players | Unique supported player counts, 1 and/or 2; 2 requires ex-two-player |
+| entry | Existing mission ID |
+| missions | Up to 256 missions; stable IDs, start_symbol, exits and records |
+
+Each mission has named exits whose values are mission IDs or null for a campaign
+ending. Every mission must be reachable from entry and have a path to an ending.
+Cycles with an escape are legal. The compiler currently accepts only one mission
+with a single clear exit to null; its native source still controls stage flow.
+
+Each record has a stable ID, a base-image file offset, lowercase hex source bytes,
+and a fields array. Empty fields mean opaque. Fields have stable ID, relative
+byte offset, width (1–3), signed flag, positive scale and integer value. Values
+are represented as little-endian integers multiplied by scale. Fields cannot
+overlap or leave their source record; source records cannot overlap. IDs are
+scoped to their containing mission/record.
+
+Native map delay is travel distance, not elapsed time. Future host timeline
+adapters will use source logic ticks. Neither is measured in presentation frames.
+
+## Import limits and preservation
+
+The importer validates the existing companion's layout and all CRCs in memory.
+It follows known native map calls, jumps, loops and both conditional branches.
+Inline CPU blocks stay opaque. The existing runtime's self-identifying
+end_65816 fall-through marker permits continuing after a block; it is not a CPU
+disassembler and does not discover every CPU-controlled branch. Unknown opcodes
+stop that branch. The optional JSON report records these limits.
+
+Unsupported and undiscovered bytes remain in the unchanged base image. A no-op
+import compiles to zero patches. Compilation verifies every recorded source span
+against the whole-image size/CRC and manifest before emitting changes. It never
+reassembles an unsupported instruction or relocates native code.
+
+## Runtime pack
+
+Version 1 uses magic SFECPK01, little-endian 32-bit integers, then:
+
+1. Manifest, base CRC32, base size, experience (0 original / 1 EX), revision.
+2. Campaign ID, UTF-8 title and start symbol, each prefixed by its byte length.
+3. Patch count; each patch contains offset, byte count, expected bytes and
+   replacement bytes of that same count.
+4. CRC32 of all preceding pack bytes.
+
+The file is bounded to 1 MiB. Patches must be sorted, disjoint and in bounds.
+All expected bytes are checked before any mutation. Only the selected in-memory
+base image changes. The existing asset companion and ordinary launch behavior
+are retained. A pack cannot override its base/map through positional launch args.
+
+Explicit Windows desktop launches store settings and progression under
+campaigns/pack-ID/revision-N relative to their data root. Hidden validation uses
+its supplied scratch data root. Legacy-data migration is skipped for pack
+launches. Revision-specific storage avoids silently mixing modified content
+with a prior revision's state. A full in-game campaign selector and other-platform
+storage integration remain open.

@@ -6,12 +6,14 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import sys
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('exe', 'assets', 'replay', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--campaign-project', type=Path, help='Compile and preview this EX project with isolated campaign settings')
     parser.add_argument('--frames', type=int, default=20000)
     parser.add_argument('--renderer', choices=('BOTH', 'SOFTWARE', 'GPU'), default='BOTH')
     parser.add_argument('--effects', action='store_true')
@@ -25,6 +27,20 @@ def main():
     if not 1 <= args.frames <= 120000:
         parser.error('Use a finite 1-120000-frame limit.')
     output.mkdir(parents=True, exist_ok=True)
+    campaign = None
+    command = [str(exe)]
+    if args.campaign_project:
+        sys.path.insert(0, str(Path(__file__).resolve().parent / 'campaign'))
+        from project import load
+        from native import read_bundle
+        from compile import encode
+        campaign = load(args.campaign_project)
+        if campaign['base']['experience'] != 'ex':
+            parser.error('The co-op harness requires an EX campaign.')
+        image, _, manifest = read_bundle(assets, 'ex')
+        pack = output / 'campaign.sfcp'
+        pack.write_bytes(encode(campaign, image, manifest))
+        command.extend(['--campaign', str(pack)])
     results, traces = [], []
     renderers = ('SOFTWARE', 'GPU') if args.renderer == 'BOTH' else (args.renderer,)
     for renderer in renderers:
@@ -32,7 +48,11 @@ def main():
         scratch.mkdir(exist_ok=True)
         capture = scratch / 'final.bmp'
         capture.unlink(missing_ok=True)
-        (scratch / 'pregame.cfg').write_text(
+        settings = scratch
+        if campaign:
+            settings = scratch / 'campaigns' / ('pack-' + campaign['id']) / ('revision-' + str(campaign['revision']))
+        settings.mkdir(parents=True, exist_ok=True)
+        (settings / 'pregame.cfg').write_text(
             'SFE_PREGAME_V15\nTIMING_MODE 0\nPRESENTATION_FPS 60\nDISPLAY_MODE 0\n'
             'SHOW_FPS 0\nANTI_ALIASING 0\nSMOOTH_POLYS 0\nCROSSHAIR_COLOUR 0\n'
             'EXPERIENCE 0\nRENDERER_MODE 0\nON_SCREEN_CONTROLS 0\nSWAP_FACE_BUTTONS 0\n'
@@ -64,7 +84,7 @@ def main():
         started = time.monotonic()
         with (scratch / 'stdout.log').open('w') as stdout, (scratch / 'stderr.log').open('w') as stderr:
             try:
-                run = subprocess.run([str(exe)], cwd=exe.parent, env=env, stdout=stdout, stderr=stderr,
+                run = subprocess.run(command, cwd=exe.parent, env=env, stdout=stdout, stderr=stderr,
                     timeout=300, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
                 exit_code = run.returncode
             except subprocess.TimeoutExpired:
@@ -88,7 +108,7 @@ def main():
     else:
         same = bool(traces[0]) and all(trace == traces[0] for trace in traces)
         comparison = 'software/gpu' if len(traces) == 2 else 'single run'
-    receipt = {'runs': results, 'identical_gameplay_trace': same, 'comparison': comparison}
+    receipt = {'campaign': campaign['id'] if campaign else None, 'runs': results, 'identical_gameplay_trace': same, 'comparison': comparison}
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({'identical_gameplay_trace': same, 'comparison': comparison}), flush=True)
     return 0 if same and all(r['exit_code'] == 0 and r['capture'] and r['stage_clear']

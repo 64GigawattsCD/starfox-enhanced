@@ -1,0 +1,334 @@
+"""Offline native-map placement editor. Run with Python (Tkinter required for UI)."""
+import argparse
+import copy
+import json
+from pathlib import Path
+from project import load, validate, compile_patches, ProjectError
+
+class Document:
+    def __init__(self, project):
+        self.project = copy.deepcopy(validate(project))
+        self.saved_project = copy.deepcopy(self.project)
+        self.undo_stack = []
+        self.redo_stack = []
+
+    @property
+    def dirty(self):
+        return self.project != self.saved_project
+
+    def change(self, mission_id, record_id, field_id, value):
+        self.change_many(mission_id, record_id, {field_id:value})
+
+    def change_many(self, mission_id, record_id, values):
+        mission = next(m for m in self.project['missions'] if m['id'] == mission_id)
+        record = next(r for r in mission['records'] if r['id'] == record_id)
+        changes = []
+        for name, value in values.items():
+            field = next(f for f in record['fields'] if f['id'] == name)
+            if field['value'] != value:
+                changes.append((field, field['value'], value))
+        if not changes:
+            return
+        for field, old, new in changes:
+            field['value'] = new
+        try:
+            validate(self.project)
+        except Exception:
+            for field, old, new in changes:
+                field['value'] = old
+            raise
+        self.undo_stack.append(changes)
+        self.redo_stack.clear()
+
+    def undo(self):
+        if self.undo_stack:
+            changes = self.undo_stack.pop()
+            for field, old, new in changes:
+                field['value'] = old
+            self.redo_stack.append(changes)
+
+    def redo(self):
+        if self.redo_stack:
+            changes = self.redo_stack.pop()
+            for field, old, new in changes:
+                field['value'] = new
+            self.undo_stack.append(changes)
+
+    def save(self, path):
+        validate(self.project)
+        path = Path(path)
+        temporary = path.with_name(path.name + '.tmp')
+        # Exclusive creation avoids overwriting an unrelated recovery file.
+        with temporary.open('x', encoding='utf-8') as stream:
+            json.dump(self.project, stream, indent=2)
+            stream.write('\n')
+        temporary.replace(path)
+        self.saved_project = copy.deepcopy(self.project)
+
+class Editor:
+    def __init__(self, window, path=None):
+        import tkinter as tk
+        from tkinter import ttk
+        self.tk = tk
+        self.window = window
+        self.doc = None
+        self.path = None
+        self.selected = None
+        self.window.title('Star Fox campaign tools — native placement')
+        self.window.geometry('1060x700')
+        self.window.protocol('WM_DELETE_WINDOW', self.close)
+        bar = ttk.Frame(window, padding=8)
+        bar.pack(fill='x')
+        for title, action in [('Open project', self.open), ('Import EX map', self.import_map),
+                              ('Save', self.save), ('Save as', lambda:self.save(True)),
+                              ('Undo', self.undo), ('Redo', self.redo), ('Validate', self.check),
+                              ('Compile pack', self.compile), ('Preview', self.preview)]:
+            ttk.Button(bar, text=title, command=lambda fn=action:self.safe(fn)).pack(side='left', padx=2)
+        self.silent = tk.BooleanVar(value=True)
+        self.hidden = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text='Silent', variable=self.silent).pack(side='left')
+        ttk.Checkbutton(bar, text='Hidden test', variable=self.hidden).pack(side='left')
+        self.status = tk.StringVar(value='Open a project or import an existing local asset companion.')
+        ttk.Label(window, textvariable=self.status, wraplength=1020, padding=8).pack(fill='x')
+        split = ttk.Panedwindow(window, orient='horizontal')
+        split.pack(fill='both', expand=True, padx=8, pady=8)
+        left = ttk.Frame(split)
+        right = ttk.Frame(split)
+        split.add(left, weight=1)
+        split.add(right, weight=3)
+        self.records = ttk.Treeview(left, columns=('kind',), show='tree headings', selectmode='browse')
+        self.records.heading('#0', text='Mission / record')
+        self.records.heading('kind', text='Editable fields')
+        self.records.column('#0', width=190)
+        self.records.column('kind', width=100)
+        scroll = ttk.Scrollbar(left, orient='vertical', command=self.records.yview)
+        self.records.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right', fill='y')
+        self.records.pack(fill='both', expand=True)
+        self.records.bind('<<TreeviewSelect>>', self.select)
+        self.canvas = tk.Canvas(right, background='#111c2b', highlightthickness=0)
+        self.canvas.pack(fill='both', expand=True)
+        self.canvas.bind('<Configure>', lambda event:self.draw())
+        self.canvas.bind('<Button-1>', self.place)
+        self.fields = ttk.Frame(right, padding=8)
+        self.fields.pack(fill='x')
+        ttk.Label(right, text='Placement plane: X / Y. Click to place the selected actor; values snap to native precision.\n'
+                  'Delay is native travel distance, not seconds. Opaque records are preserved and cannot be edited.',
+                  wraplength=650, padding=8).pack(fill='x')
+        self.window.bind('<Control-z>', lambda e:self.undo())
+        self.window.bind('<Control-y>', lambda e:self.redo())
+        self.window.bind('<Control-s>', lambda e:self.safe(self.save))
+        if path:
+            self.open_path(path)
+
+    def safe(self, action):
+        from tkinter import messagebox
+        try:
+            action()
+        except (OSError, ValueError, StopIteration) as error:
+            messagebox.showerror('Campaign tools', str(error), parent=self.window)
+
+    def discard_ok(self):
+        from tkinter import messagebox
+        return not self.doc or (not self.doc.dirty and self.path is not None) or messagebox.askokcancel(
+            'Unsaved changes', 'Discard unsaved campaign edits?', parent=self.window)
+
+    def close(self):
+        if self.discard_ok():
+            self.window.destroy()
+
+    def open(self):
+        if not self.discard_ok():
+            return
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(filetypes=[('Campaign projects', '*.json')])
+        if path:
+            self.open_path(path)
+
+    def open_path(self, path):
+        self.doc = Document(load(path))
+        self.path = Path(path)
+        self.populate()
+
+    def import_map(self):
+        if not self.discard_ok():
+            return
+        from tkinter import filedialog, simpledialog
+        from native import import_project
+        path = filedialog.askopenfilename(title='Select your existing asset companion', filetypes=[('Asset companion', '*.BIN')])
+        if not path:
+            return
+        campaign_id = simpledialog.askstring('Campaign ID', 'Stable lowercase campaign ID:', initialvalue='ex-edit', parent=self.window)
+        if not campaign_id:
+            return
+        project, warnings = import_project(path, 'ex', campaign_id, 'LEVEL1_1', ['MAP1_1B'])
+        self.doc = Document(project)
+        self.path = None
+        self.populate()
+        self.status.set(f'Imported {len(project["missions"][0]["records"])} records. '
+                        f'{len(warnings)} opaque boundaries; native CPU branch discovery is partial. Save locally before compiling.')
+
+    def populate(self):
+        self.records.delete(*self.records.get_children())
+        self.lookup = {}
+        self.selected = None
+        for mission in self.doc.project['missions']:
+            self.records.insert('', 'end', iid=mission['id'], text=mission['id'], open=True)
+            for record in mission['records']:
+                key = mission['id'] + '/' + record['id']
+                self.lookup[key] = (mission, record)
+                self.records.insert(mission['id'], 'end', iid=key, text=record['id'],
+                                    values=(', '.join(f['id'] for f in record['fields']) or 'opaque',))
+        self.check()
+        self.select()
+
+    def select(self, event=None):
+        from tkinter import ttk
+        selection = self.records.selection()
+        self.selected = self.lookup.get(selection[0]) if selection else None
+        for child in self.fields.winfo_children():
+            child.destroy()
+        if self.selected:
+            mission, record = self.selected
+            for row, field in enumerate(record['fields']):
+                ttk.Label(self.fields, text=field['id']).grid(row=row, column=0, sticky='w')
+                value = self.tk.StringVar(value=str(field['value']))
+                entry = ttk.Entry(self.fields, textvariable=value, width=16)
+                entry.grid(row=row, column=1, padx=8)
+                action = lambda f=field,v=value:self.safe(lambda:self.edit(f['id'], int(v.get())))
+                ttk.Button(self.fields, text='Apply', command=action).grid(row=row, column=2)
+                entry.bind('<Return>', lambda e,fn=action:fn())
+        self.draw()
+
+    def edit(self, field, value):
+        if self.selected:
+            mission, record = self.selected
+            self.doc.change(mission['id'], record['id'], field, value)
+            self.select()
+            self.check()
+
+    def draw(self):
+        self.canvas.delete('all')
+        w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
+        self.canvas.create_line(w/2, 0, w/2, h, fill='#536479')
+        self.canvas.create_line(0, h/2, w, h/2, fill='#536479')
+        if not self.selected:
+            return
+        _, record = self.selected
+        values = {f['id']:f['value'] for f in record['fields']}
+        if 'x' not in values or 'y' not in values:
+            self.canvas.create_text(w/2, h/2+24, text='Opaque/control record — no actor placement', fill='white')
+            return
+        x, y = w/2 + values['x']/8, h/2 + values['y']/8
+        self.canvas.create_oval(x-7, y-7, x+7, y+7, fill='#62d6c5', outline='white')
+        self.canvas.create_text(w/2, 20, text=f'{record["id"]}   X {values["x"]}   Y {values["y"]}', fill='white')
+
+    def place(self, event):
+        if not self.selected:
+            return
+        mission, record = self.selected
+        fields = {f['id']:f for f in record['fields']}
+        if 'x' not in fields or 'y' not in fields:
+            return
+        def action():
+            # A placement gesture is one atomic undo operation.
+            changes = {'x':(event.x-self.canvas.winfo_width()/2)*8,
+                       'y':(event.y-self.canvas.winfo_height()/2)*8}
+            proposed = copy.deepcopy(self.doc.project)
+            target = next(r for m in proposed['missions'] if m['id']==mission['id']
+                          for r in m['records'] if r['id']==record['id'])
+            values = {}
+            for name, value in changes.items():
+                scale = fields[name]['scale']
+                values[name] = round(value/scale)*scale
+                next(f for f in target['fields'] if f['id']==name)['value'] = values[name]
+            validate(proposed)
+            self.doc.change_many(mission['id'], record['id'], values)
+            self.select()
+            self.check()
+        self.safe(action)
+
+    def undo(self):
+        if self.doc:
+            self.doc.undo(); self.select(); self.check()
+
+    def redo(self):
+        if self.doc:
+            self.doc.redo(); self.select(); self.check()
+
+    def check(self):
+        if self.doc:
+            patches = compile_patches(self.doc.project)
+            self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} changed byte spans. '
+                            'Native placement preview only; route and full encounter authoring are still in development.')
+
+    def save(self, save_as=False):
+        from tkinter import filedialog
+        if not self.doc:
+            return
+        path = self.path
+        if save_as or path is None:
+            selected = filedialog.asksaveasfilename(defaultextension='.json', filetypes=[('Campaign project', '*.json')])
+            if not selected:
+                return
+            path = Path(selected)
+        self.doc.save(path)
+        self.path = path
+        self.status.set(f'Saved {path}')
+
+    def compile(self):
+        from tkinter import filedialog
+        from native import read_bundle
+        from compile import encode
+        if not self.doc:
+            return
+        bundle = filedialog.askopenfilename(title='Select existing asset companion', filetypes=[('Asset companion', '*.BIN')])
+        if not bundle:
+            return
+        output = filedialog.asksaveasfilename(defaultextension='.sfcp', filetypes=[('Campaign pack', '*.sfcp')])
+        if not output:
+            return
+        image, _, manifest = read_bundle(bundle, self.doc.project['base']['experience'])
+        encoded = encode(self.doc.project, image, manifest)
+        Path(output).write_bytes(encoded)
+        self.status.set(f'Compiled {len(encoded)} bytes. Launch: starfox_pc --campaign "{output}"')
+        return Path(output).resolve(), Path(bundle).resolve()
+
+    def preview(self):
+        from tkinter import filedialog
+        import os
+        import subprocess
+        compiled = self.compile()
+        if not compiled:
+            return
+        executable = filedialog.askopenfilename(title='Select source-built starfox_pc executable')
+        if not executable:
+            return
+        pack, bundle = compiled
+        env = os.environ.copy()
+        for key in list(env):
+            if key.startswith(('STARFOX_TEST_', 'STARFOX_CAPTURE_')):
+                del env[key]
+        env['STARFOX_ASSET_BUNDLE'] = str(bundle)
+        if self.silent.get():
+            env['SDL_AUDIO_DRIVER'] = 'dummy'
+            env['SDL_AUDIODRIVER'] = 'dummy'
+        if self.hidden.get():
+            env.update(STARFOX_TEST_HIDDEN='1', STARFOX_TEST_FRAMES='1800',
+                       STARFOX_TEST_UNPACED='1', STARFOX_TEST_DATA_DIRECTORY=str(pack.parent),
+                       STARFOX_CAPTURE_PATH=str(pack.with_suffix('.preview.bmp')))
+        subprocess.Popen([executable, '--campaign', str(pack)], cwd=Path(executable).parent, env=env,
+                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        self.status.set('Preview launched with separate campaign settings.' )
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('project', nargs='?', type=Path)
+    args = parser.parse_args()
+    import tkinter as tk
+    window = tk.Tk()
+    Editor(window, args.project)
+    window.mainloop()
+
+if __name__ == '__main__':
+    main()

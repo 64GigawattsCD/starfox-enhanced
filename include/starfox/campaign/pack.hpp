@@ -1,0 +1,113 @@
+#pragma once
+
+#include "starfox/assets/bps.hpp"
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace starfox::campaign {
+struct Patch {
+    std::uint32_t offset{};
+    std::vector<std::uint8_t> expected, replacement;
+};
+struct Pack {
+    std::uint32_t manifest{}, base_crc{}, base_size{}, revision{};
+    bool ex{};
+    std::string id, title, start_symbol;
+    std::vector<Patch> patches;
+};
+
+inline Pack decode(std::span<const std::uint8_t> data) {
+    const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
+    if (data.size() < 48 || data.size() > 1024*1024) fail();
+    constexpr std::string_view magic = "SFECPK01";
+    if (!std::equal(magic.begin(), magic.end(), data.begin())) fail();
+    std::size_t cursor = 8;
+    const auto u32 = [&]() {
+        if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
+        std::uint32_t result{};
+        for (unsigned i=0;i<4;++i) result |= std::uint32_t(data[cursor++]) << (i*8);
+        return result;
+    };
+    std::uint32_t checksum{};
+    for (unsigned i=0;i<4;++i) checksum |= std::uint32_t(data[data.size()-4+i]) << (i*8);
+    if (assets::crc32(data.first(data.size()-4)) != checksum) fail();
+    const auto bytes = [&](std::size_t count) {
+        if (cursor > data.size()-4 || count > data.size()-4-cursor) fail();
+        auto value = data.subspan(cursor,count);
+        cursor += count;
+        return value;
+    };
+    const auto text = [&](std::size_t maximum) {
+        const auto count=u32();
+        if (!count || count>maximum) fail();
+        const auto value=bytes(count);
+        if (std::find(value.begin(),value.end(),0)!=value.end()) fail();
+        return std::string(value.begin(),value.end());
+    };
+    Pack pack;
+    pack.manifest=u32();pack.base_crc=u32();pack.base_size=u32();
+    const auto experience=u32();
+    if (experience>1 || !pack.base_size || pack.base_size>4*1024*1024) fail();
+    pack.ex=experience==1; pack.revision=u32();
+    if (!pack.revision) fail();
+    pack.id=text(64);pack.title=text(640);pack.start_symbol=text(128);
+    const auto lower=[](char c) {return c>='a' && c<='z';};
+    const auto upper=[](char c) {return c>='A' && c<='Z';};
+    const auto digit=[](char c) {return c>='0' && c<='9';};
+    if (!lower(pack.id.front()) || !std::all_of(pack.id.begin(),pack.id.end(),[&](char c) {
+            return lower(c)||digit(c)||c=='_'||c=='-';})) fail();
+    if (!(lower(pack.start_symbol.front())||upper(pack.start_symbol.front())||pack.start_symbol.front()=='_')
+        || !std::all_of(pack.start_symbol.begin(),pack.start_symbol.end(),[&](char c) {
+            return lower(c)||upper(c)||digit(c)||c=='_';})) fail();
+    const auto count=u32();
+    if (count>65536) fail();
+    std::uint32_t previous_end{};
+    for (std::uint32_t index=0;index<count;++index) {
+        Patch patch;
+        patch.offset=u32();
+        const auto size=u32();
+        if (!size || patch.offset<previous_end || patch.offset>pack.base_size
+            || size>pack.base_size-patch.offset) fail();
+        const auto expected=bytes(size), replacement=bytes(size);
+        patch.expected.assign(expected.begin(),expected.end());
+        patch.replacement.assign(replacement.begin(),replacement.end());
+        previous_end=patch.offset+size;
+        pack.patches.push_back(std::move(patch));
+    }
+    if (cursor!=data.size()-4) fail();
+    return pack;
+}
+
+inline Pack load(const std::filesystem::path& path) {
+    const auto size=std::filesystem::file_size(path);
+    if (size>1024*1024) throw std::runtime_error("Campaign pack exceeds 1 MiB");
+    std::ifstream input(path,std::ios::binary);
+    if (!input) throw std::runtime_error("Cannot open campaign pack");
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(input),{}};
+    return decode(bytes);
+}
+
+inline void apply(const Pack& pack,std::vector<std::uint8_t>& image,std::uint32_t manifest) {
+    if (manifest!=pack.manifest || image.size()!=pack.base_size || assets::crc32(image)!=pack.base_crc)
+        throw std::runtime_error("Campaign base assets do not match this pack");
+    // Check every patch before changing anything, even for directly constructed Packs.
+    std::size_t previous_end{};
+    for (const auto& patch:pack.patches) {
+        if (patch.expected.empty() || patch.expected.size()!=patch.replacement.size()
+            || patch.offset<previous_end || patch.offset>image.size()
+            || patch.expected.size()>image.size()-patch.offset
+            || !std::equal(patch.expected.begin(),patch.expected.end(),image.begin()+patch.offset))
+            throw std::runtime_error("Campaign patch source does not match or overlaps");
+        previous_end=patch.offset+patch.expected.size();
+    }
+    for (const auto& patch:pack.patches)
+        std::copy(patch.replacement.begin(),patch.replacement.end(),image.begin()+patch.offset);
+}
+} // namespace starfox::campaign

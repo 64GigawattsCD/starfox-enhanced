@@ -1,0 +1,58 @@
+"""Editor transaction and save tests; no visible UI or game assets."""
+import copy
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'campaign'))
+from campaign_project_tests import fixture
+from editor import Document
+from project import ProjectError, load, compile_patches
+
+class EditorTests(unittest.TestCase):
+    def test_undo_redo_invalid_edit_and_branching_history(self):
+        doc = Document(fixture())
+        doc.change('stage', 'actor-1', 'x', 20)
+        changed = copy.deepcopy(doc.project)
+        doc.undo()
+        self.assertEqual(doc.project, fixture())
+        doc.redo()
+        self.assertEqual(doc.project, changed)
+        with self.assertRaises(ProjectError):
+            doc.change('stage', 'actor-1', 'x', 3)
+        self.assertEqual(doc.project, changed)
+        doc.undo()
+        doc.change('stage', 'actor-1', 'x', 24)
+        doc.redo()
+        self.assertEqual(compile_patches(doc.project)[0]['replacement'], '06')
+
+    def test_placement_is_one_atomic_undo(self):
+        p = fixture()
+        p['missions'][0]['records'][0]['fields'].append(
+            {'id':'y', 'offset':3, 'width':1, 'signed':True, 'scale':4, 'value':8})
+        doc = Document(p)
+        doc.change_many('stage', 'actor-1', {'x':20, 'y':40})
+        self.assertEqual(len(doc.undo_stack), 1)
+        doc.undo()
+        self.assertEqual(doc.project, p)
+        with self.assertRaises(ProjectError):
+            doc.change_many('stage', 'actor-1', {'x':20, 'y':9999})
+        self.assertEqual(doc.project, p)
+        self.assertFalse(doc.undo_stack)
+
+    def test_save_load_retains_opaque_records_and_recovery_file(self):
+        doc = Document(fixture())
+        doc.change('stage', 'actor-1', 'x', 20)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'project.json'
+            doc.save(path)
+            self.assertEqual(load(path), doc.project)
+            recovery = path.with_name(path.name + '.tmp')
+            recovery.write_text('recovery', encoding='utf-8')
+            with self.assertRaises(FileExistsError):
+                doc.save(path)
+            self.assertEqual(recovery.read_text(encoding='utf-8'), 'recovery')
+            self.assertEqual(load(path), doc.project)
+
+if __name__ == '__main__':
+    unittest.main()

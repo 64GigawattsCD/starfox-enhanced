@@ -95,3 +95,38 @@ executables remain outside Git. Additional receipts: desktop-coop/receipt.json, 
 coop-pause-receipt.json and coop-pause-final-240.csv. Physical-controller
 playtesting, whole-route completion and co-op in the other campaign packs remain
 pending. No human playtest or completed G01 goal is claimed.
+
+## M2 native placement slice (2026-12-30)
+
+Implemented version-1 JSON validation, a conservative native-map importer,
+minimal checked-patch compilation, an offline Tk placement editor and explicit
+Windows/Linux desktop pack loading. Only Windows is runtime-tested here.
+See CAMPAIGN-PROJECT-FORMAT.md for format limits and commands.
+
+- Imported EX LEVEL1_1 plus MAP1_1B from the existing local companion in memory:
+  2,888 discovered records. No-op compilation produced zero patches. Inline CPU
+  bytes remain opaque; undiscovered CPU branches are explicitly reported.
+- Edited native record record-030cab X from -1200 to -600. The compiled pack was
+  104 bytes with one patch. Python compilation and the C++ pack reader agreed.
+- Hidden/silent software desktop no-op pack replay cleared at tick 5874 and
+  matched all 59 prior desktop checkpoints, final checksum 88a1b2b90e52ded5.
+- Edited pack replay also cleared with two players at tick 5874, with 59
+  checkpoints and final checksum fe1da80f2cfe0562. Its changed trace is expected;
+  it is not claimed equivalent to the unchanged stage.
+- Both runs exited 0 and produced captures. Receipts: campaign-noop/receipt.json
+  and campaign-edited/receipt.json under the existing validation root.
+- Logs confirm campaign-specific settings roots under campaigns/pack-ID/revision-1.
+  Neither run migrated installed user data or wrote the asset companion.
+- Source-only baseline: 8/8 targets passed, including 17 Python cases for project,
+  native import and editor transactions, plus C++ malformed-pack/atomic-apply
+  checks. Hidden Tk construction loaded all 2,888 records without a visible window.
+
+This is placement editing and preview, not completed G05. Path/timeline,
+trigger/objective, dialogue, route execution and boss-phase authoring remain
+open. An unchanged imported project preserves unsupported data by leaving the
+base image intact; the importer does not claim complete native CPU analysis.
+
+Final platform-guard build succeeded. Ordinary hidden/silent Original and EX
+software smoke launches also exited 0 with captures (1.31/1.16 seconds); receipt
+campaign-compatibility/receipt.json. A targeted importer regression confirms an
+inline continuation marker cannot wrap to the beginning of its LoROM bank.

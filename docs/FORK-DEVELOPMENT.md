@@ -178,3 +178,21 @@ one effects-on comparison; it also keeps one bounded mid-boss capture.
 All inputs and receipts stay under the existing C: validation root. The test-only
 `STARFOX_TEST_COOP_REPLAY` hook requires a finite unpaced EX stage without
 cheats; it cannot silently report a truncated recording as a stage clear.
+
+### Campaign development tools
+
+Start with tools/campaign/editor.py or the import/compile commands in
+[the format reference](CAMPAIGN-PROJECT-FORMAT.md). Python 3.10+ and Tkinter are
+sufficient; imported asset data stays local. The fast baseline now includes
+campaign schema, importer, editor transaction and C++ pack-reader checks.
+
+The desktop accepts --campaign PACK.sfcp on Windows and Linux. Other platforms
+reject this option until campaign-specific storage is implemented. Pack launches
+use campaign/revision-specific settings and skip legacy migration. The current
+adapter previews one native mission; it does not implement authored route graphs.
+
+tools/fork-coop-runtime.py --campaign-project PROJECT.json compiles the project
+against the existing companion and runs the normal hidden/silent stage replay.
+Use --reference with the previous desktop trace for a no-op pack. A modified
+stage has a different trace; validate its own completion instead of requiring
+identity with the original stage.
