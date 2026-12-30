@@ -52,16 +52,30 @@ class Document:
                 changes.append((field, 'value', field['value'], value))
         self.commit(changes)
 
-    def replace_programs(self, programs):
-        old = self.project.get('programs', MISSING)
+    def change_encounter(self, program_id, command_id, values):
+        program=next(p for p in self.project.get('map_programs',[]) if p['id']==program_id)
+        command=next(c for c in program['commands'] if c['id']==command_id)
+        changes=[]
+        for key,value in values.items():
+            if key not in ('x','y','z','delay','health','damage','distance') or key not in command:
+                raise ProjectError('Unsupported encounter placement field: '+key)
+            if command[key]!=value:
+                changes.append((command,key,command[key],value))
+        self.commit(changes)
+
+    def replace_programs(self, programs, kind='programs'):
+        if kind not in ('programs', 'map_programs'):
+            raise ProjectError('Unknown authored program category')
+        capability='native-path-program' if kind=='programs' else 'native-map-program'
+        old = self.project.get(kind, MISSING)
         if old == programs:
             return
         mechanics = self.project['required_mechanics']
         updated = list(mechanics)
-        if programs and 'native-path-program' not in updated:
-            updated.append('native-path-program')
+        if programs and capability not in updated:
+            updated.append(capability)
         self.commit([(self.project, 'required_mechanics', mechanics, updated),
-                     (self.project, 'programs', old, copy.deepcopy(programs))])
+                     (self.project, kind, old, copy.deepcopy(programs))])
 
     def undo(self):
         if self.undo_stack:
@@ -113,6 +127,7 @@ class Editor:
         ttk.Checkbutton(bar, text='Hidden test', variable=self.hidden).pack(side='left')
         filters = ttk.Frame(window, padding=(8, 0))
         filters.pack(fill='x')
+        ttk.Button(filters, text='Encounters', command=lambda:self.safe(lambda:self.edit_programs('map_programs'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Authored paths', command=lambda:self.safe(self.edit_programs)).pack(side='right')
         self.filter_kind = tk.StringVar(value='All')
         self.filter_text = tk.StringVar(value='')
@@ -204,7 +219,14 @@ class Editor:
         self.status.set(f'Imported {len(project["missions"][0]["records"])} records. '
                         f'{len(warnings)} opaque boundaries; native CPU branch discovery is partial. Save locally before compiling.')
 
+    @staticmethod
+    def encounter_fields(command):
+        return [{'id':key,'offset':0,'width':1 if key in ('health','damage') else 2,
+                 'signed':key in ('x','y','z'),'scale':1,'value':command[key]}
+                for key in ('x','y','z','delay','health','damage','distance') if key in command]
+
     def populate(self):
+        previous=self.records.selection()
         self.records.delete(*self.records.get_children())
         self.lookup = {}
         self.selected = None
@@ -222,6 +244,24 @@ class Editor:
                 self.lookup[key] = (mission, record)
                 self.records.insert(mission['id'], 'end', iid=key, text=record['id'],
                                     values=(', '.join(f['id'] for f in record['fields']) or 'opaque',))
+            for program in self.doc.project.get('map_programs',[]):
+                if program['mission']!=mission['id']:
+                    continue
+                group=mission['id']+'/encounter/'+program['id']
+                for command in program['commands']:
+                    fields=self.encounter_fields(command)
+                    kind='Actors' if 'x' in command else 'Controls'
+                    searchable=program['id']+' '+command['id']+' '+command['op']+' '+' '.join(f['id'] for f in fields)
+                    if self.filter_kind.get() not in ('All',kind) or self.filter_text.get().lower() not in searchable.lower():
+                        continue
+                    if not self.records.exists(group):
+                        self.records.insert(mission['id'],'end',iid=group,text=program['id']+' (authored)',open=True)
+                    key=group+'/'+command['id']
+                    record={'id':command['id'],'fields':fields,'_program':program,'_command':command}
+                    self.lookup[key]=(mission,record)
+                    self.records.insert(group,'end',iid=key,text=command['id'],values=(command['op'],))
+        if previous and previous[0] in self.lookup:
+            self.records.selection_set(previous[0])
         self.check()
         self.select()
 
@@ -233,6 +273,8 @@ class Editor:
             child.destroy()
         if self.selected:
             mission, record = self.selected
+            if '_command' in record:
+                record['fields']=self.encounter_fields(record['_command'])
             for row, field in enumerate(record['fields']):
                 ttk.Label(self.fields, text=field['id']).grid(row=row, column=0, sticky='w')
                 value = self.tk.StringVar(value=str(field['value']))
@@ -246,7 +288,10 @@ class Editor:
     def edit(self, field, value):
         if self.selected:
             mission, record = self.selected
-            self.doc.change(mission['id'], record['id'], field, value)
+            if '_command' in record:
+                self.doc.change_encounter(record['_program']['id'],record['_command']['id'],{field:value})
+            else:
+                self.doc.change(mission['id'], record['id'], field, value)
             self.select()
             self.check()
 
@@ -277,32 +322,27 @@ class Editor:
             # A placement gesture is one atomic undo operation.
             changes = {'x':(event.x-self.canvas.winfo_width()/2)*8,
                        'y':(event.y-self.canvas.winfo_height()/2)*8}
-            proposed = copy.deepcopy(self.doc.project)
-            target = next(r for m in proposed['missions'] if m['id']==mission['id']
-                          for r in m['records'] if r['id']==record['id'])
-            values = {}
-            for name, value in changes.items():
-                scale = fields[name]['scale']
-                values[name] = round(value/scale)*scale
-                next(f for f in target['fields'] if f['id']==name)['value'] = values[name]
-            validate(proposed)
-            self.doc.change_many(mission['id'], record['id'], values)
+            values={name:round(value/fields[name]['scale'])*fields[name]['scale'] for name,value in changes.items()}
+            if '_command' in record:
+                self.doc.change_encounter(record['_program']['id'],record['_command']['id'],values)
+            else:
+                self.doc.change_many(mission['id'],record['id'],values)
             self.select()
             self.check()
         self.safe(action)
 
     def undo(self):
         if self.doc:
-            self.doc.undo(); self.select(); self.check()
+            self.doc.undo(); self.populate()
 
     def redo(self):
         if self.doc:
-            self.doc.redo(); self.select(); self.check()
+            self.doc.redo(); self.populate()
 
     def check(self):
         if self.doc:
             patches = compile_patches(self.doc.project, allow_programs=True)
-            self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} field edits; {len(self.doc.project.get("programs", []))} authored programs. '
+            self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} field edits; {len(self.doc.project.get("programs", []))+len(self.doc.project.get("map_programs", []))} authored programs. '
                             'Native placement/path preview; route and full encounter authoring are still in development.')
 
     def save(self, save_as=False):
@@ -337,33 +377,34 @@ class Editor:
         self.status.set(f'Compiled {len(encoded)} bytes. Launch: starfox_pc --campaign "{output}"')
         return Path(output).resolve(), Path(bundle).resolve()
 
-    def edit_programs(self):
+    def edit_programs(self, kind='programs'):
         if not self.doc:
             return
         from tkinter import ttk, filedialog
         dialog = self.tk.Toplevel(self.window)
-        dialog.title('Authored native paths')
+        dialog.title('Authored native paths' if kind=='programs' else 'Authored encounters')
         dialog.geometry('760x620')
-        ttk.Label(dialog, text='Edit the program array. Each step has a stable id and typed op. '
-                  'Targets name exported PATH_ slots; branch targets name steps. '
-                  'Positive waits are required on every loop. Compile checks available slot space.',
-                  wraplength=720, padding=10).pack(fill='x')
+        help_text=('Edit the program array. Steps have stable IDs and typed operations. PATH_ slots bound authored paths; '
+                   'branches target step IDs and every loop needs a positive wait.' if kind=='programs' else
+                   'Author waves with spawn-native, spawn-path and wait-distance. Give every actor a stable ID. '
+                   'The target map prefix continues at an imported resume_record; compilation checks symbols and available space.')
+        ttk.Label(dialog,text=help_text,wraplength=720,padding=10).pack(fill='x')
         text = self.tk.Text(dialog, wrap='none', undo=True)
         text.pack(fill='both', expand=True, padx=10)
-        text.insert('1.0', json.dumps(self.doc.project.get('programs', []), indent=2))
+        text.insert('1.0', json.dumps(self.doc.project.get(kind, []), indent=2))
         bar = ttk.Frame(dialog, padding=10)
         bar.pack(fill='x')
         def load_program():
-            path = filedialog.askopenfilename(title='Load authored path program',
+            path = filedialog.askopenfilename(title='Load authored program',
                     initialdir=Path(__file__).resolve().parents[2] / 'examples' / 'campaign',
-                    filetypes=[('Path program', '*.json')], parent=dialog)
+                    filetypes=[('Authored program', '*.json')], parent=dialog)
             if path:
                 program = json.loads(Path(path).read_text(encoding='utf-8'))
                 text.delete('1.0', 'end')
                 text.insert('1.0', json.dumps(program if isinstance(program,list) else [program], indent=2))
         def apply():
-            self.doc.replace_programs(json.loads(text.get('1.0', 'end')))
-            self.check()
+            self.doc.replace_programs(json.loads(text.get('1.0', 'end')), kind)
+            self.populate()
             dialog.destroy()
         ttk.Button(bar, text='Load program file', command=lambda:self.safe(load_program)).pack(side='left')
         ttk.Button(bar, text='Validate and apply', command=lambda:self.safe(apply)).pack(side='right')

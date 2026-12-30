@@ -14,8 +14,8 @@ VERSION = 1
 MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
-CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "ex-two-player"}}
+CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "ex-two-player"}}
 
 class ProjectError(ValueError):
     pass
@@ -53,6 +53,8 @@ def validate(project):
     keys = "format_version id title revision base required_mechanics players entry missions"
     if 'programs' in project:
         keys += ' programs'
+    if 'map_programs' in project:
+        keys += ' map_programs'
     obj(project, keys, "project")
     require(project["format_version"] == VERSION and type(project["format_version"]) is int,
             "format_version", "unsupported project version")
@@ -157,22 +159,32 @@ def validate(project):
             break
         finishing = expanded
     require(finishing == ids, "missions", "missions without a reachable ending: " + ", ".join(sorted(ids-finishing)))
+    program_ids = set()
     programs = project.get('programs', [])
     array(programs, 'programs', 128)
     if programs:
         require('native-path-program' in mechanics, 'required_mechanics', 'authored programs require native-path-program')
         from program import validate as validate_program
-        program_ids = set()
         for program in programs:
             validate_program(program)
             require(program['id'] not in program_ids, 'programs', 'duplicate program ID')
             program_ids.add(program['id'])
+    map_programs = project.get('map_programs', [])
+    array(map_programs, 'map_programs', 128)
+    if map_programs:
+        require('native-map-program' in mechanics, 'required_mechanics', 'encounters require native-map-program')
+        from mission import validate as validate_map_program
+        for program in map_programs:
+            validate_map_program(program)
+            require(program['id'] not in program_ids, 'map_programs', 'duplicate program ID')
+            program_ids.add(program['id'])
+            require(program['mission'] in ids, program['id'], 'unknown mission')
     return project
 
 def compile_patches(project, *, allow_programs=False):
     """Return minimal changed runs with expected original bytes; no-op yields []."""
     validate(project)
-    require(allow_programs or not project.get("programs"), "programs",
+    require(allow_programs or not (project.get("programs") or project.get("map_programs")), "programs",
             "authored programs require compilation with the existing asset companion")
     patches = []
     for mission in project["missions"]:

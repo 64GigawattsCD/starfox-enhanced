@@ -1,5 +1,6 @@
 #include "starfox/input/buttons.hpp"
 #include "starfox/input/coop_replay.hpp"
+#include "starfox/campaign/pack.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/simulation/game_simulation.hpp"
 #include "starfox/timing/fixed_step.hpp"
@@ -20,7 +21,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--require-clear] [--pause-check] [--stalls]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -30,6 +31,28 @@ int main(int argc, char** argv) try {
     const auto manifest = std::uint32_t(bytes[8]) | (std::uint32_t(bytes[9]) << 8)
         | (std::uint32_t(bytes[10]) << 16) | (std::uint32_t(bytes[11]) << 24);
     auto bundle = starfox::assets::decode_runtime_bundle(bytes, manifest);
+    const std::string map = argc > 2 ? argv[2] : "LEVEL1_1";
+    const auto max_ticks = argc > 3 ? std::stoul(argv[3]) : 6000UL;
+    const auto fps = argc > 4 ? std::stoul(argv[4]) : 60UL;
+    std::string record_path, replay_path, campaign_path;
+    bool require_clear = false, pause_check = false, schedule_stalls = false;
+    for (int index = 5; index < argc; ++index) {
+        const std::string option = argv[index];
+        if (option == "--require-clear") require_clear = true;
+        else if (option == "--pause-check") pause_check = true;
+        else if (option == "--stalls") schedule_stalls = true;
+        else if ((option == "--record" || option == "--replay" || option == "--campaign") && index + 1 < argc) {
+            if(option == "--campaign") campaign_path = argv[++index];
+            else (option == "--record" ? record_path : replay_path) = argv[++index];
+        } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
+    }
+    if(!campaign_path.empty()) {
+        const auto pack=starfox::campaign::load(std::filesystem::u8path(campaign_path));
+        if(!pack.ex || pack.start_symbol!=map)
+            throw std::runtime_error("Co-op probe campaign must use EX and the selected map");
+        starfox::campaign::apply(pack,bundle.starfox_ex_rom,manifest);
+        std::cerr<<"campaign id="<<pack.id<<" patches="<<pack.patches.size()<<'\n';
+    }
     const starfox::assets::RomImage rom{std::move(bundle.starfox_ex_rom)};
     const auto symbols = starfox::assets::SymbolMap::parse(bundle.starfox_ex_symbols);
     const auto address = [&](const char* name) {
@@ -37,20 +60,6 @@ int main(int argc, char** argv) try {
         if (matches.empty()) throw std::runtime_error(std::string("Missing symbol: ") + name);
         return matches.front();
     };
-    const std::string map = argc > 2 ? argv[2] : "LEVEL1_1";
-    const auto max_ticks = argc > 3 ? std::stoul(argv[3]) : 6000UL;
-    const auto fps = argc > 4 ? std::stoul(argv[4]) : 60UL;
-    std::string record_path, replay_path;
-    bool require_clear = false, pause_check = false, schedule_stalls = false;
-    for (int index = 5; index < argc; ++index) {
-        const std::string option = argv[index];
-        if (option == "--require-clear") require_clear = true;
-        else if (option == "--pause-check") pause_check = true;
-        else if (option == "--stalls") schedule_stalls = true;
-        else if ((option == "--record" || option == "--replay") && index + 1 < argc) {
-            (option == "--record" ? record_path : replay_path) = argv[++index];
-        } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
-    }
     if (!record_path.empty() && !replay_path.empty())
         throw std::runtime_error("Record and replay are mutually exclusive");
     starfox::input::CoopReplay replay;

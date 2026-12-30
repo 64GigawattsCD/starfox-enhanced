@@ -1,0 +1,63 @@
+"""Native encounter layout and continuation checks with authored fixture data."""
+from pathlib import Path
+import sys
+import unittest
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'/'campaign'))
+import mission
+from project import ProjectError
+
+IMAGE=bytearray(0x8000)
+IMAGE[0x100:0x102]=(0x1234).to_bytes(2,'little')
+IMAGE[0x400:0x403]=(0x028000).to_bytes(3,'little')
+IMAGE[0x404:0x407]=(0x028100).to_bytes(3,'little')
+SYMBOLS={'MAP_TEST':[0x8000],'SHAPES':[0x8100],'ISTRATS':[0x8400],
+         'SHIP':[0x1234,0x123456],'ENEMY_ISTRAT':[0x028000],'PATH_ISTRAT':[0x028100],
+         'PATH_PATROL':[20],'AL_HP':[42],'AL_AP':[43]}
+PROJECT={'missions':[{'id':'stage','records':[{'id':'record-000080','offset':128,'source':'02','fields':[]}]}]}
+def example():
+    return {'format_version':1,'id':'encounter','mission':'stage','target':'MAP_TEST',
+            'resume_record':'record-000080','commands':[
+                {'id':'enemy','op':'spawn-path','shape':'SHIP','path':'PATH_PATROL',
+                 'x':-100,'y':-200,'z':3000,'delay':1000,'health':20,'damage':8}]}
+
+class MissionTests(unittest.TestCase):
+    def test_spawn_initializes_path_health_and_damage_before_wait(self):
+        start,code=mission.assemble(example(),PROJECT,IMAGE,SYMBOLS)
+        self.assertEqual(start,0)
+        self.assertEqual(code[0:3],bytes([134,0,0]))
+        self.assertEqual(int.from_bytes(code[3:5],'little',signed=True),-100)
+        self.assertEqual(code[9:14],bytes.fromhex('3412008102'))
+        self.assertEqual(code[14:25],bytes([140,20,0,54,42,0,20,54,43,0,8]))
+        self.assertEqual(code[25:28],bytes([18,232,3]))
+        self.assertEqual(code[28:],bytes([46,128,0,0]))
+
+    def test_unknown_bindings_and_shape_ids_rejected(self):
+        p=example();p['commands'][0]['shape']='MISSING'
+        with self.assertRaisesRegex(ProjectError,'missing or ambiguous'):
+            mission.assemble(p,PROJECT,IMAGE,SYMBOLS)
+        p=example();symbols=dict(SYMBOLS,SHIP=[0x5555])
+        with self.assertRaisesRegex(ProjectError,'shape is not'):
+            mission.assemble(p,PROJECT,IMAGE,symbols)
+
+    def test_continuation_must_bound_prefix_and_program_must_fit(self):
+        p=example();p['resume_record']='missing'
+        with self.assertRaisesRegex(ProjectError,'unknown continuation'):
+            mission.assemble(p,PROJECT,IMAGE,SYMBOLS)
+        p=example();p['resume_record']='record-000010'
+        project={'missions':[{'id':'stage','records':[{'id':'record-000010','offset':16}]}]}
+        with self.assertRaisesRegex(ProjectError,'available prefix is 16'):
+            mission.assemble(p,project,IMAGE,SYMBOLS)
+        symbols=dict(SYMBOLS,MAP_TEST=[0x8100]);p=example()
+        with self.assertRaisesRegex(ProjectError,'continuation must follow'):
+            mission.assemble(p,PROJECT,IMAGE,symbols)
+
+    def test_duplicate_actor_ids_and_invalid_delay_rejected(self):
+        p=example();p['commands']*=2
+        with self.assertRaisesRegex(ProjectError,'duplicate actor'):
+            mission.validate(p)
+        p=example();p['commands'][0]['delay']=-1
+        with self.assertRaisesRegex(ProjectError,'expected integer'):
+            mission.validate(p)
+
+if __name__=='__main__':
+    unittest.main()

@@ -18,3 +18,10 @@ Programs replace the selected path entry for all native callers in that pack.
 The compiler does not relocate callers into the middle of an old path. Choose a
 binding deliberately and test the affected mission. It refuses to overwrite the
 next exported path entry or conflict with existing native-field edits.
+
+opening-patrol.encounter.json is a map_programs entry for an EX project importing
+MAP1_1B and its record-031362 continuation. Load it through Encounters, or place
+it in the map_programs array and add native-map-program to required_mechanics.
+It places four actors and resumes the existing Corneria boss. The full encounter
+and boss clear with two players in matching software/GPU replays at tick 1752.
+It replaces the opening prefix, rather than adding a complete standalone route.

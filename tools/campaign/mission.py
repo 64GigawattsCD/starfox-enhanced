@@ -1,0 +1,109 @@
+"""Compile bounded, straight-line native encounter maps with checked continuation."""
+from project import require, obj, array, ident, integer, SYMBOL
+from native import offset
+
+COMMON='id op x y z delay shape'
+
+def validate(program):
+    obj(program,'format_version id mission target resume_record commands','map program')
+    require(type(program['format_version']) is int and program['format_version']==1,
+            'map program','unsupported version')
+    for key in ('id','mission','resume_record'):
+        ident(program[key], 'map program.'+key)
+    require(type(program['target']) is str and SYMBOL.fullmatch(program['target']),
+            program['id'],'invalid target map symbol')
+    array(program['commands'],program['id'],512)
+    require(program['commands'],program['id'],'empty encounter program')
+    ids=set()
+    for command in program['commands']:
+        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance'),
+                program['id'],'unsupported encounter operation')
+        op=command['op']
+        keys='id op distance' if op=='wait-distance' else COMMON+(' strategy' if op=='spawn-native' else ' path health damage')
+        obj(command,keys,program['id'])
+        ident(command['id'],program['id']+'.actor/step')
+        require(command['id'] not in ids,program['id'],'duplicate actor/step ID')
+        ids.add(command['id'])
+        if op=='wait-distance':
+            integer(command['distance'],1,32767,command['id']+'.distance')
+            continue
+        for axis in ('x','y','z'):
+            integer(command[axis],-32768,32767,command['id']+'.'+axis)
+        integer(command['delay'],0,32767,command['id']+'.delay')
+        for name in ('shape', 'strategy' if op=='spawn-native' else 'path'):
+            require(type(command[name]) is str and SYMBOL.fullmatch(command[name]), command['id'],
+                    'invalid '+name+' symbol')
+        if op=='spawn-path':
+            require(command['path'].startswith('PATH_'),command['id'],'path must name an exported PATH_ entry')
+            integer(command['health'],1,255,command['id']+'.health')
+            integer(command['damage'],0,255,command['id']+'.damage')
+    return program
+
+def assemble(program, project, image, symbols):
+    validate(program)
+    def symbol(name, predicate=lambda v:True):
+        values={v for v in symbols.get(name,[]) if predicate(v)}
+        require(len(values)==1,name,'missing or ambiguous native binding')
+        return values.pop()
+    missions={m['id']:m for m in project['missions']}
+    require(program['mission'] in missions,program['id'],'unknown mission')
+    records={r['id']:r for r in missions[program['mission']]['records']}
+    require(program['resume_record'] in records,program['id'],'unknown continuation record')
+    resume=records[program['resume_record']]
+    require(resume['id']==f"record-{resume['offset']:06x}",program['id'],'continuation must be an imported native map record')
+    start=offset(symbol(program['target']),len(image))
+    end=resume['offset']
+    require(start<end and start//0x8000==end//0x8000,program['id'],
+            'continuation must follow the target in the same native map bank')
+    shapes_at=offset(symbol('SHAPES'),len(image))
+    strategies_at=offset(symbol('ISTRATS'),len(image))
+    require(shapes_at+512<=len(image) and strategies_at+1024<=len(image),'map program','truncated native tables')
+    shapes={int.from_bytes(image[shapes_at+i*2:shapes_at+i*2+2],'little') for i in range(256)}
+    strategies={int.from_bytes(image[strategies_at+i*4:strategies_at+i*4+3],'little') for i in range(256)}
+    code=bytearray()
+    def emit(value,width=1,signed=False):
+        integer(value,-(1<<(width*8-1)) if signed else 0,(1<<(width*8-int(signed)))-1,'native operand')
+        code.extend(value.to_bytes(width,'little',signed=signed))
+    for command in program['commands']:
+        if command['op']=='wait-distance':
+            emit(18);emit(command['distance'],2)
+            continue
+        shape=symbol(command['shape'],lambda v:0<=v<=65535)
+        require(shape in shapes,command['id'],'shape is not in the supported native map table')
+        strategy=symbol(command['strategy'] if command['op']=='spawn-native' else 'PATH_ISTRAT')
+        require(strategy in strategies,command['id'],'strategy is not in the native initializer table')
+        # Zero-delay spawn ensures all path/health operands are installed before
+        # the native strategy runs; the requested delay follows initialization.
+        emit(134);emit(0,2)
+        for axis in ('x','y','z'):
+            emit(command[axis],2,True)
+        emit(shape,2);emit(strategy,3)
+        if command['op']=='spawn-path':
+            path=symbol(command['path'])
+            integer(path,0,65535,command['id']+'.path')
+            emit(140);emit(path,2)
+            for field,binding in [('health','AL_HP'),('damage','AL_AP')]:
+                emit(54);emit(symbol(binding),2);emit(command[field])
+        if command['delay']:
+            emit(18);emit(command['delay'],2)
+    # Native mapgoto stores a bank-relative 15-bit offset (no 0x8000 bit).
+    # A full CPU address is accepted by the host inspector but not WORLD.ASM.
+    # Continuing at an existing checked record retains authored boss/outro
+    # behavior. This first adapter does not fabricate completion or rewrite music.
+    emit(46);emit(((end//0x8000)<<16)|(end%0x8000),3)
+    require(len(code)<=end-start,program['id'],f'encounter needs {len(code)} bytes; available prefix is {end-start}')
+    return start,bytes(code)
+
+def patches(program,project,image,symbols):
+    start,code=assemble(program,project,image,symbols)
+    source=image[start:start+len(code)]
+    result=[];i=0
+    while i<len(code):
+        if source[i]==code[i]:
+            i+=1;continue
+        end=i+1
+        while end<len(code) and source[end]!=code[end]:
+            end+=1
+        result.append({'offset':start+i,'expected':source[i:end].hex(),'replacement':code[i:end].hex()})
+        i=end
+    return result,(start,start+len(code))

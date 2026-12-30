@@ -166,3 +166,23 @@ rejected; neighboring path data was not overwritten.
 
 Authored-program validation finished with 10/10 fast targets (30 Python cases).
 The hidden program dialog applied a typed edit and undid it successfully.
+
+### Authored encounter prefix
+
+The opening-patrol encounter compiles to a 306-byte pack with two patches. Its
+four authored actors rejoin the existing native Corneria boss and results flow.
+The adaptive EX probe clears at tick 1752: both players active/alive for 1285
+ticks, 1004 independent-input ticks, movement P1 697/P2 1003, boss observed,
+damaged and defeated. Headless checksum: d001e3e768343244.
+
+Desktop software and GPU both clear at tick 1752, with all 18 checkpoints equal
+and final checksum eb27415baba00f76. Both report zero path dispatch errors.
+Receipts: campaign-encounter-desktop/receipt.json and
+campaign-encounter-gpu/receipt.json beneath the existing validation build tree.
+The GPU capture at presentation frame 1450 was inspected. Runs used hidden
+windows and dummy audio. The source-only baseline passes 11/11 tests, including
+34 Python cases. Hidden editor checks cover actor placement and undo/redo.
+
+An initial native probe caught a map jump incorrectly encoded as a CPU address;
+the compiler now emits the native bank-relative operand, covered by its fixture
+test and both successful runtime replays. Failed-run evidence remains separate.

@@ -155,3 +155,24 @@ and applies changes as one undo transaction. Save/load retains authored programs
 Validation works without assets; final compilation requires the companion for
 symbols and space bounds. Field-only patch export rejects projects containing
 programs rather than silently omitting them.
+
+## Authored encounter prefixes
+
+Projects may contain map_programs and declare native-map-program. Each version 1
+program names its id, mission, exported map target, imported resume_record and
+commands. The compiler replaces a bounded prefix and rejoins that exact record
+in the same map bank. This preserves the selected native boss and outro.
+
+Commands support spawn-native (shape, strategy, x/y/z, delay), spawn-path
+(shape, PATH_ path, x/y/z, delay, health, damage), and wait-distance (distance).
+Shapes and strategies must resolve through the native tables. Path and health
+initialization occurs before the first delay. Delays are travel distance.
+Programs must fit before the continuation; conflicting patches are rejected.
+Native map jumps encode bank-relative offsets, distinct from CPU addresses.
+
+The Encounters dialog loads or edits program arrays as one undo transaction.
+Authored actors also appear in the placement tree for numeric or canvas editing.
+The opening-patrol example introduces four actors, then rejoins the native
+Corneria boss. Software and GPU replays clear at tick 1752 with identical traces.
+This is bounded encounter authoring; arbitrary objectives, new boss completion,
+relocation and multi-mission route execution remain separate work.

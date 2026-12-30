@@ -17,6 +17,7 @@ def main():
     parser.add_argument('--frames', type=int, default=20000)
     parser.add_argument('--renderer', choices=('BOTH', 'SOFTWARE', 'GPU'), default='BOTH')
     parser.add_argument('--effects', action='store_true')
+    parser.add_argument('--capture-frame', type=int, help='Keep one bounded gameplay capture at this presentation frame')
     parser.add_argument('--reference', type=Path, help='Compare against an existing runtime stderr trace')
     args = parser.parse_args()
     exe, assets, replay, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'replay', 'output'))
@@ -26,6 +27,8 @@ def main():
         parser.error('Use a separate validation output directory.')
     if not 1 <= args.frames <= 120000:
         parser.error('Use a finite 1-120000-frame limit.')
+    if args.capture_frame is not None and not 1 <= args.capture_frame <= args.frames:
+        parser.error('Capture frame must be inside the finite run.')
     output.mkdir(parents=True, exist_ok=True)
     campaign = None
     command = [str(exe)]
@@ -79,6 +82,9 @@ def main():
                 STARFOX_TEST_DYNAMIC_LIGHTING='1', STARFOX_TEST_BLOOM='1',
                 STARFOX_CAPTURE_DIR=str(scratch / 'frames'),
                 STARFOX_CAPTURE_START='9000', STARFOX_CAPTURE_INTERVAL='10000000')
+        if args.capture_frame is not None:
+            env.update(STARFOX_CAPTURE_DIR=str(scratch / 'frames'),
+                       STARFOX_CAPTURE_START=str(args.capture_frame), STARFOX_CAPTURE_INTERVAL='10000000')
         for driver in ('HIDAPI', 'XINPUT', 'RAWINPUT', 'WGI', 'DINPUT', 'GAMEINPUT'):
             env['SDL_JOYSTICK_' + driver] = '0'
         started = time.monotonic()
