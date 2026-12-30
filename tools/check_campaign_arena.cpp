@@ -1,6 +1,8 @@
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/simulation/game_simulation.hpp"
 #include "starfox/input/buttons.hpp"
+#include "starfox/input/coop_replay.hpp"
+#include "starfox/campaign/pack.hpp"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -17,24 +19,78 @@ void tick(simulation::GameSimulation& game,input::ButtonMask p1=input::b|input::
 }
 }
 int main(int argc,char** argv) try {
-    if(argc!=2) throw std::runtime_error("usage: starfox_campaign_arena_check ASSETS.BIN");
+    if(argc!=2 && argc!=5) throw std::runtime_error("usage: starfox_campaign_arena_check ASSETS.BIN [PACK NATIVE_INPUTS NEW_RECORDING]");
     if(std::filesystem::file_size(argv[1])>64*1024*1024) throw std::runtime_error("asset companion too large");
     std::ifstream file(argv[1],std::ios::binary);
     const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file),{}};
     check(bytes.size()>=12,"missing asset companion");
     const auto manifest=std::uint32_t(bytes[8])|(std::uint32_t(bytes[9])<<8)|(std::uint32_t(bytes[10])<<16)|(std::uint32_t(bytes[11])<<24);
     auto bundle=assets::decode_runtime_bundle(bytes,manifest);
-    const assets::RomImage rom{std::move(bundle.starfox_ex_rom)};
+    std::optional<campaign::Pack> pack;
+    if(argc==5) {
+        pack=campaign::load(argv[2]);check(pack->ex && pack->route && pack->route->has_arena(),"expected EX arena route pack");
+        campaign::apply(*pack,bundle.starfox_ex_rom,manifest);
+    }
+    assets::RomImage rom{std::move(bundle.starfox_ex_rom)};
+    if(pack) for(const auto& line:pack->dialogue) rom.mark_authored_dialogue(line.offset,line.id);
     const auto symbols=assets::SymbolMap::parse(bundle.starfox_ex_symbols);
     const auto make=[&] {
-        auto game=std::make_unique<simulation::GameSimulation>(rom,symbols,"LEVEL1_1",std::span<const std::uint8_t>{},true);
+        auto game=std::make_unique<simulation::GameSimulation>(rom,symbols,pack?pack->start_symbol:"LEVEL1_1",std::span<const std::uint8_t>{},true);
         game->set_experience(simulation::Experience::starfox_ex);
+        game->set_timing_mode(simulation::TimingMode::unlocked_20_fps);
         return game;
     };
+    if(pack) {
+        check(!std::filesystem::exists(argv[4]),"recording already exists");
+        const auto native=input::load_coop_replay(argv[3],pack->start_symbol,manifest);
+        auto game=make();game->configure_campaign_route(*pack->route);game->configure_local_players(2);
+        std::ofstream recording(argv[4]);check(bool(recording),"cannot create recording");
+        recording<<"SFE_COOP_INPUT_V1 "<<pack->start_symbol<<' '<<manifest<<'\n';
+        std::array<input::InputLatch,2> latches;
+        bool arena_seen=false,native_seen=false;unsigned last_mission=campaign::ending;
+        for(unsigned tick=0;tick<5000;++tick) {
+            if(game->campaign_mission()!=last_mission) {
+                last_mission=game->campaign_mission();
+                std::cout<<"mission-entry tick="<<tick<<" mission="<<last_mission<<" arena="<<bool(game->campaign_arena())<<'\n';
+            }
+            std::array<input::ButtonMask,2> masks;
+            if(const auto* arena=game->campaign_arena()) {
+                arena_seen=true;
+                check(!arena->state().lost,"arena team lost");
+                masks={input::b|input::y,input::b};
+                if(arena->state().clear_tick) {
+                    check(arena->state().damage_dealt[0] && arena->state().damage_dealt[1],"both pilots must damage arena boss");
+                    std::cout<<"arena-clear tick="<<tick<<" damage="<<arena->state().damage_dealt[0]<<','<<arena->state().damage_dealt[1]<<'\n';
+                    masks={input::start,0};
+                }
+            } else {native_seen=true;check(tick<native.size(),"native input recording exhausted");masks=native[tick];}
+            recording<<tick<<' '<<masks[0]<<' '<<masks[1]<<'\n';
+            for(unsigned p=0;p<2;++p) latches[p].sample(masks[p]);
+            const std::array secondary{latches[1].consume()};game->set_secondary_inputs(secondary);
+            static_cast<void>(game->tick(latches[0].consume()));
+            if(game->campaign_complete()) {
+                recording.flush();check(bool(recording),"recording write failed");
+                check(arena_seen && native_seen,"mixed route did not visit both adapters");
+                std::cout<<"mixed-route complete=1 ticks="<<tick+1<<" clears="<<game->campaign_clears()<<'\n';return 0;
+            }
+        }
+        throw std::runtime_error("mixed campaign did not complete within tick budget");
+    }
     campaign::Route route;route.identity=0x41524e01;
     route.missions={{"first","",{{"clear",1}},campaign::MissionKind::arena_sentry},
                     {"finale","",{{"clear",campaign::ending}},campaign::MissionKind::arena_sentry}};
     route.validate();
+    auto cadence=make();cadence->configure_campaign_route(route);
+    cadence->set_timing_mode(simulation::TimingMode::original_speed);
+    const auto cadence_native=cadence->map().save_state();
+    check(!cadence->logic_tick_ready(),"new arena inherited a ready native phase gate");
+    unsigned source_ticks=0;
+    for(unsigned phase=0;phase<120;++phase) {
+        cadence->present_frame();
+        if(cadence->logic_tick_ready()) {tick(*cadence);++source_ticks;}
+    }
+    check(source_ticks==40 && cadence->campaign_arena()->state().flight.ticks==40
+        && cadence->map().save_state()==cadence_native,"host phase clock failed to drive fixed-rate arena without native updates");
     auto game=make();game->configure_campaign_route(route);
     check(game->campaign_arena() && game->local_players()==2,"arena did not acquire two-pilot ownership");
     const auto native_before=game->map().save_state();

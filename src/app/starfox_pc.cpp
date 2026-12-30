@@ -1,3 +1,5 @@
+#include "starfox/render/arena_scene.hpp"
+#include "starfox/simulation/arena_save.hpp"
 #if defined(_WIN32) && !defined(NOMINMAX)
 #define NOMINMAX
 #endif
@@ -8484,6 +8486,8 @@ int main(int argc, char** argv) {
         starfox::simulation::GameSimulation game{
             rom, symbols, initial_map, initial_ex_save, true};
         if(campaign_pack && campaign_pack->route) game.configure_campaign_route(*campaign_pack->route);
+        std::unique_ptr<starfox::render::ArenaScene> campaign_arena_scene;
+        starfox::render::Framebuffer campaign_arena_frame(448,192);
         startup_trace->mark("simulation ready; preparing presentation");
 #if defined(STARFOX_UWP)
         log_uwp_startup("game simulation created");
@@ -11683,12 +11687,22 @@ int main(int argc, char** argv) {
                     if (!coop_replay.empty()) {
                         ++coop_replay_tick;
                         const auto meters = game.peek_meter_state();
-                        coop_replay_two_seen |= meters.player_two_activated && !meters.player_one_dead;
+                        if(const auto* arena=game.campaign_arena())
+                            coop_replay_two_seen |= arena->state().flight.pilots[0].active && arena->state().flight.pilots[1].active;
+                        else coop_replay_two_seen |= meters.player_two_activated && !meters.player_one_dead;
                         coop_replay_finished = coop_replay_tick == coop_replay.size();
                         if (coop_replay_tick % 100 == 0 || coop_replay_finished) {
                             std::uint64_t checksum = 14695981039346656037ULL;
                             for (const auto& state : {game.objects().save_state(), game.map().save_state()})
                                 for (const auto byte : state) checksum = (checksum ^ byte) * 1099511628211ULL;
+                            if(campaign_pack && campaign_pack->route && campaign_pack->route->has_arena()) {
+                                if(const auto* arena=game.campaign_arena())
+                                    for(const auto byte:starfox::simulation::encode_arena_save(arena->state(),campaign_pack->route->identity))
+                                        checksum=(checksum^byte)*1099511628211ULL;
+                                for(const std::uint64_t value:{std::uint64_t(game.campaign_mission()),std::uint64_t(game.campaign_clears()),
+                                        game.campaign_score(),std::uint64_t(game.campaign_complete())})
+                                    for(unsigned b=0;b<8;++b) checksum=(checksum^((value>>(b*8))&255))*1099511628211ULL;
+                            }
                             std::cerr << "coop-replay tick=" << coop_replay_tick << " state="
                                 << std::hex << checksum << std::dec << '\n';
                         }
@@ -12485,6 +12499,38 @@ int main(int argc, char** argv) {
 #endif
             const bool plain_setup=((game.flow_state()==starfox::simulation::GameFlowState::pregame_menu
                 && !game.menu_preview()) || modern_options) && !editor_preview && !menu_peek;
+            if(game.campaign_arena() && !game.campaign_complete() && !plain_setup) {
+                if(!campaign_arena_scene) {
+                    campaign_arena_scene=std::make_unique<starfox::render::ArenaScene>(rom,symbols);
+                    std::cerr<<"campaign-arena presentation=software split=448x192\n";
+                }
+                const auto& arena=game.campaign_arena()->state();
+                campaign_arena_scene->draw(arena.flight,&arena,trigonometry,campaign_arena_frame,game.paused(),
+                    arena.clear_tick?"START TO CONTINUE":"START TO RETRY");
+                if(exit_confirmation || state_slot_window) {
+                    text_renderer.draw_ascii(exit_confirmation?(library_confirmation?"CAMPAIGNS?":"EXIT GAME?"):"SAVE SLOT "+std::to_string(state_slot),
+                        176,110,campaign_arena_frame,14,0);
+                    if(exit_confirmation) text_renderer.draw_ascii(exit_yes_selected?"> YES    NO":"  YES  > NO",172,125,campaign_arena_frame,14,0);
+                }
+                window.service_sr_platform(false);
+                window.present_plain_ui(campaign_arena_frame,starfox::render::preview_palette(),false);
+                if(!capture_directory.empty() && presented_frames>=capture_start
+                    && (presented_frames-capture_start)%capture_interval==0) {
+                    auto name=std::to_string(presented_frames);
+                    if(name.size()<6) name.insert(0,6-name.size(),'0');
+                    window.save_bmp(capture_directory/(name+".bmp"));
+                    std::cerr<<"campaign-arena-capture mission="<<game.campaign_mission()<<" tick="<<arena.flight.ticks
+                        <<" boss="<<arena.boss_health<<" damage="<<arena.damage_dealt[0]<<','<<arena.damage_dealt[1]<<'\n';
+                }
+                if(test_frames && (presented_frames+1>=test_frames || coop_replay_finished)) {
+                    std::cerr<<"campaign-arena-frame mission="<<game.campaign_mission()<<" tick="<<arena.flight.ticks
+                        <<" boss="<<arena.boss_health<<" damage="<<arena.damage_dealt[0]<<','<<arena.damage_dealt[1]<<'\n';
+                    if(!capture_path.empty()) window.save_bmp(capture_path);
+                    running=false;
+                }
+                live_fps.record_frame(std::chrono::steady_clock::now());complete_presentation();
+                continue;
+            }
             if((plain_setup || game.campaign_complete()) && !window.leia_active()) {
                 // Preview OFF has no native-SDK scene or tracking work. The
                 // module remains optional/cached, but release its live host.

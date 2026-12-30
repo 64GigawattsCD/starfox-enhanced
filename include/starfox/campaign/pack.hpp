@@ -39,12 +39,13 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
     constexpr std::string_view magic = "SFECPK0";
-    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'6')) fail();
+    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'7')) fail();
     const bool version2=data[7]>='2';
     const bool version3=data[7]=='3';
     const bool version4=data[7]>='4';
     const bool version5=data[7]>='5';
     const bool version6=data[7]=='6';
+    const bool version7=data[7]=='7';
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -61,9 +62,9 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         cursor += count;
         return value;
     };
-    const auto text = [&](std::size_t maximum) {
+    const auto text = [&](std::size_t maximum,bool allow_empty=false) {
         const auto count=u32();
-        if (!count || count>maximum) fail();
+        if ((!count && !allow_empty) || count>maximum) fail();
         const auto value=bytes(count);
         if (std::find(value.begin(),value.end(),0)!=value.end()) fail();
         return std::string(value.begin(),value.end());
@@ -120,23 +121,27 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         Route route;route.identity=checksum;route.entry=u32();
         const auto count=u32();if(!count || count>256) fail();
         for(std::uint32_t i=0;i<count;++i) {
-            Mission m;m.id=text(64);m.start_symbol=text(128);
-            if(!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
+            Mission m;m.id=text(64);
+            if(version7) {const auto kind=u32();if(kind>1) fail();m.kind=static_cast<MissionKind>(kind);}
+            m.start_symbol=text(128,m.kind==MissionKind::arena_sentry);
+            if(m.kind==MissionKind::native && (!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
                 || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
-                    return lower(c)||upper(c)||digit(c)||c=='_';})) fail();
+                    return lower(c)||upper(c)||digit(c)||c=='_';}))) fail();
             const auto exits=u32();if(!exits || exits>16) fail();
             for(std::uint32_t j=0;j<exits;++j) {Exit e;e.name=text(64);e.target=u32();m.exits.push_back(std::move(e));}
             route.missions.push_back(std::move(m));
         }
         route.validate();
-        if(route.missions[route.entry].start_symbol!=pack.start_symbol) fail();
+        const auto& first=route.missions[route.entry];
+        if((first.kind==MissionKind::native?first.start_symbol:std::string{"LEVEL1_1"})!=pack.start_symbol) fail();
+        if(version7 && (!route.has_arena() || pack.player_counts!=2)) fail();
         pack.route=std::move(route);
     }
     if(version5) {
         const auto features=u32();
-        if(features!=(version6?3U:1U) || !pack.route) fail();
-        pack.route->authored_boss_meter=true;
-        pack.route->authored_component_meter=version6;
+        if(!pack.route || (version7?(features!=0 && features!=1 && features!=3):features!=(version6?3U:1U))) fail();
+        pack.route->authored_boss_meter=(features&1)!=0;
+        pack.route->authored_component_meter=(features&2)!=0;
     }
     if (cursor!=data.size()-4) fail();
     return pack;

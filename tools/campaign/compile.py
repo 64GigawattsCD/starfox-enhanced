@@ -10,21 +10,26 @@ def encode(project, image, manifest, symbols=None):
     verify_base(project, image, manifest)
     if symbols is not None:
         for mission in project["missions"]:
+            if mission.get('kind')=='arena-sentry':
+                continue
             require(len(set(symbols.get(mission["start_symbol"].upper(), []))) == 1,
                     mission["id"], "missing or ambiguous start symbol")
     routed='native-route' in project['required_mechanics']
     mission=next(m for m in project['missions'] if m['id']==project['entry'])
+    if mission.get('kind')=='arena-sentry' and symbols is not None:
+        require(len(set(symbols.get('LEVEL1_1', [])))==1,mission['id'],'missing arena bootstrap symbol')
     require(len(project['missions'])==1 or routed,'missions','multiple missions require native-route')
     if not routed:
         require(mission['exits']=={'clear':None},'exits','route execution requires native-route')
     base = project["base"]
     metered=any('boss_meter' in p for p in project.get('programs',[]))
     components=any('boss_component' in p for p in project.get('programs',[]))
-    output = bytearray(b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
+    arena=any(m.get('kind')=='arena-sentry' for m in project['missions'])
+    output = bytearray(b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     output.extend(struct.pack("<I",sum(1 << (count-1) for count in project["players"])))
-    for text in (project["id"], project["title"], mission["start_symbol"]):
+    for text in (project["id"], project["title"], mission["start_symbol"] or 'LEVEL1_1'):
         encoded = text.encode("utf-8")
         require(b"\0" not in encoded, "metadata", "NUL characters are not supported")
         output.extend(struct.pack("<I", len(encoded)))
@@ -88,12 +93,14 @@ def encode(project, image, manifest, symbols=None):
             encoded=value.encode('ascii')
             output.extend(struct.pack('<I',len(encoded)));output.extend(encoded)
         for m in project['missions']:
-            text(m['id']);text(m['start_symbol'])
+            text(m['id'])
+            if arena: output.extend(struct.pack('<I',int(m.get('kind')=='arena-sentry')))
+            text(m['start_symbol'])
             output.extend(struct.pack('<I',len(m['exits'])))
             for name,target in sorted(m['exits'].items()):
                 text(name);output.extend(struct.pack('<I',0xffffffff if target is None else indices[target]))
-    if metered:
-        output.extend(struct.pack('<I',3 if components else 1))
+    if metered or arena:
+        output.extend(struct.pack('<I',3 if components else 1 if metered else 0))
     require(len(output)+4 <= 1024*1024, "pack", "compiled pack exceeds 1 MiB")
     output.extend(struct.pack("<I", zlib.crc32(output)))
     return output

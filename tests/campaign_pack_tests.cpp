@@ -145,5 +145,23 @@ int main(int argc,char** argv) try {
     rejected([&]{(void)starfox::campaign::decode(version6(3,false));});
     for(std::size_t length=0;length<v6.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v6).first(length));});
+    const auto version7=[&](unsigned kind=1,unsigned players=2,unsigned features=0,std::string_view start="") {
+        std::vector<std::uint8_t> data{'S','F','E','C','P','K','0','7'};
+        word(data,123);word(data,starfox::assets::crc32(source));word(data,static_cast<std::uint32_t>(source.size()));
+        word(data,1);word(data,1);word(data,players);text(data,"arena");text(data,"Arena");text(data,"LEVEL1_1");
+        word(data,0);word(data,0);word(data,1);word(data,0);word(data,1);
+        text(data,"stage");word(data,kind);text(data,start);word(data,1);text(data,"clear");word(data,starfox::campaign::ending);
+        word(data,features);word(data,starfox::assets::crc32(data));return data;
+    };
+    const auto v7=version7();const auto arena=starfox::campaign::decode(v7);
+    check(arena.route->has_arena() && arena.player_counts==2 && !arena.route->authored_boss_meter);
+    for(unsigned flags:{0U,1U,3U}) check(starfox::campaign::decode(version7(1,2,flags)).route->has_arena());
+    for(unsigned kind:{2U,0xffffffffU}) rejected([&]{(void)starfox::campaign::decode(version7(kind));});
+    for(unsigned players:{0U,1U,3U}) rejected([&]{(void)starfox::campaign::decode(version7(1,players));});
+    rejected([&]{(void)starfox::campaign::decode(version7(1,2,2));});
+    rejected([&]{(void)starfox::campaign::decode(version7(1,2,0,"LEVEL1_1"));});
+    rejected([&]{(void)starfox::campaign::decode(version7(0,2,0,"LEVEL1_1"));});
+    for(std::size_t length=0;length<v7.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v7).first(length));});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

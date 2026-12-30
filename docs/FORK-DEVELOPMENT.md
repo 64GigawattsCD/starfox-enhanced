@@ -137,9 +137,42 @@ and session configuration reject unsupported player counts. The full game and
 probe build pass, as do all 20 baseline suites; evidence is
 `campaign-arena-final-build.log`, `campaign-arena-probe-build.log`,
 `campaign-arena-final-runtime.log` and `campaign-arena-baseline.log`.
-The pack compiler/decoder still accepts native missions only. Campaign arena
-presentation, pack authoring, and a native-to-arena rendered route remain open;
-this is simulation integration, not a released arena campaign capability.
+That initial simulation integration is now extended by the playable pack adapter
+below; it did not itself establish rendered campaign support.
+
+### Playable sentry campaign packs
+
+Version-7 packs add explicit native/arena-sentry mission kinds. The compiler
+requires EX, exactly two players, native-route and arena-sentry capabilities;
+arena nodes own their actors and have one clear exit. Existing native-only pack
+bytes remain unchanged. The reproducible tools/campaign/arena_example.py recipe
+connects the existing authored native stage to the sentry encounter. Shared
+ArenaScene presentation preserves the standalone prototype's geometry/HUD and
+renders campaign split views with software geometry in either desktop backend.
+
+The first desktop batch exposed a frozen host phase gate after arena entry.
+The corrected simulation advances its 60 Hz host phases without touching native
+RAM and consumes three phases per 20 Hz arena tick, including Original-speed
+timing. The probe verifies 120 phases produce 40 ticks and unchanged native RAM.
+Both players damage the sentry (110/130), clear at global tick 697, and complete
+the two-node route at 698. Software/GPU window runs match all seven checkpoints,
+final f798ac066691aef1, with zero checkpoint/path errors. Arena-inclusive traces
+now cover arena state and campaign progress instead of only frozen native RAM.
+
+Checkpoint resume restores the arena entrance at tick 647 and reproduces that
+final state and completion image. The deliberately bounded prefix stops at
+arena tick 23; its expected incomplete-replay failure is retained separately.
+The full game builds and all 20 baseline suites pass. Standalone shared-scene
+replay preserves its previous state/capture. Tests stayed hidden and silent.
+
+Receipts under the C: validation root: arena-pack-baseline.log,
+arena-pack-cadence-build.log, arena-pack-cadence-test.log,
+arena-pack-example/{project.json,campaign.sfcp,mixed.inputs},
+arena-pack-native.log, arena-shared-scene/receipt.json,
+arena-pack-desktop-final/receipt.json and arena-pack-resume/receipt.json.
+arena-pack-desktop is the superseded failing clock diagnostic. This fixed
+sentry recipe does not establish walker mechanics, configurable arena content,
+campaign GPU geometry/lighting or physical-controller acceptance.
 
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 

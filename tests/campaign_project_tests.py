@@ -21,6 +21,27 @@ def fixture():
                                       {"id": "opaque-1", "offset": 7, "source": IMAGE[7:].hex(), "fields": []}]}]}
 
 class CampaignProjectTests(unittest.TestCase):
+    def test_arena_mission_contract_and_version7(self):
+        from compile import encode
+        p=fixture()
+        p['players']=[2]
+        p['required_mechanics'] += ['native-route','arena-sentry']
+        p['missions'][0].update(kind='arena-sentry',start_symbol='',records=[])
+        project.validate(p)
+        data=encode(p,IMAGE,123,{'LEVEL1_1':[0x8000]})
+        self.assertEqual(data[:8],b'SFECPK07')
+        for key,value in [('kind','walker'),('start_symbol','LEVEL1_1'),('exits',{'native-1':None}),('exits',None),
+                          ('records',fixture()['missions'][0]['records'])]:
+            bad=copy.deepcopy(p);bad['missions'][0][key]=value
+            with self.subTest(key=key,value=value),self.assertRaises(project.ProjectError):project.validate(bad)
+        for players in ([1],[1,2]):
+            bad=copy.deepcopy(p);bad['players']=players
+            with self.assertRaises(project.ProjectError):project.validate(bad)
+        bad=copy.deepcopy(p);bad['required_mechanics'].remove('arena-sentry')
+        with self.assertRaises(project.ProjectError):project.validate(bad)
+        native=fixture()
+        self.assertEqual(encode(native,IMAGE,123,{'LEVEL1_1':[0x8000]})[:8],b'SFECPK04')
+
     def test_noop_and_single_coordinate_preserve_opaque_bytes(self):
         p = fixture()
         project.verify_base(p, IMAGE, 123)

@@ -1,12 +1,45 @@
 # Campaign projects, version 1
 
-This first implementation supports native-map placement and native-path parameter editing, plus explicit
-single-mission preview launches. It does not yet execute authored route graphs,
-full mission/route programs, objectives, dialogue or complete boss installations. Those remain M2
-work. Graphs can be validated now; compilation rejects multi-mission projects
-instead of dropping their route information.
+The current implementation supports native-map/path editing, authored map/path
+programs, dialogue, route graphs and boss templates. EX routes can also contain
+the opt-in two-player sentry arena described below. Full campaign-production
+and editor acceptance remain open; supported adapters are declared explicitly.
 
 ## Tools
+
+### Sentry arena missions and pack version 7
+
+EX projects may declare `arena-sentry` together with `native-route` and
+`ex-two-player`. Such missions use `kind: "arena-sentry"`, an empty
+`start_symbol`, empty `records`, and exactly one `clear` exit. The project
+must declare `players: [2]`. Native missions retain their normal fields and
+may omit `kind` or set it to `native`. Walker and arbitrary arena encounter
+configurations are not implied by this adapter. The existing native-map base
+capability remains required.
+
+A clear arena waits for a fresh Start press to follow its route exit. Start
+pauses during combat or retries after defeat. Every arena entry initializes
+a fresh two-pilot sentry encounter. Campaign checkpoints retain arena shots,
+health, respawn countdowns and route progress. The main game uses the same
+448x192 software scene/HUD as the standalone prototype; GPU campaign geometry,
+lighting and other platform presentation remain separate work.
+
+Packs with at least one arena use `SFECPK07`. The version-4 body remains,
+except each routed mission stores a u32 kind after its ID and before its start
+symbol: 0 native, 1 arena sentry. Only an arena may have a zero-length start
+symbol. A trailing u32 feature word accepts 0 (no native boss meter), 1 (boss
+meter), or 3 (boss and component meters), followed by the usual CRC32. Version 7
+requires an EX route, a two-player-only mask, and at least one arena mission.
+The header start symbol is the native entry symbol, or LEVEL1_1 as a bootstrap
+when the entry is an arena; the simulation then transfers ownership explicitly.
+Native-only projects still emit versions 4/5/6 with unchanged layout.
+
+`python tools/campaign/arena_example.py EXISTING-ASSETS.BIN NEW_DIRECTORY`
+creates a local project and checked pack containing one authored native stage
+followed by the sentry arena. Imported source data stays local as below. This
+is a mixed-adapter example, not the full generated-campaign deliverable.
+
+### Native authoring tools
 
 Use Python 3.10 or newer. The editor uses standard-library Tkinter. No server,
 package install, asset download or third-party editor code is required.
@@ -47,7 +80,7 @@ Required root fields (unknown keys are rejected):
 | required_mechanics | Implemented dependencies: native-map, native-path, native-path-program, native-map-program; EX additionally supports ex-two-player, native-dialogue, native-route, ex-bomb-collector, ex-laser-collector, ex-wireframe-collector and ex-player-pickups |
 | players | Unique supported player counts, 1 and/or 2; 2 requires ex-two-player |
 | entry | Existing mission ID |
-| missions | Up to 256 missions; stable IDs, start_symbol, exits and records |
+| missions | Up to 256 missions; stable IDs, start_symbol, exits and records; optional kind defaults to native |
 
 Each mission has named exits whose values are mission IDs or null for a campaign
 ending. Every mission must be reachable from entry and have a path to an ending.

@@ -109,8 +109,8 @@ close the full authoring gate or the remaining campaign-production work.
 ### M3 — Mechanics and SF64 demake slice
 
 The [all-range design and integration plan](ALL-RANGE-DESIGN.md) now has an
-experimental deterministic two-pilot movement core. It is not connected to a
-campaign arena. Independent software chase views now render native EX ship
+experimental deterministic two-pilot movement core connected to an opt-in
+sentry campaign arena. Independent software chase views now render native EX ship
 models from shared world state in an opt-in desktop prototype with two-player
 controls, owned fire, health/respawns and an original sentry encounter. Both
 pilots damage and clear the sentry in runtime replays. Input-only software
@@ -118,14 +118,17 @@ replays also show each pilot dying and rejoining while its partner stays active;
 retry reproduces a fresh encounter. Optional GPU geometry now matches software
 combat and lifecycle captures through independent scenes. GPU composition
 still uses readback. Versioned desktop checkpoints now preserve both pilots,
-combat and respawn countdowns with deterministic continuation. Lighting,
-physical-controller validation, campaign support and campaign-owned saves
-remain required.
+combat and respawn countdowns with deterministic continuation. Version-7 packs
+now connect native stages and sentry arena missions in the desktop campaign,
+with split views, campaign-owned saves and matching checkpoint continuation.
+Campaign arena geometry uses software rendering under either window backend.
+Lighting, physical-controller validation and broader arena authoring remain open.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
-  The internal campaign simulation now owns arena missions and passes headless
-  routing/checkpoint/native-handoff checks. Pack authoring and campaign arena
-  presentation are still gated; this does not close the full mechanics item.
+  The campaign simulation owns arena missions and passes headless
+  routing/checkpoint/native-handoff checks. An authored native-to-sentry route
+  clears with two players in both desktop window backends and after checkpoint
+  resume. The fixed sentry adapter does not close the full mechanics item.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
 - [ ] Establish vehicle adapters for tank/underwater sections before committing the whole SF64 stage list.
 - [ ] Prototype strategic interception and time pressure as a separate SF2-inspired campaign mode.

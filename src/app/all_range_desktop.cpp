@@ -5,6 +5,7 @@
 #include "starfox/input/all_range_controls.hpp"
 #include "starfox/input/coop_replay.hpp"
 #include "starfox/render/all_range_view.hpp"
+#include "starfox/render/arena_scene.hpp"
 #include "starfox/render/palette.hpp"
 #include "starfox/render/scaled_text_renderer.hpp"
 #if defined(STARFOX_SDL_GPU_EFFECTS)
@@ -132,29 +133,6 @@ std::array<input::ButtonMask,2> keyboard_buttons() {
     if(keys[SDL_SCANCODE_SPACE]) result[1]|=b;
     return result;
 }
-assets::Shape arena_grid() {
-    assets::Shape grid;
-    grid.colour_words={0xc003};
-    for(int line=-8;line<=8;++line) {
-        const auto first=static_cast<std::uint8_t>(grid.vertices.size());
-        const int offset=line*512;
-        grid.vertices.insert(grid.vertices.end(),{{-4096,0,offset},{4096,0,offset},{offset,0,-4096},{offset,0,4096}});
-        grid.faces.push_back({-1,0,{0,127,0},{first,static_cast<std::uint8_t>(first+1)}});
-        grid.faces.push_back({-1,0,{0,127,0},{static_cast<std::uint8_t>(first+2),static_cast<std::uint8_t>(first+3)}});
-    }
-    grid.word_coordinates.resize(grid.vertices.size(),true);
-    return grid;
-}
-assets::Shape arena_crystal(int radius,std::uint8_t colour) {
-    assets::Shape shape;
-    shape.vertices={{radius,0,0},{-radius,0,0},{0,radius,0},{0,-radius,0},{0,0,radius},{0,0,-radius}};
-    shape.word_coordinates.resize(6,true);
-    shape.colour_words={static_cast<std::uint16_t>(0xc000|colour)};
-    for(auto triangle:std::array<std::array<std::uint8_t,3>,8>{{{0,2,4},{2,1,4},{1,3,4},{3,0,4},
-        {2,0,5},{1,2,5},{3,1,5},{0,3,5}}})
-        shape.faces.push_back({-1,0,{0,0,127},{triangle[0],triangle[1],triangle[2]}});
-    return shape;
-}
 std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation::ArenaCombatState* combat=nullptr) {
     std::uint64_t hash=14695981039346656037ULL;
     const auto word=[&](std::uint64_t value) {for(unsigned b=0;b<8;++b) {hash^=(value>>(b*8))&255;hash*=1099511628211ULL;}};
@@ -194,10 +172,7 @@ int run_all_range_desktop(int argc,char** argv) try {
     const assets::RomImage rom{std::move(bundle.starfox_ex_rom)};
     const auto symbols=assets::SymbolMap::parse(bundle.starfox_ex_symbols);
     const auto trig=simulation::TrigTables::load(rom,symbols);
-    const auto ship=assets::ShapeDecoder{rom,symbols}.decode_by_name(symbols,"P1SHPARWING");
-    const render::ScaledTextRenderer text{rom,symbols};
-    const auto grid=arena_grid();
-    const auto sentry=arena_crystal(120,8),laser=arena_crystal(8,14),enemy_shot=arena_crystal(10,9);
+    const render::ArenaScene scene{rom,symbols};
     const auto replay_identity=options.boss?"ALL_RANGE_BOSS_V1":"ALL_RANGE_V1";
     input::CoopReplay replay;
     if(!options.replay.empty()) {
@@ -339,35 +314,8 @@ int run_all_range_desktop(int argc,char** argv) try {
         }
         if((paused || scheduled_pause) && (current()!=before_pause || combat.state()!=combat_before_pause))
             throw std::runtime_error("arena pause changed simulation state");
-        std::vector<render::AllRangeInstance> actors{{&grid,3,{0,0,0}}};
-        for(unsigned p=0;p<2;++p) if(current().pilots[p].active)
-            actors.push_back(render::all_range_pilot_instance(ship,p+1,current().pilots[p]));
-        if(options.boss) {
-            if(combat.state().boss_health) actors.push_back({&sentry,4,simulation::ArenaCombat::boss_position});
-            unsigned id=10;
-            for(const auto& shot:combat.state().shots) {
-                if(shot.life) actors.push_back({shot.owner==2?&enemy_shot:&laser,id,shot.position});
-                ++id;
-            }
-        }
-        for(unsigned p=0;p<2;++p) {
-            render::Framebuffer view(224,192);
-            surface.draw(render::prepare_all_range_view(current().pilots[p],actors,trig),view,p,options.gpu);
-            text.draw_ascii("P"+std::to_string(p+1)+"  ALL-RANGE",4,4,view,14,0);
-            text.draw_ascii("BOOST "+std::to_string(current().pilots[p].boost_energy),4,17,view,14,0);
-            if(options.boss) {
-                text.draw_ascii("HP "+std::to_string(combat.state().health[p])+"  LIVES "+std::to_string(combat.state().reserves[p]),4,30,view,14,0);
-                text.draw_ascii("SENTRY "+std::to_string(combat.state().boss_health),4,43,view,14,0);
-                if(combat.state().clear_tick) text.draw_ascii("ARENA CLEAR",64,80,view,14,0);
-                else if(combat.state().lost) text.draw_ascii("TEAM DOWN",64,80,view,14,0);
-                else if(combat.state().respawn[p]) text.draw_ascii("RESPAWNING",64,80,view,14,0);
-                if(live_retry && (combat.state().clear_tick || combat.state().lost))
-                    text.draw_ascii("R/START TO RETRY",40,94,view,14,0);
-            }
-            if(paused || scheduled_pause) text.draw_ascii("PAUSED",80,80,view,14,0);
-            for(unsigned row=0;row<192;++row) std::copy_n(view.pixels().begin()+row*224,224,
-                split.pixels().begin()+row*448+p*224);
-        }
+        scene.draw(current(),options.boss?&combat.state():nullptr,trig,split,paused || scheduled_pause,
+            live_retry?"R/START TO RETRY":"",[&](const auto& view,auto& target,unsigned pilot) {surface.draw(view,target,pilot,options.gpu);});
         render::expand_rgba(split,rgba);
         check(SDL_UpdateTexture(surface.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(surface.renderer));check(SDL_RenderTexture(surface.renderer,surface.texture,nullptr,nullptr));

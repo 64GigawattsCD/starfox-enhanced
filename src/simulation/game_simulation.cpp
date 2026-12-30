@@ -2759,6 +2759,7 @@ std::uint8_t GameSimulation::required_video_phases() const noexcept {
 // forced three phases would arrive in gameplay as a large stored debt.
 GameSimulation::PaceDecision
 GameSimulation::pace_decision() const noexcept {
+    if(campaign_arena_) return {3U,{}};
     // Called by presentation interpolation as well as source ticking. Polling
     // the render clock must not change the cartridge's open-bus latch.
     const auto byte=[&](std::uint32_t address) {return map_.peek_ram_byte(address).value_or(0);};
@@ -2920,6 +2921,7 @@ void GameSimulation::configure_campaign_route(campaign::Route route) {
 void GameSimulation::enter_campaign_arena() {
     reset_scene_transition_state();
     campaign_arena_.emplace();
+    video_phases_since_tick_=0;current_tick_video_phases_=3;
     flow_state_=GameFlowState::gameplay;frontend_phase_=FrontendPhase::none;paused_=false;
     stage_hit_score_=0;pending_level_exit_=0;pending_end_game_=false;
     pending_direct_stage_start_=false;draw_order_.clear();++scene_revision_;
@@ -4720,7 +4722,11 @@ void GameSimulation::advance_msu_fade() {
 }
 
 void GameSimulation::present_frame() {
-    if(campaign_arena_) return; // Native video/RAM do not advance inside an arena mission.
+    if(campaign_arena_) {
+        // Keep the host's 60 Hz phase gate alive without advancing native RAM.
+        if(video_phases_since_tick_!=0xffU) ++video_phases_since_tick_;
+        return;
+    }
     if (!runtime_options_open_ && briefing_voice_frames_ != 0U) --briefing_voice_frames_;
     if (menu_preview_) {
         if (video_phases_since_tick_ != 0xffU) ++video_phases_since_tick_;
@@ -5973,7 +5979,10 @@ GameTickResult GameSimulation::tick(const input::TickInput& input) {
     // still need to fade in and settle, and the space backdrop keeps moving.
     // Only non-credits terminal states stop the simulation outright.
     if (flow_state_ == GameFlowState::finished && !credits_complete_) return {};
-    if(campaign_arena_) return tick_campaign_arena(input);
+    if(campaign_arena_) {
+        video_phases_since_tick_=0;current_tick_video_phases_=3;pace_debt_=0;
+        return tick_campaign_arena(input);
+    }
     // Snapshot the live encounter track before SETBLACK/background setup or
     // either cartridge's strategies can clear the last boss-health marker.
     // EX does that earlier in its transfer than retail; taking this sample

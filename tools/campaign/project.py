@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry"}}
 
 class ProjectError(ValueError):
     pass
@@ -100,14 +100,22 @@ def validate(project):
     routed='native-route' in mechanics
     ids, spans = set(), []
     for mission in missions:
-        obj(mission, "id start_symbol exits records", "mission")
+        obj(mission, "id start_symbol exits records" + (" kind" if 'kind' in mission else ""), "mission")
+        kind=mission.get('kind','native')
+        require(kind in ('native','arena-sentry'), 'mission.kind', 'unsupported mission adapter')
         mid = mission["id"]
         ident(mid, "mission.id")
         require(mid not in ids, mid, "duplicate mission ID")
         ids.add(mid)
-        require(type(mission["start_symbol"]) is str and SYMBOL.fullmatch(mission["start_symbol"]),
+        require(type(mission["start_symbol"]) is str and
+                (mission['start_symbol']=='' if kind=='arena-sentry' else SYMBOL.fullmatch(mission["start_symbol"])),
                 mid, "invalid start symbol")
         require(type(mission["exits"]) is dict and len(mission["exits"]) <= 16, mid, "expected named exits")
+        if kind=='arena-sentry':
+            require('arena-sentry' in mechanics and routed and players==[2],mid,
+                    'arena missions require arena-sentry, native-route and exactly two players')
+            require(mission['records']==[] and set(mission['exits'])=={'clear'},mid,
+                    'arena missions own their actors and accept only the clear exit')
         if routed:
             allowed={'clear'}|{f'native-{n}' for n in range(1,17) if n not in (8,9,10)}
             require('clear' in mission['exits'] and set(mission['exits'])<=allowed,mid,

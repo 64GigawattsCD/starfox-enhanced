@@ -1,0 +1,46 @@
+"""Build a native EX mission followed by the two-player sentry arena."""
+import argparse
+import json
+from pathlib import Path
+from example import build as build_stage
+from compile import encode
+from native import read_bundle
+from project import require
+
+
+def build(bundle, campaign_id='ex-arena-route'):
+    project, _, report = build_stage(bundle, campaign_id)
+    project['title'] = 'Co-op rail and arena route'
+    project['players'] = [2]
+    project['required_mechanics'].append('arena-sentry')
+    for name in project['missions'][0]['exits']:
+        project['missions'][0]['exits'][name] = 'sentry-arena'
+    project['missions'].append(dict(id='sentry-arena', kind='arena-sentry', start_symbol='',
+                                    exits={'clear': None}, records=[]))
+    image, symbols, manifest = read_bundle(bundle, 'ex')
+    packed = encode(project, image, manifest, symbols)
+    return project, packed, dict(recipe='native-to-arena', pack_bytes=len(packed),
+        base=project['base'], native_template=report,
+        scope='One authored native stage followed by the original sentry arena; not the full campaign goal.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('bundle', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--id', default='ex-arena-route')
+    args = parser.parse_args()
+    try:
+        require(not args.output.exists(), 'output', 'choose a new directory')
+        project, packed, report = build(args.bundle, args.id)
+        args.output.mkdir(parents=True)
+        (args.output / 'project.json').write_text(json.dumps(project, indent=2)+'\n', encoding='utf-8')
+        (args.output / 'report.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
+        (args.output / 'campaign.sfcp').write_bytes(packed)
+        print(f"Built {project['id']}: {len(packed)} bytes")
+    except (OSError, ValueError) as error:
+        parser.exit(1, str(error)+'\n')
+
+
+if __name__ == '__main__':
+    main()
