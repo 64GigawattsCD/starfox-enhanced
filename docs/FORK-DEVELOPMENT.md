@@ -868,3 +868,16 @@ requirement despite clearing. All 16 baseline suites pass and existing example
 pack bytes remain unchanged. Tests ran hidden and silent. See the
 [pickup audit](PICKUP-ADAPTER-AUDIT.md) for receipts, reproduction and the remaining
 wing-repair, nondefault-weapon, shield and lifecycle coverage.
+
+
+### Wing repair and shared laser recovery
+
+Recipe 12 and the explicit native probe wing-health fault now verify ITEM7's
+repair precedence for either player. Native code removes the starting shared
+beam tier, spawns repair, restores both P1 wings, then permits three later laser
+collections. Both players' projectile checks pass at all tiers. P1 and P2 clear
+the authored stage/boss; P2 matches 120-FPS stalled replay. The missing-final-pod
+negative fails after repair and two upgrades despite clearing the boss.
+All 16 baseline suites pass and prior example pack bytes remain unchanged.
+See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for exact receipts and fault-test
+scope. Shield exhaustion/restoration remains the next pickup dependency.

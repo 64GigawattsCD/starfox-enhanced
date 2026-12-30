@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 11 combines authored actor placement, a radio line and trigger,
+Recipe version 12 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -157,3 +157,11 @@ laser pickups spaced 3000 native distance units apart: double, beam, then a
 maximum-tier pickup. It can follow the wireframe setup above. The probe's matching
 `--laser-progression` requires all three collections and checks both players'
 default-weapon projectiles in isolated saved-state branches at every tier.
+
+
+Add --laser-wing-repair to the laser progression recipe for a preceding repair
+pod with longer spacing. The native probe additionally needs
+--laser-wing-repair-at 500 on both recording and replay runs: this deliberately
+faults P1's wing health after selecting the standard starting beam tier. Native
+repair is verified separately from the three later upgrades. See the pickup
+audit for commands, results and the limits of this fault-based test.

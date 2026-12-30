@@ -512,3 +512,51 @@ a separate test: ITEM7 prioritizes P1's broken-wing flags over a laser upgrade,
 and PSTRATS clears shared double/beam flags when P1 has a broken wing. Shield
 exhaustion/restoration and broader lifecycle coverage also remain open before
 exposing typed laser/wireframe randomizer options.
+
+
+## Wing damage, repair precedence and laser recovery
+
+Recipe 12 adds --laser-wing-repair: a repair supply before the three upgrade
+pods, with 4500 native distance units before the next pod. The probe's separate
+--laser-wing-repair-at 500 option selects the standard starting beam preference
+and injects zero health into P1's left wing at tick 500. This is an explicit
+fault test, not evidence of natural enemy collision. Native code sets the broken
+wing flag and removes the shared double/beam tier at 501; the probe does not
+write those flags or repair health.
+
+Either collector triggers a new native RIPAIR strategy without advancing the
+laser tier. Native repair must clear the broken flags and restore both wing
+objects to PLAYERW_HP. A state round-trip and each player's owned tier-zero
+projectiles are checked after completion. Subsequent pods must restore double,
+beam and maximum-tier collection, with both players' firing checks at each tier.
+
+| Collector | Repair collected / completed | Laser collections | Clear tick | Final state |
+| --- | --- | --- | --- | --- |
+| P1 | 559 / 605 | 632, 681, 730 | 832 | 94058d73f6640bbf |
+| P2 | 558 / 604 | 632, 682, 731 | 830 | cfb700faf46a6552 |
+
+P2 reproduces exactly at 120 FPS with stalls. Removing only the final maximum-tier
+pod retains successful repair, two upgrades and boss completion but fails the
+required upgrade count. Prior transformed-P2 progression still matches
+c5890488f406fa3f. All 16 baseline suites pass, and prior example packs remain
+byte-identical. Tests ran hidden and silent.
+
+~~~text
+python tools/campaign/example.py ASSETS.BIN NEW-STAGE --id ex-laser-wing-repair --upgrade-pickup laser --player-pickups --laser-progression --laser-wing-repair
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign NEW-STAGE/campaign.sfcp --upgrade-pickup laser --pickup-player 2 --laser-progression --laser-wing-repair-at 500 --observe-path-boss BOSS_A_1 --require-clear --record WING.inputs
+~~~
+
+Replay must repeat --laser-wing-repair-at 500: input recordings do not encode
+fault injection or the starting weapon preference. This checkpoint adds native
+probe evidence only, not a new production desktop/renderer replay claim.
+Receipts under the validation root: laser-wing-repair/player-{1,2}-final.log,
+laser-wing-repair/player-{1,2}.inputs, laser-wing-repair/player-2-stalls.log,
+wing-repair-missing-maximum.log, wing-repair-prior-progression.log and
+wing-repair-baseline.log. Initial player logs missed the post-repair tier-zero
+firing assertion; corrected final replays use the same complete recordings.
+The earlier short-spacing negative is diagnostic only; the missing-maximum
+fixture preserves repair spacing and is the count-gate acceptance receipt.
+
+This covers P1 wing repair through either collector and shared default-weapon
+recovery. Natural damage sources, nondefault weapons, shield exhaustion/restoration
+and broader lifecycle cases remain separate coverage.

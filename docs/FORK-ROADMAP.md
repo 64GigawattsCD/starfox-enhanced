@@ -145,8 +145,9 @@ ex-player-pickups now resolves P2 by active object identity across transformatio
 Controller-driven wireframe-to-bomb and wireframe-to-laser stages collect twice
 and clear with matching software/GPU traces. CPU cases reject stale/reused P2
 pointers. Laser fixtures now verify double/beam progression, maximum-tier
-collection and both players' owned default-weapon projectiles. Wing repair,
-shield exhaustion/restoration and broader lifecycle coverage still gate typed
+collection and both players' owned default-weapon projectiles. An explicit P1
+wing-health fault now verifies repair by either collector, native tier loss and
+subsequent shared laser recovery. Shield exhaustion/restoration and broader lifecycle coverage still gate typed
 laser/wireframe randomizer options.
 Calibrated campaign resource balance and broader generated-campaign playability
 remain open.

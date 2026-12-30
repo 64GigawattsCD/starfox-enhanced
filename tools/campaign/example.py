@@ -8,7 +8,7 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=11
+RECIPE_VERSION=12
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
@@ -18,7 +18,9 @@ TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=False, bomb_pickup=False,
           repair_bomb_collector=False, supply=None, supply_pools=False,
           upgrade_pickup=None, repair_upgrade_collector=False, player_pickups=False, pickup_after_wireframe=False,
-          laser_progression=False):
+          laser_progression=False, laser_wing_repair=False):
+    require(not laser_wing_repair or (upgrade_pickup=='laser' and not pickup_after_wireframe),
+            'laser_wing_repair','choose a laser fixture without wireframe setup')
     require(not laser_progression or upgrade_pickup=='laser','laser_progression','choose the laser fixture')
     require(not pickup_after_wireframe or (bomb_pickup or upgrade_pickup=='laser'),
             'pickup_after_wireframe','choose a raw bomb or laser fixture for the second pickup')
@@ -96,6 +98,9 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
                 following=copy.deepcopy(command);following['id']=f'laser-upgrade-{index+1}'
                 following['delay']=3000 if index==1 else 0
                 commands.insert(at+index,following)
+        if laser_wing_repair:
+            setup=copy.deepcopy(command);setup.update(id='wing-repair-supply',delay=4500)
+            commands.insert(at,setup)
         if pickup_after_wireframe:
             setup=dict(id='wireframe-setup',op='spawn-native',shape='ITEM_6',strategy='ITEM6_ISTRAT',
                        x=0,y=-150,z=1600,delay=3000)
@@ -115,6 +120,7 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
             'upgrade_pickup':upgrade_pickup,'repair_upgrade_collector':repair_upgrade_collector,
             'player_pickups':player_pickups,'pickup_after_wireframe':pickup_after_wireframe,
             'laser_progression':laser_progression,
+            'laser_wing_repair':laser_wing_repair,
             'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
             'pack_bytes':len(packed),'pack_sha256':hashlib.sha256(packed).hexdigest(),
             'imported_records':len(source_records),'imported_field_patches':0,
@@ -139,11 +145,12 @@ def main():
     parser.add_argument('--player-pickups',action='store_true',help='Find active P2 by identity for bomb, laser and wireframe pickups')
     parser.add_argument('--pickup-after-wireframe',action='store_true',help='Collect wireframe before the raw bomb/laser regression fixture')
     parser.add_argument('--laser-progression',action='store_true',help='Add three laser pickups for double, beam and maximum-tier collection')
+    parser.add_argument('--laser-wing-repair',action='store_true',help='Precede laser upgrades with a repair pod and longer repair spacing')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
         project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup,args.repair_bomb_collector,args.supply,args.supply_pools,
-                                   args.upgrade_pickup,args.repair_upgrade_collector,args.player_pickups,args.pickup_after_wireframe,args.laser_progression)
+                                   args.upgrade_pickup,args.repair_upgrade_collector,args.player_pickups,args.pickup_after_wireframe,args.laser_progression,args.laser_wing_repair)
         args.output.mkdir(parents=True,exist_ok=False)
         (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
         (args.output/'campaign.sfcp').write_bytes(packed)

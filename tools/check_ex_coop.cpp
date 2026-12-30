@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--laser-progression] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--laser-progression] [--laser-wing-repair-at TICK] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -43,6 +43,9 @@ int main(int argc, char** argv) try {
     bool check_pickup_identity{};
     bool laser_progression{};
     unsigned laser_collections{},laser_fire_checks{};
+    std::optional<unsigned long> laser_wing_fault_tick;
+    bool wing_fault_injected{},wing_broken_seen{},wing_upgrade_lost{},wing_repair_started{},wing_repaired{};
+    bool laser_initial_fire_checked{};
     std::string bomb_outcome="collect";
     bool bomb_alternate_ship{};
     std::vector<unsigned long> bomb_p2_knockout_ticks;
@@ -56,6 +59,13 @@ int main(int argc, char** argv) try {
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
         if (option == "--require-clear") require_clear = true;
+        else if(option=="--laser-wing-repair-at" && index+1<argc) {
+            const std::string value=argv[++index];
+            if(laser_wing_fault_tick || value.empty() || value.find_first_not_of("0123456789")!=std::string::npos)
+                throw std::runtime_error("Use one unsigned wing-damage tick");
+            laser_wing_fault_tick=std::stoul(value);
+            if(*laser_wing_fault_tick>=max_ticks) throw std::runtime_error("Wing-damage tick exceeds run limit");
+        }
         else if(option=="--laser-progression") laser_progression=true;
         else if(option=="--check-pickup-identity") check_pickup_identity=true;
         else if(option=="--pickup-after-wireframe") pickup_after_wireframe=true;
@@ -111,6 +121,8 @@ int main(int argc, char** argv) try {
         } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
     }
     std::optional<starfox::campaign::Pack> campaign_pack;
+    if(laser_wing_fault_tick && (upgrade_pickup!="laser" || !bomb_pickup_player || pickup_after_wireframe))
+        throw std::runtime_error("Wing-repair check requires a laser collector without wireframe setup");
     if(laser_progression && (upgrade_pickup!="laser" || !bomb_pickup_player))
         throw std::runtime_error("Laser progression requires a laser pickup and collector");
     if(pickup_after_wireframe && (bomb_pickup_player!=2 || upgrade_pickup=="wireframe"
@@ -212,6 +224,9 @@ int main(int argc, char** argv) try {
     // Select the native two-human mode, not the one-controller mirrored mode
     // or the CPU wingman. The source strategy performs the actual spawn.
     game->configure_local_players(2);
+    // Standard starting-weapon preference, not a permanent upgrade lock.
+    // The fault below must prove native wing damage removes this tier.
+    if(laser_wing_fault_tick) game->set_default_laser(2);
     // Native EX ship preference, set before gameplay initialization. The
     // observer below verifies that the native spawn actually selected it.
     if(bomb_alternate_ship) game->map().write_native_byte(address("SHPMODE"),1);
@@ -461,6 +476,16 @@ int main(int argc, char** argv) try {
             }
             if(replay_path.empty() && game->campaign_active() && game->stage_results_state().active)
                 held[0]=ticks%20==0?starfox::input::start:0;
+            if(laser_wing_fault_tick && ticks==*laser_wing_fault_tick) {
+                const auto wing=object_handle(word("PCBOXOBJ_LW"));
+                if(!game->objects().is_active(wing) || !game->objects().at(wing).health
+                    || (byte("PSHIPFLAGS")&address("PSF_BRKLWING"))
+                    || !(byte("PSHIPFLAGS2")&address("PSF2_DOUBLASER"))
+                    || !(byte("PSHIPFLAGS3")&address("PSF3_BEAMBALL")))
+                    throw std::runtime_error("Wing fault requires an intact wing and the starting beam tier");
+                game->objects().at(wing).health=0;wing_fault_injected=true;
+                std::cerr<<"wing-fault injected-left-hp-zero tick="<<ticks<<" starting-beam=1\n";
+            }
             if(std::find(bomb_p2_knockout_ticks.begin(),bomb_p2_knockout_ticks.end(),ticks)!=bomb_p2_knockout_ticks.end()) {
                 const auto p2=second_player();
                 if(!game->objects().is_active(p2) || !game->objects().at(p2).health)
@@ -481,6 +506,12 @@ int main(int argc, char** argv) try {
             std::array<std::array<int,3>,2> pickup_deltas{};
             int pickup_step_z{};
             std::array<unsigned,6> upgrade_before{};
+            bool repair_present_before{};
+            if(laser_wing_fault_tick && !wing_repair_started)
+                for(const auto handle:game->objects().active_handles()) {
+                    const auto strategy=game->objects().at(handle).strategy_address;
+                    repair_present_before|=strategy==address("RIPAIR_ISTRAT") || strategy==address("RIPAIR_STRAT");
+                }
             if(bomb_pickup_player && !bomb_verified) {
                 if(!current_upgrade.empty()) upgrade_before=upgrade_state();
                 bombs_before={word("SPECWEPCNTONE"),word("SPECCNTTWO")};
@@ -529,7 +560,10 @@ int main(int argc, char** argv) try {
                 }
             }
             if(pickup_handle && !pickup_before_restored) {
-                if(laser_progression && current_upgrade=="laser" && laser_collections==0) check_laser_fire(0);
+                if(laser_progression && current_upgrade=="laser" && laser_collections==0
+                    && !laser_initial_fire_checked && (!laser_wing_fault_tick || wing_repaired)) {
+                    check_laser_fire(0);laser_initial_fire_checked=true;
+                }
                 if(!current_upgrade.empty()) {
                     std::cerr<<"upgrade-before kind="<<current_upgrade<<" flags2,flags3,p2flags2,shield1,shield2,ship=";
                     for(const auto value:upgrade_before) std::cerr<<value<<',';
@@ -560,6 +594,36 @@ int main(int argc, char** argv) try {
             game->set_secondary_inputs(secondary);
             const bool was_paused = game->paused();
             static_cast<void>(game->tick(input(0)));
+            if(wing_fault_injected) {
+                const auto broken=byte("PSHIPFLAGS")&(address("PSF_BRKLWING")|address("PSF_BRKRWING"));
+                if(!wing_broken_seen && (broken&address("PSF_BRKLWING"))) {
+                    wing_broken_seen=true;
+                    std::cerr<<"wing-native-broken tick="<<ticks+1<<'\n';
+                }
+                if(wing_broken_seen && !wing_upgrade_lost
+                    && !(byte("PSHIPFLAGS2")&address("PSF2_DOUBLASER"))
+                    && !(byte("PSHIPFLAGS3")&address("PSF3_BEAMBALL"))) {
+                    wing_upgrade_lost=true;
+                    std::cerr<<"wing-native-upgrade-lost tick="<<ticks+1<<" shared-tier=0\n";
+                }
+                if(wing_repair_started && !wing_repaired && !broken) {
+                    for(const auto* name:{"PCBOXOBJ_LW","PCBOXOBJ_RW"}) {
+                        const auto wing=object_handle(word(name));
+                        if(!game->objects().is_active(wing) || !game->objects().at(wing).health
+                            || game->objects().at(wing).health!=byte("PLAYERW_HP"))
+                            throw std::runtime_error("Repair cleared wing flags without restoring native wing health");
+                    }
+                    if((byte("PSHIPFLAGS2")&address("PSF2_DOUBLASER")) || (byte("PSHIPFLAGS3")&address("PSF3_BEAMBALL")))
+                        throw std::runtime_error("Wing-repair pickup unexpectedly advanced the laser tier");
+                    wing_repaired=true;
+                    std::cerr<<"wing-native-repaired tick="<<ticks+1<<" both-wings-full=1 tier=0\n";
+                    const auto saved=game->save_state();game=game->restored_state(saved);
+                    if(game->save_state()!=saved) throw std::runtime_error("Wing-repair state round-trip mismatch");
+                    if(laser_progression && !laser_initial_fire_checked) {
+                        check_laser_fire(0);laser_initial_fire_checked=true;
+                    }
+                }
+            }
             if(bomb_p2_knockouts) {
                 const auto p2=second_player();
                 const bool dead=game->objects().is_active(p2) && !game->objects().at(p2).health && byte("PTWODEAD");
@@ -611,6 +675,17 @@ int main(int argc, char** argv) try {
                         && after_tier==std::min(laser_collections+1,2u)
                         && (laser_collections<2 || (after[0]==upgrade_before[0] && after[1]==upgrade_before[1]));
                 }
+                const bool repair_expected=laser_wing_fault_tick && !wing_repair_started;
+                bool repair_reward{};
+                if(repair_expected && item_changed && wing_broken_seen && wing_upgrade_lost && !repair_present_before
+                    && !(upgrade_before[0]&double_mask) && !(upgrade_before[1]&beam_mask)
+                    && !(after[0]&double_mask) && !(after[1]&beam_mask)) {
+                    for(const auto handle:game->objects().active_handles()) {
+                        const auto strategy=game->objects().at(handle).strategy_address;
+                        repair_reward|=strategy==address("RIPAIR_ISTRAT") || strategy==address("RIPAIR_STRAT");
+                    }
+                }
+                if(repair_expected) laser_reward=repair_reward;
                 const bool wire_reward=!(upgrade_before[0]&wire_mask) && !(upgrade_before[2]&wire_two_mask)
                     && (after[0]&wire_mask) && (after[2]&wire_two_mask) && after[3]==1 && after[4]==1;
                 const auto upgrade_p2=second_player();
@@ -643,7 +718,10 @@ int main(int argc, char** argv) try {
                     if(game->save_state()!=saved) throw std::runtime_error("Post-upgrade state round-trip mismatch");
                     std::cerr<<"upgrade-collected kind="<<current_upgrade<<" player="<<bomb_pickup_player
                         <<" tick="<<ticks+1<<" native-reward=1 state-roundtrip=1\n";
-                    if(laser_progression && current_upgrade=="laser") {
+                    if(repair_expected) {
+                        wing_repair_started=true;
+                        std::cerr<<"wing-repair-priority tick="<<ticks+1<<" craft-spawned=1 laser-tier=0\n";
+                    } else if(laser_progression && current_upgrade=="laser") {
                         ++laser_collections;
                         if(laser_collections<3) check_laser_fire(laser_collections);
                         std::cerr<<"laser-progression collected="<<laser_collections<<" maximum="<<(laser_collections==3)<<'\n';
@@ -947,6 +1025,8 @@ int main(int argc, char** argv) try {
             :"Expected native upgrade collection was not observed: "+upgrade_pickup);
     if(require_clear && laser_progression && (laser_collections!=3 || laser_fire_checks!=6))
         throw std::runtime_error("Laser progression did not verify all three collections and both players' firing tiers");
+    if(require_clear && laser_wing_fault_tick && (!wing_fault_injected || !wing_broken_seen || !wing_upgrade_lost || !wing_repair_started || !wing_repaired))
+        throw std::runtime_error("Native wing break, repair pickup and full recovery were not all observed");
     if(require_clear && !bomb_p2_knockout_ticks.empty()
         && (bomb_p2_knockouts!=bomb_p2_knockout_ticks.size() || bomb_p2_deaths!=bomb_p2_knockouts
             || (bomb_p2_expect_removed?(!bomb_p2_removed || bomb_p2_revivals+1!=bomb_p2_knockouts)
