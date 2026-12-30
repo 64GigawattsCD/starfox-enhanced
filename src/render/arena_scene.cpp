@@ -2,6 +2,7 @@
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/render/walker_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
+#include "starfox/render/arena_interior.hpp"
 #include <stdexcept>
 #include <cmath>
 namespace starfox::render {
@@ -41,7 +42,9 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
         const auto* render_combat=visual && visual->combat?&*visual->combat:combat;
         std::array<assets::Shape,2> walkers,folding_ships;
         std::vector<ArenaTerrainPatch> ground;
+        auto surfaces=arena_interior_surfaces(flight.interior);
         std::vector<render::AllRangeInstance> actors;
+        for(const auto& surface:surfaces)actors.push_back({&surface.shape,surface.id,surface.position});
         if(flight.terrain.flat()) actors.push_back({&grid_,3,{0,0,0}});
         else {
             ground=arena_terrain_patches(flight.terrain);
@@ -103,7 +106,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 camera.vehicle=simulation::ArenaVehicle::flight;
                 camera.pitch=static_cast<std::int16_t>(std::lround(from+(to-from)*visual->alpha));
             }
-            const auto prepared=render::prepare_all_range_view(camera,actors,trig,&flight.terrain);
+            const auto prepared=render::prepare_all_range_view(camera,actors,trig,&flight.terrain,&flight.interior);
             if(draw_view) draw_view(prepared,view,p);else draw_all_range_view(prepared,view);
             const auto mode=flight.pilots[p].vehicle;
             const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":

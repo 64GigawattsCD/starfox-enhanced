@@ -37,9 +37,13 @@ struct AllRangeView {
 // Pure presentation: no mutation of flight, actor lifetimes or native RAM.
 // Every actor is prepared independently for each pilot. Near-plane clipping is
 // left to the existing shape renderer, including objects crossing the camera.
+// Nonempty interiors retract the chase arm with an eight-unit clearance box,
+// preserving a verified unobstructed segment to the pilot. Empty layouts retain
+// the original camera calculation exactly.
 [[nodiscard]] AllRangeView prepare_all_range_view(
     const simulation::AllRangePilot& pilot, std::span<const AllRangeInstance> actors,
-    const simulation::TrigTables& trig, const simulation::ArenaTerrain* terrain = nullptr);
+    const simulation::TrigTables& trig, const simulation::ArenaTerrain* terrain = nullptr,
+    const simulation::ArenaInterior* interior = nullptr);
 
 // Each caller-owned target is one 224x192 pilot view. Keeping the surfaces
 // separate prevents one pilot's clipping, draw order or HUD affecting the other.

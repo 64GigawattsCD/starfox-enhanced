@@ -47,7 +47,7 @@ AllRangeInstance all_range_pilot_instance(const assets::Shape& shape,
 
 AllRangeView prepare_all_range_view(const simulation::AllRangePilot& pilot,
     std::span<const AllRangeInstance> actors, const simulation::TrigTables& trig,
-    const simulation::ArenaTerrain* terrain) {
+    const simulation::ArenaTerrain* terrain,const simulation::ArenaInterior* interior) {
     if (actors.size() > 1024)
         throw std::invalid_argument("all-range view actor limit exceeded");
     AllRangeView view;
@@ -61,6 +61,46 @@ AllRangeView prepare_all_range_view(const simulation::AllRangePilot& pilot,
             {static_cast<std::int32_t>(std::lround(view.camera[0]*256)),
              static_cast<std::int32_t>(std::lround(view.camera[2]*256))});
         view.camera[1]=std::min(view.camera[1],floor/256.0-48);
+    }
+    if(interior && !interior->solids.empty()) {
+        using Point=std::array<std::int32_t,3>;
+        constexpr Point clearance{8*256,8*256,8*256};
+        const auto anchor=pilot.position;Point desired{};
+        for(unsigned axis=0;axis<3;++axis)
+            desired[axis]=static_cast<std::int32_t>(std::lround(view.camera[axis]*256));
+        const auto clear=[&](const Point& end) {
+            if(interior->sweep(anchor,end,clearance,simulation::ArenaContactMode::enter))return false;
+            if(terrain) {
+                // Each subsegment's highest terrain and lowest camera height
+                // conservatively bound the entire arm, including narrow ridges.
+                // This may retract slightly early on steep slopes; it cannot
+                // leave the camera behind ground that blocks the pilot.
+                auto from=anchor;
+                for(unsigned step=1;step<=32;++step) {
+                    Point to{};
+                    for(unsigned axis=0;axis<3;++axis)
+                        to[axis]=anchor[axis]+static_cast<int>(std::int64_t{end[axis]-anchor[axis]}*step/32);
+                    const auto floor=terrain->highest_surface({from[0],from[2]},{to[0],to[2]});
+                    if(std::max(from[1],to[1])+clearance[1]>floor)return false;
+                    from=to;
+                }
+            }
+            return true;
+        };
+        if(!clear(anchor))throw std::invalid_argument("interior camera anchor lacks clearance");
+        auto safe=desired;
+        if(!clear(desired)) {
+            // Every accepted Q8 endpoint AND its whole approach is verified.
+            // A rounded rational contact alone can cut a nearby solid corner.
+            unsigned low=0,high=65536;safe=anchor;
+            while(high-low>1) {
+                const auto middle=low+(high-low)/2;Point candidate{};
+                for(unsigned axis=0;axis<3;++axis)
+                    candidate[axis]=anchor[axis]+static_cast<int>(std::int64_t{desired[axis]-anchor[axis]}*middle/65536);
+                if(clear(candidate)) {low=middle;safe=candidate;}else high=middle;
+            }
+        }
+        for(unsigned axis=0;axis<3;++axis)view.camera[axis]=safe[axis]/256.0;
     }
     std::unordered_set<std::uint32_t> ids;
     view.draws.reserve(actors.size());

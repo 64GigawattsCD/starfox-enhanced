@@ -46,6 +46,7 @@ add_executable(starfox_fork_all_range_view_tests
     "${STARFOX_ROOT}/tests/all_range_view_tests.cpp"
     "${STARFOX_ROOT}/src/render/arena_presentation.cpp"
     "${STARFOX_ROOT}/src/render/all_range_view.cpp"
+    "${STARFOX_ROOT}/src/render/arena_interior.cpp"
     "${STARFOX_ROOT}/src/render/arena_terrain.cpp"
     "${STARFOX_ROOT}/src/render/walker_model.cpp"
     "${STARFOX_ROOT}/src/render/software_renderer.cpp"

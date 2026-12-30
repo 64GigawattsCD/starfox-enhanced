@@ -191,3 +191,35 @@ interior-combat-regression/receipt.json (three byte-identical legacy save/image
 pairs; v4 flight and combat previews reach the intentional rendering guard).
 interior-combat-campaign-probe.log additionally validates the campaign boundary
 against a valid standalone interior checkpoint and preserves existing handoffs.
+
+## Surface and chase-camera preparation
+
+The shared arena scene now builds six original polygon surfaces per solid,
+using the exact collision bounds. Each face has its own centered instance for
+painter ordering and a stable ID (2048 + solid ID * 6 + side). Geometry is sorted
+by ID before preparation; reordering authored solids does not change identities.
+Axis-dependent flat colours distinguish surfaces. This retains the renderer's
+existing painter limitations; per-face sorting is not general per-pixel depth.
+
+For nonempty interiors, each independent chase camera retracts toward its pilot
+using an eight-unit half-extent clearance box. The whole camera arm must be free
+of expanded solids. Terrain checks conservatively bound 32 arm subsegments
+using the highest surface and lowest camera altitude in each. A bounded 16-step
+Q8 prefix search verifies every accepted endpoint and its approach; it never
+trusts a rounded contact point alone. Steep terrain can retract slightly early.
+An embedded camera anchor is rejected rather than silently placed across a wall.
+Empty layouts preserve the previous camera calculation exactly.
+
+The source tests check wall/ceiling stops, independent opposing views, 128 yaw
+angles through a doorway/corner layout, stable reorder, dense terrain clearance,
+exact collision/render vertices and surface IDs. Diagnostic captures inspect
+front/back, oblique and overhead box views. The desktop preview guard remains:
+pilot interpolation must follow safe paths, and actual room gameplay/camera
+readability and GPU captures must pass before enabling interiors for players.
+
+Evidence: interior-surfaces-baseline.log (21 suites),
+interior-surfaces-capture.log and interior-surfaces-diagnostic-final.bmp
+(inspected four-view diagnostic).
+Full desktop compilation passes in interior-surfaces-runtime-build.log. The
+hidden/silent interior-surfaces-regression/receipt.json retains three existing
+save/image pairs byte-for-byte and checks both v4 preview guards.

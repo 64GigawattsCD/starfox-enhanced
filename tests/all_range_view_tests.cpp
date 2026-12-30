@@ -2,6 +2,7 @@
 #include "starfox/render/arena_presentation.hpp"
 #include "starfox/render/walker_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
+#include "starfox/render/arena_interior.hpp"
 #include <limits>
 #include <string_view>
 #include "starfox/render/palette.hpp"
@@ -49,6 +50,88 @@ const render::RenderPose& pose(const render::AllRangeView& view, unsigned id) {
     throw std::runtime_error("actor lost from view snapshot");
 }
 void close(double a, double b) { require(std::abs(a-b)<0.01, "camera transform mismatch"); }
+void interior_camera_checks(const simulation::TrigTables& trig,const char* capture=nullptr) {
+    using Point=std::array<std::int32_t,3>;
+    simulation::AllRangePilot pilot;pilot.position={0,-128*256,0};
+    simulation::ArenaInterior empty,wall{{{7,{-512,-512,-200},{512,0,-199}}}};
+    const auto plain=render::prepare_all_range_view(pilot,{},trig);
+    require(render::prepare_all_range_view(pilot,{},trig,nullptr,&empty).camera==plain.camera,
+        "empty interior changed legacy camera");
+    const auto blocked=render::prepare_all_range_view(pilot,{},trig,nullptr,&wall);
+    require(blocked.camera[2]>=-191 && blocked.camera[2]<-190.9,"wall camera did not retract to clearance");
+    auto partner=pilot;partner.yaw=32768;
+    const auto other=render::prepare_all_range_view(partner,{},trig,nullptr,&wall);
+    require(other.camera[2]>419,"blocked P1 camera affected P2 chase arm");
+    simulation::ArenaInterior roof{{{2,{-1000,-170,-1000},{1000,-160,1000}}}};
+    const auto under=render::prepare_all_range_view(pilot,{},trig,nullptr,&roof);
+    require(under.camera[1]>=-152 && under.camera[1]<-151.9,"ceiling camera clearance failed");
+    simulation::ArenaInterior room{{{1,{-500,-500,-300},{-60,0,-280}},
+        {2,{60,-500,-300},{500,0,-280}},{3,{-60,-500,-300},{60,-70,-280}},
+        {4,{300,-500,-280},{320,0,400}}}};
+    const auto surfaces=render::arena_interior_surfaces(room);
+    require(surfaces.size()==24,"interior surface count lost box faces");
+    std::vector<render::AllRangeInstance> actors;
+    for(const auto& surface:surfaces) {
+        const auto solid_id=(surface.id-2048)/6,side=(surface.id-2048)%6;
+        const auto& solid=*std::find_if(room.solids.begin(),room.solids.end(),[&](const auto& s){return s.id==solid_id;});
+        require(surface.shape.vertices.size()==4 && surface.shape.faces.size()==1,"interior face topology changed");
+        for(const auto& vertex:surface.shape.vertices) {
+            const Point world{vertex.x+surface.position[0]/256,vertex.y+surface.position[1]/256,vertex.z+surface.position[2]/256};
+            for(unsigned a=0;a<3;++a)require(world[a]==solid.minimum[a] || world[a]==solid.maximum[a],"render vertex differs from collision bounds");
+            require(world[side/2]==(side%2?solid.maximum[side/2]:solid.minimum[side/2]),"surface ID lost face identity");
+        }
+        actors.push_back({&surface.shape,surface.id,surface.position});
+    }
+    auto reversed=room;std::reverse(reversed.solids.begin(),reversed.solids.end());
+    const auto reversed_surfaces=render::arena_interior_surfaces(reversed);
+    for(unsigned i=0;i<surfaces.size();++i)require(surfaces[i].id==reversed_surfaces[i].id
+        && surfaces[i].position==reversed_surfaces[i].position,"surface reorder changed render identities");
+    if(capture) {
+        render::Framebuffer split(448,384);
+        for(unsigned p=0;p<4;++p) {
+            auto observer=pilot;observer.vehicle=simulation::ArenaVehicle::walker;observer.position={0,-24*256,p?-100*256:-800*256};
+            observer.yaw=p?32768:0;
+            if(p==2){observer.position={-200*256,-24*256,-700*256};observer.yaw=8192;}
+            if(p==3){observer.position={200*256,-700*256,-500*256};observer.yaw=0;observer.pitch=8192;observer.vehicle=simulation::ArenaVehicle::flight;}
+            render::Framebuffer target(224,192);
+            render::draw_all_range_view(render::prepare_all_range_view(observer,actors,trig,nullptr,&room),target);
+            require(std::count_if(target.pixels().begin(),target.pixels().end(),[](auto pixel){return pixel!=0;})>100,
+                "interior diagnostic surface view is blank");
+            for(unsigned row=0;row<192;++row)std::copy_n(target.pixels().begin()+row*224,224,split.pixels().begin()+(row+(p/2)*192)*448+(p%2)*224);
+        }
+        render::write_bmp(split,capture);
+    }
+    auto walker=pilot;walker.vehicle=simulation::ArenaVehicle::walker;walker.position[1]=-24*256;walker.speed=0;
+    const auto verify=[&](const simulation::AllRangePilot& body,const simulation::ArenaInterior& solids,
+        const simulation::ArenaTerrain* ground) {
+        const auto before=body;const auto view=render::prepare_all_range_view(body,{},trig,ground,&solids);
+        Point end{};for(unsigned a=0;a<3;++a)end[a]=static_cast<int>(std::lround(view.camera[a]*256));
+        require(!solids.sweep(body.position,end,{8*256,8*256,8*256},simulation::ArenaContactMode::enter),
+            "camera arm crossed expanded solid");
+        for(unsigned step=0;step<=1024;++step) {
+            Point point{};for(unsigned a=0;a<3;++a)
+                point[a]=body.position[a]+static_cast<int>(std::int64_t{end[a]-body.position[a]}*step/1024);
+            if(ground)require(point[1]+8*256<=ground->surface_y(point[0],point[2])+1,"camera arm crossed terrain");
+        }
+        require(body==before,"camera mutated pilot state");
+        return view;
+    };
+    simulation::ArenaTerrain flat;
+    for(unsigned yaw=0;yaw<65536;yaw+=512) {
+        walker.yaw=static_cast<std::uint16_t>(yaw);
+        const auto view=verify(walker,room,&flat);
+        auto reordered=room;std::reverse(reordered.solids.begin(),reordered.solids.end());
+        require(view.camera==verify(walker,reordered,&flat).camera,"solid reorder changed chase camera");
+    }
+    simulation::ArenaTerrain ridge;for(unsigned x=0;x<9;++x)ridge.elevations[4*9+x]=512;
+    simulation::ArenaInterior distant{{{1,{3000,-1000,3000},{3100,0,3100}}}};
+    walker.position={0,0,200*256};walker.position[1]=ridge.surface_y(0,walker.position[2])-24*256;walker.yaw=0;
+    const auto ridge_view=verify(walker,distant,&ridge);
+    require(ridge_view.camera[2]>-200,"camera arm did not retract at intervening ridge");
+    auto embedded=pilot;embedded.position[2]=-200*256;
+    rejects([&]{static_cast<void>(render::prepare_all_range_view(embedded,{},trig,nullptr,&wall));});
+}
+
 void terrain_checks(const simulation::TrigTables& trig,const char* capture=nullptr) {
     simulation::ArenaTerrain terrain;
     require(terrain.flat() && terrain.surface_y(0,0)==0,"default terrain changed flat floor");
@@ -444,10 +527,12 @@ void native_capture(const char* path, const char* output) {
 }
 }
 int main(int argc,char** argv) try {
-    if (argc!=1 && argc!=3) throw std::invalid_argument("usage: all_range_view_tests [ASSETS.BIN OUTPUT_DIRECTORY | --terrain NEW.bmp]");
+    if (argc!=1 && argc!=3) throw std::invalid_argument("usage: all_range_view_tests [ASSETS.BIN OUTPUT_DIRECTORY | --terrain NEW.bmp | --interior NEW.bmp]");
     const bool terrain_only=argc==3 && std::string_view{argv[1]}=="--terrain";
+    const bool interior_only=argc==3 && std::string_view{argv[1]}=="--interior";
     checks(test_trig(),terrain_only?argv[2]:nullptr);
-    if (argc==3 && !terrain_only) native_capture(argv[1],argv[2]);
+    interior_camera_checks(test_trig(),interior_only?argv[2]:nullptr);
+    if (argc==3 && !terrain_only && !interior_only) native_capture(argv[1],argv[2]);
     std::cout<<"all-range view checks passed\n";
     return 0;
 } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; }

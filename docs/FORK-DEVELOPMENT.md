@@ -1463,3 +1463,22 @@ The native-backed campaign probe also passes in
 interior-combat-campaign-probe.log: its injected valid standalone v4 save is
 rejected specifically at the unauthored-interior mission guard, while normal
 terrain continuation, two clears and native handoff remain valid.
+
+Interior surfaces now derive six independently sorted faces from each collision
+box, with stable IDs and axis colours. The shared arena scene uses those faces
+and retracts each obstructed chase camera with an eight-unit clearance volume.
+The entire arm is checked against solids and conservative terrain segments.
+Empty layouts retain the old camera path. All 21 suites pass in
+interior-surfaces-baseline.log; interior-surfaces-capture.log checks the final
+front/back, oblique and overhead diagnostic in interior-surfaces-diagnostic-final.bmp.
+Those views were inspected. Exact render/collision bounds, stable IDs, 128 doorway
+yaws, ceiling stops, independent cameras and ridge clearance are covered.
+
+The desktop preview guard remains because safe interpolation along actual pilot
+paths and rendered gameplay/GPU readability have not been validated. Face sorting
+still has the existing painter limitations; it does not establish general depth
+correctness for every overlapping object. Campaign/editor support remains open.
+
+Full desktop compilation passes in interior-surfaces-runtime-build.log. The
+hidden/silent interior-surfaces-regression/receipt.json retains three existing
+save/image pairs byte-for-byte and checks both v4 preview guards.
