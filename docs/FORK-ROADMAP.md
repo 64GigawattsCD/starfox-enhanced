@@ -157,7 +157,9 @@ walker chassis/legs, with matching software/GPU and checkpoint continuation.
 Normal mode boundaries now smoothly blend pose, camera and deployment, and
 native animation-frame vertices correctly retract with the flight shell.
 Turn-in-place animation, walker interiors and physical handling acceptance
-remain open.
+remain open. The [interior integration plan](WALKER-INTERIOR-DESIGN.md) now has
+a tested solid-box sweep foundation for low entrances, walls and ceilings;
+movement, shots, rendering, persistence, editing and a playable room are pending.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless

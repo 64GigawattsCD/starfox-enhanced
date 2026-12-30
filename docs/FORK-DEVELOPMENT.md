@@ -19,7 +19,7 @@ mod's license before importing it.
 ## Fast check
 
 The baseline includes experimental all-range movement and independent software
-chase views and sentry combat (19 suites total). The asset-free checks use mathematical trig and
+chase views, sentry combat and interior collision queries (21 suites total). The asset-free checks use mathematical trig and
 synthetic shape fixtures without audio or windows. The optional native view
 check reads the existing user asset bundle and captures two independently
 turning EX Arwings. It checks full-bank lower-edge framing and uses a diagnostic
@@ -1404,3 +1404,13 @@ geometry was inspected. The full desktop build passes and all 20 baseline
 suites pass in walker-boundary-baseline-verified.log. An initial flat-triangle
 render fixture was invisible; the final regression uses a visible solid mesh
 with animation frames and proves rendered silhouette reduction.
+
+The interior collision foundation adds bounded authored boxes and exact swept
+point/body contacts, with distinct touching/penetration semantics and stable-ID
+tie ordering. All 21 baseline suites pass, including thin walls, corners, two
+walker-clearance lanes through a low doorway, flight-height rejection, projectile
+occlusion and dense independent occupancy samples. Full desktop compilation
+passes. Receipts are arena-interior-baseline.log and arena-interior-runtime-build.log.
+This API is not connected to gameplay yet; see the ordered integration and
+acceptance requirements in WALKER-INTERIOR-DESIGN.md. No runtime visual claim
+is made, and no extra gameplay batch was run for unused query code.

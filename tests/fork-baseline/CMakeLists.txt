@@ -118,3 +118,10 @@ add_executable(starfox_fork_campaign_library_tests
 target_include_directories(starfox_fork_campaign_library_tests PRIVATE "${STARFOX_ROOT}/include")
 target_compile_features(starfox_fork_campaign_library_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_campaign_library_tests COMMAND starfox_fork_campaign_library_tests)
+
+add_executable(starfox_fork_arena_interior_tests
+    "${STARFOX_ROOT}/tests/arena_interior_tests.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp")
+target_include_directories(starfox_fork_arena_interior_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_arena_interior_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_arena_interior_tests COMMAND starfox_fork_arena_interior_tests)
