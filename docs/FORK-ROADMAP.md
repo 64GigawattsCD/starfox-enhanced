@@ -108,6 +108,10 @@ close the full authoring gate or the remaining campaign-production work.
 
 ### M3 — Mechanics and SF64 demake slice
 
+The [all-range design and integration plan](ALL-RANGE-DESIGN.md) now has an
+experimental deterministic two-pilot movement core. It is not connected to a
+playable arena; camera, combat, campaign and save integration remain required.
+
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
 - [ ] Establish vehicle adapters for tank/underwater sections before committing the whole SF64 stage list.

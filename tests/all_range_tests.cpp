@@ -1,0 +1,188 @@
+#include "starfox/simulation/all_range.hpp"
+#include "starfox/timing/fixed_step.hpp"
+
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
+#include <vector>
+
+using namespace starfox::simulation;
+namespace {
+void require(bool value, const char* message) {
+    if (!value) { std::cerr << "FAILED: " << message << '\n'; std::exit(1); }
+}
+template<class Function> void rejects(Function function) {
+    bool rejected = false;
+    try { function(); } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "invalid state/configuration accepted");
+}
+
+// Mathematical fixture only: no cartridge or private game data needed in CI.
+TrigTables test_trig() {
+    std::vector<std::uint8_t> bytes(0x8000);
+    for (unsigned index = 0; index < 256; ++index) {
+        const auto value = static_cast<std::int16_t>(std::lround(
+            32767 * std::sin(2 * std::numbers::pi * index / 256)));
+        const auto bits = static_cast<std::uint16_t>(value);
+        bytes[512 + index * 2] = static_cast<std::uint8_t>(bits);
+        bytes[513 + index * 2] = static_cast<std::uint8_t>(bits >> 8);
+    }
+    return TrigTables::load(starfox::assets::RomImage{std::move(bytes)},
+        starfox::assets::SymbolMap::parse("SINTAB $008000\nCOSTAB $008100\nSINTAB16 $008200\n"));
+}
+
+std::array<AllRangeControls, 2> replay(std::uint64_t tick) {
+    std::array<AllRangeControls, 2> controls{};
+    controls[0].yaw = tick % 120 < 60 ? 1 : -1;
+    controls[1].yaw = tick % 80 < 40 ? -1 : 1;
+    controls[0].pitch = tick % 50 < 20 ? -1 : 1;
+    controls[1].pitch = tick % 70 < 30 ? 1 : -1;
+    controls[0].boost = tick % 90 < 30;
+    controls[1].brake = tick % 110 < 50;
+    controls[1].connected = tick % 200 < 170;
+    return controls;
+}
+
+void motion(const TrigTables& trig) {
+    for (unsigned quadrant = 0; quadrant < 4; ++quadrant) {
+        AllRangeFlight flight;
+        auto state = flight.state();
+        state.pilots[0].position = {0, -128 * 256, 0};
+        state.pilots[0].yaw = static_cast<std::uint16_t>(quadrant * 16384);
+        flight.restore(state);
+        flight.tick({}, trig);
+        const auto& point = flight.state().pilots[0].position;
+        require(point[1] == -128 * 256, "level flight changed altitude");
+        require((quadrant % 2 == 0 ? point[0] : point[2]) == 0, "cardinal drift");
+        const auto forward = quadrant % 2 == 0 ? point[2] : point[0];
+        require(quadrant < 2 ? forward > 6000 : forward < -6000, "heading direction wrong");
+    }
+    AllRangeFlight left, right;
+    for (int tick = 0; tick < 100; ++tick) {
+        auto a = replay(tick), b = a;
+        b[1] = {};
+        left.tick(a, trig); right.tick(b, trig);
+        require(left.state().pilots[0] == right.state().pilots[0], "P2 input changed P1");
+    }
+    require(left.state().pilots[1] != right.state().pilots[1], "P2 has no independent movement");
+    auto before = left.state();
+    left.tick(replay(0), trig, true);
+    require(left.state() == before, "pause advanced state");
+    before.pilots[1].active = false;
+    left.restore(before);
+    left.tick(replay(0), trig);
+    require(left.state().pilots[1] == before.pilots[1], "inactive pilot advanced");
+
+    AllRangeFlight disconnected, neutral;
+    auto input = replay(1);
+    input[1].connected = false;
+    auto clean = input; clean[1] = {};
+    disconnected.tick(input, trig); neutral.tick(clean, trig);
+    require(disconnected.state() == neutral.state(), "disconnection retained steering");
+    AllRangeFlight solo(1);
+    before = solo.state(); solo.tick(replay(1), trig);
+    require(solo.state().pilots[1] == before.pilots[1], "solo advanced absent player");
+}
+
+void limits_and_restore(const TrigTables& trig) {
+    rejects([] { AllRangeFlight invalid(0); });
+    rejects([] { AllRangeFlight invalid(3); });
+    rejects([] { AllRangeFlight invalid(2, {63, 256}); });
+    rejects([] { AllRangeFlight invalid(2, {8193, 256}); });
+    rejects([] { AllRangeFlight invalid(2, {64, 255}); });
+    rejects([] { AllRangeFlight invalid(2, {64, 8193}); });
+    AllRangeFlight flight(2, {64, 256});
+    const auto initial = flight.state();
+    for (int field = 0; field < 9; ++field) {
+        auto bad = initial;
+        auto& pilot = bad.pilots[1];
+        switch (field) {
+        case 0: pilot.position[0] = std::numeric_limits<std::int32_t>::max(); break;
+        case 1: pilot.position[1] = 1; break;
+        case 2: pilot.position[2] = std::numeric_limits<std::int32_t>::min(); break;
+        case 3: pilot.pitch = 8193; break;
+        case 4: pilot.bank = -4097; break;
+        case 5: pilot.speed = 0; break;
+        case 6: pilot.speed = 40 * 256 + 1; break;
+        case 7: pilot.boost_energy = 41; break;
+        case 8: pilot.position[1] = -256 * 256 - 1; break;
+        }
+        rejects([&] { flight.restore(bad); });
+        require(flight.state() == initial, "rejected restore mutated live state");
+    }
+    AllRangeFlight solo(1);
+    rejects([&] { solo.restore(initial); });
+    auto edge = initial;
+    edge.pilots[0].position = {64 * 256, -128 * 256, 64 * 256};
+    edge.pilots[0].yaw = 8192;
+    flight.restore(edge); flight.tick({}, trig);
+    require(flight.state().pilots[0].yaw == 40960, "corner did not reflect both axes");
+    flight.tick({}, trig);
+    require(flight.state().pilots[0].position[0] < edge.pilots[0].position[0]
+        && flight.state().pilots[0].position[2] < edge.pilots[0].position[2],
+        "boundary response did not return inside arena");
+    for (unsigned tick = 0; tick < 10000; ++tick) {
+        flight.tick(replay(tick), trig);
+        flight.restore(flight.state()); // invariants remain valid across many wall hits
+    }
+    auto saved = flight.state();
+    AllRangeFlight restored(2, {64, 256}); restored.restore(saved);
+    for (unsigned tick = 0; tick < 300; ++tick) {
+        flight.tick(replay(tick), trig); restored.tick(replay(tick), trig);
+    }
+    require(flight.state() == restored.state(), "restored continuation diverged");
+}
+
+void energy(const TrigTables& trig) {
+    AllRangeFlight flight;
+    std::array<AllRangeControls, 2> controls{};
+    controls[0].boost = true; controls[1].brake = true;
+    for (int tick = 0; tick < 20; ++tick) flight.tick(controls, trig);
+    require(flight.state().pilots[0].boost_energy == 0, "boost did not drain");
+    require(flight.state().pilots[0].speed == 40 * 256, "boost speed wrong");
+    require(flight.state().pilots[1].speed == 12 * 256, "braking speed wrong");
+    flight.tick(controls, trig);
+    require(flight.state().pilots[0].speed < 40 * 256, "empty boost stayed at maximum");
+    for (int tick = 0; tick < 40; ++tick) flight.tick({}, trig);
+    for (const auto& pilot : flight.state().pilots)
+        require(pilot.boost_energy == 40 && pilot.speed == 24 * 256, "neutral did not recover");
+    controls = {}; controls[0].boost = controls[0].brake = true;
+    flight.tick(controls, trig);
+    require(flight.state().pilots[0].speed == 24 * 256
+        && flight.state().pilots[0].boost_energy == 40, "opposing speed inputs did not cancel");
+}
+
+void cadence(const TrigTables& trig) {
+    AllRangeFlight reference;
+    for (unsigned tick = 0; tick < 400; ++tick) reference.tick(replay(tick), trig);
+    for (unsigned fps : {30, 60, 120, 240, 480}) {
+        AllRangeFlight flight;
+        starfox::timing::FixedStepClock clock;
+        std::int64_t previous = 0;
+        for (unsigned frame = 1; frame <= fps * 20; ++frame) {
+            const auto now = std::int64_t{frame} * 1000000000 / fps;
+            const auto batch = clock.advance(std::chrono::nanoseconds{now - previous});
+            previous = now;
+            for (unsigned step = 0; step < batch.simulation_steps; ++step)
+                flight.tick(replay(flight.state().ticks), trig);
+        }
+        require(flight.state() == reference.state(), "presentation FPS changed flight state");
+    }
+    AllRangeFlight stalled;
+    starfox::timing::FixedStepClock clock;
+    for (unsigned frame = 0; frame < 100; ++frame) {
+        const auto batch = clock.advance(std::chrono::milliseconds{200});
+        for (unsigned step = 0; step < batch.simulation_steps; ++step)
+            stalled.tick(replay(stalled.state().ticks), trig);
+    }
+    require(stalled.state() == reference.state(), "batched catch-up changed flight state");
+}
+}
+int main() {
+    const auto trig = test_trig();
+    motion(trig); limits_and_restore(trig); energy(trig); cadence(trig);
+    std::cout << "all-range mechanics core checks passed (arena integration pending)\n";
+}

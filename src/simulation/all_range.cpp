@@ -1,0 +1,103 @@
+#include "starfox/simulation/all_range.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace starfox::simulation {
+namespace {
+constexpr std::int32_t unit = 256;
+constexpr std::int32_t minimum_speed = 12 * unit;
+constexpr std::int32_t cruise_speed = 24 * unit;
+constexpr std::int32_t maximum_speed = 40 * unit;
+constexpr std::int32_t pitch_limit = 8192;
+constexpr std::int32_t bank_limit = 4096;
+
+std::int32_t approach(std::int32_t value, std::int32_t target,
+                      std::int32_t step) noexcept {
+    return value + std::clamp(target - value, -step, step);
+}
+
+// Round toward zero symmetrically, avoiding negative signed shifts and avoiding
+// the 16-bit wraparound appropriate to native cartridge matrix arithmetic.
+std::int32_t scale(std::int32_t value, std::int32_t q15) noexcept {
+    return static_cast<std::int32_t>(std::int64_t{value} * q15 / 32768);
+}
+}
+
+AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds)
+    : players_(players), bounds_(bounds) {
+    if (players < 1 || players > 2 || bounds.half_width < 64
+        || bounds.half_width > 8192 || bounds.height < 256 || bounds.height > 8192)
+        throw std::invalid_argument("all-range players or arena bounds out of range");
+    state_.pilots[0].position = {-32 * unit, -128 * unit, 0};
+    state_.pilots[1].position = {32 * unit, -128 * unit, 0};
+    state_.pilots[1].active = players == 2;
+}
+
+void AllRangeFlight::restore(const AllRangeState& state) {
+    for (unsigned index = 0; index < state.pilots.size(); ++index) {
+        const auto& pilot = state.pilots[index];
+        if ((index >= players_ && pilot.active)
+            || pilot.position[0] < -bounds_.half_width * unit
+            || pilot.position[0] > bounds_.half_width * unit
+            || pilot.position[2] < -bounds_.half_width * unit
+            || pilot.position[2] > bounds_.half_width * unit
+            || pilot.position[1] < -bounds_.height * unit || pilot.position[1] > 0
+            || pilot.pitch < -pitch_limit || pilot.pitch > pitch_limit
+            || pilot.bank < -bank_limit || pilot.bank > bank_limit
+            || pilot.speed < minimum_speed || pilot.speed > maximum_speed
+            || pilot.boost_energy > 40)
+            throw std::invalid_argument("invalid all-range pilot state");
+    }
+    state_ = state;
+}
+
+void AllRangeFlight::tick(const std::array<AllRangeControls, 2>& controls,
+                         const TrigTables& trig, bool paused) noexcept {
+    if (paused) return;
+    ++state_.ticks;
+    for (unsigned index = 0; index < players_; ++index) {
+        auto& pilot = state_.pilots[index];
+        if (!pilot.active) continue;
+        const auto input = controls[index].connected ? controls[index] : AllRangeControls{};
+        const auto yaw = std::clamp<int>(input.yaw, -1, 1);
+        const auto pitch = std::clamp<int>(input.pitch, -1, 1);
+        pilot.yaw = static_cast<std::uint16_t>(pilot.yaw + yaw * 512);
+        pilot.pitch = static_cast<std::int16_t>(pitch == 0
+            ? approach(pilot.pitch, 0, 256)
+            : std::clamp<std::int32_t>(pilot.pitch + pitch * 256, -pitch_limit, pitch_limit));
+        pilot.bank = static_cast<std::int16_t>(approach(pilot.bank, -yaw * bank_limit, 512));
+        auto target_speed = cruise_speed;
+        if (input.boost && !input.brake && pilot.boost_energy >= 2) {
+            pilot.boost_energy -= 2;
+            target_speed = maximum_speed;
+        } else {
+            if (pilot.boost_energy < 40) ++pilot.boost_energy;
+            if (input.brake && !input.boost) target_speed = minimum_speed;
+        }
+        pilot.speed = approach(pilot.speed, target_speed, 2 * unit);
+        const auto horizontal = scale(pilot.speed, trig.cos_q15(
+            static_cast<std::uint16_t>(pilot.pitch)));
+        pilot.position[0] += scale(horizontal, trig.sin_q15(pilot.yaw));
+        pilot.position[1] += scale(pilot.speed, trig.sin_q15(
+            static_cast<std::uint16_t>(pilot.pitch)));
+        pilot.position[2] += scale(horizontal, trig.cos_q15(pilot.yaw));
+
+        // Reflect the heading at each crossed wall, retaining the pilot's own
+        // position and control state. No camera tether or partner teleport.
+        const auto limit = bounds_.half_width * unit;
+        if (pilot.position[0] < -limit || pilot.position[0] > limit) {
+            pilot.position[0] = std::clamp(pilot.position[0], -limit, limit);
+            pilot.yaw = static_cast<std::uint16_t>(-static_cast<int>(pilot.yaw));
+        }
+        if (pilot.position[2] < -limit || pilot.position[2] > limit) {
+            pilot.position[2] = std::clamp(pilot.position[2], -limit, limit);
+            pilot.yaw = static_cast<std::uint16_t>(32768 - static_cast<int>(pilot.yaw));
+        }
+        if (pilot.position[1] < -bounds_.height * unit || pilot.position[1] > 0) {
+            pilot.position[1] = std::clamp(pilot.position[1], -bounds_.height * unit, 0);
+            pilot.pitch = static_cast<std::int16_t>(-pilot.pitch);
+        }
+    }
+}
+} // namespace starfox::simulation

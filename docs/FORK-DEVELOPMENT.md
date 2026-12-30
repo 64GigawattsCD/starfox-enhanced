@@ -18,6 +18,13 @@ mod's license before importing it.
 
 ## Fast check
 
+The baseline now includes the experimental all-range movement core (17 suites
+total). On 2026-12-30 the complete Release `starfox_pc` build and all 17 suites
+passed after adding it. The new checks use mathematical trig fixtures and no
+ROM/audio/window. Receipts are `all-range-build.log`, `all-range-baseline.log`
+and `all-range-game-build.log` in the existing local validation directory.
+This core is not called by gameplay yet; see [its integration plan](ALL-RANGE-DESIGN.md).
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

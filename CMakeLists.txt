@@ -321,6 +321,7 @@ add_library(starfox_core
     src/render/explosion_models.cpp
     src/render/sprite_renderer.cpp
     src/simulation/math.cpp
+    src/simulation/all_range.cpp
     src/simulation/dust_system.cpp
     src/simulation/game_simulation.cpp
     src/simulation/game_state.cpp
@@ -2151,6 +2152,9 @@ if(STARFOX_BUILD_TESTS)
     add_test(NAME starfox_dxr_stub_tests COMMAND starfox_dxr_stub_tests)
 
     add_executable(starfox_coop_replay_tests tests/coop_replay_tests.cpp)
+    add_executable(starfox_all_range_tests tests/all_range_tests.cpp)
+    target_link_libraries(starfox_all_range_tests PRIVATE starfox_core)
+    add_test(NAME starfox_all_range_tests COMMAND starfox_all_range_tests)
     target_include_directories(starfox_coop_replay_tests PRIVATE include)
     target_compile_features(starfox_coop_replay_tests PRIVATE cxx_std_20)
     add_test(NAME starfox_coop_replay_tests COMMAND starfox_coop_replay_tests)

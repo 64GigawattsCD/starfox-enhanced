@@ -4,6 +4,16 @@ enable_testing()
 find_package(Threads REQUIRED)
 get_filename_component(STARFOX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 
+add_executable(starfox_fork_all_range_tests
+    "${STARFOX_ROOT}/tests/all_range_tests.cpp"
+    "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/math.cpp"
+    "${STARFOX_ROOT}/src/assets/rom.cpp"
+    "${STARFOX_ROOT}/src/timing/fixed_step.cpp")
+target_include_directories(starfox_fork_all_range_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_all_range_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_all_range_tests COMMAND starfox_fork_all_range_tests)
+
 # Exercise the real upstream timing/input/interpolation tests without SDL,
 # cartridge data, generated shaders, downloads, or a complete game build.
 add_executable(starfox_fork_timing_tests
