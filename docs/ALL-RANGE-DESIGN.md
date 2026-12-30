@@ -366,3 +366,26 @@ Standalone input streams are still
 ALL_RANGE_V1 for movement and ALL_RANGE_BOSS_V1 for combat; controls alone do not
 carry the terrain grid. The initial world comes from --terrain-hills or a saved
 checkpoint. These are not self-contained terrain replay files.
+
+## Arena presentation interpolation
+
+Standalone and campaign arena presentation keep adjacent simulation snapshots
+outside the saved game. Pilot positions, shortest-arc yaw, pitch/bank and moving
+walker geometry blend between 20 Hz ticks. Continuing projectiles blend only
+when their slot, owner, lifetime and velocity describe the same shot. Spawned,
+removed or reused slots use current state. HUD, damage, outcomes and saves
+always use the authoritative simulation state.
+
+Walker centers follow the terrain triangle at their interpolated X/Z; other
+vehicles retain terrain clearance. A vehicle-mode change, inactive pilot or
+large relocation snaps that pilot while allowing its partner to blend. Scene
+changes, loads, same-tick state changes, skipped history, terrain changes and
+pause discard history. Campaign catch-up that skips multiple arena ticks snaps
+to the current frame. This is presentation smoothing, not a higher physics rate
+or transformation morphing.
+
+Finite standalone captures default to the current tick for stable comparisons.
+Use --capture-alpha 0..1000 with --capture and a finite tick limit or replay to
+sample the preceding/current pair explicitly; 500 captures the midpoint.
+This diagnostic option changes the final picture only. It does not change
+recordings, simulation ticks or saved state.

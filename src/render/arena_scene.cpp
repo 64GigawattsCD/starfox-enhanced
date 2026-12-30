@@ -3,6 +3,7 @@
 #include "starfox/render/walker_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
 #include <stdexcept>
+#include <cmath>
 namespace starfox::render {
 namespace {
 assets::Shape arena_grid() {
@@ -33,9 +34,11 @@ ArenaScene::ArenaScene(const assets::RomImage& rom,const assets::SymbolMap& symb
  :ship_(assets::ShapeDecoder{rom,symbols}.decode_by_name(symbols,"P1SHPARWING")),grid_(arena_grid()),
   sentry_(arena_crystal(120,8)),laser_(arena_crystal(8,14)),enemy_shot_(arena_crystal(10,9)),text_(rom,symbols) {}
 void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::ArenaCombatState* combat,
- const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view) const {
+ const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view,const ArenaVisualState* visual) const {
  if(split.width()!=448 || split.height()!=192 || split.draw_scale()!=1 || split.command_buffer())
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
+        const auto& poses=visual?visual->flight:flight;
+        const auto* render_combat=visual && visual->combat?&*visual->combat:combat;
         std::array<assets::Shape,2> walkers;
         std::vector<ArenaTerrainPatch> ground;
         std::vector<render::AllRangeInstance> actors;
@@ -45,22 +48,33 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             for(unsigned i=0;i<ground.size();++i) actors.push_back({&ground[i].shape,200+i,ground[i].position});
         }
         for(unsigned p=0;p<2;++p) if(flight.pilots[p].active) {
-            auto pose=flight.pilots[p];const bool airborne=pose.vehicle==simulation::ArenaVehicle::flight;
+            auto pose=poses.pilots[p];const bool airborne=pose.vehicle==simulation::ArenaVehicle::flight;
             if(!airborne) pose.pitch=0; // Aiming must not lift the walker's feet off the floor.
-            if(!airborne) walkers[p]=walker_model(flight.pilots[p],flight.ticks,trig,p);
+            if(!airborne) {
+                walkers[p]=walker_model(flight.pilots[p],flight.ticks,trig,p);
+                if(visual && visual->previous && visual->blend_pilot[p]) {
+                    const auto old=walker_model(visual->previous->pilots[p],visual->previous->ticks,trig,p);
+                    for(unsigned i=0;i<walkers[p].vertices.size();++i) {
+                        auto& v=walkers[p].vertices[i];const auto& a=old.vertices[i];
+                        v.x=static_cast<int>(std::lround(a.x+(v.x-a.x)*visual->alpha));
+                        v.y=static_cast<int>(std::lround(a.y+(v.y-a.y)*visual->alpha));
+                        v.z=static_cast<int>(std::lround(a.z+(v.z-a.z)*visual->alpha));
+                    }
+                }
+            }
             actors.push_back(render::all_range_pilot_instance(airborne?ship_:walkers[p],p+1,pose));
         }
         if(combat) {
             if((*combat).boss_health) actors.push_back({&sentry_,4,simulation::ArenaCombat::sentry_position(flight.terrain)});
             unsigned id=10;
-            for(const auto& shot:(*combat).shots) {
+            for(const auto& shot:render_combat->shots) {
                 if(shot.life) actors.push_back({shot.owner==2?&enemy_shot_:&laser_,id,shot.position});
                 ++id;
             }
         }
         for(unsigned p=0;p<2;++p) {
             render::Framebuffer view(224,192);
-            const auto prepared=render::prepare_all_range_view(flight.pilots[p],actors,trig,&flight.terrain);
+            const auto prepared=render::prepare_all_range_view(poses.pilots[p],actors,trig,&flight.terrain);
             if(draw_view) draw_view(prepared,view,p);else draw_all_range_view(prepared,view);
             const auto mode=flight.pilots[p].vehicle;
             const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":

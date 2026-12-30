@@ -27,8 +27,8 @@ namespace starfox::app {
 namespace {
 struct Options {
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
-    unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{};
-    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{};
+    unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
+    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, sample_capture{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -41,7 +41,7 @@ Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
         "[--boss --require-clear] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
-        "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--stalls] [--pause-at-frame N --pause-frames N]");
+        "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
         const std::string_view option=argv[index];
@@ -62,6 +62,7 @@ Options parse(int argc,char** argv) {
             else if (option=="--replay") options.replay=value;
             else if (option=="--record") options.record=value;
             else if (option=="--capture") options.capture=value;
+            else if (option=="--capture-alpha") {options.capture_alpha=number(value,0,1000);options.sample_capture=true;}
             else if (option=="--save") options.save=value;
             else if (option=="--load") options.load=value;
             else if (option=="--lifecycle-captures") options.lifecycle_captures=value;
@@ -87,6 +88,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("hidden arena runs must be finite");
     if ((options.stalls || options.pause_at) && !options.ticks && options.replay.empty())
         throw std::invalid_argument("arena timing faults require a finite test");
+    if(options.sample_capture && (options.capture.empty() || (!options.ticks && options.replay.empty())))
+        throw std::invalid_argument("capture-alpha requires a finite run and capture path");
     return options;
 }
 struct Surface {
@@ -262,6 +265,8 @@ int run_all_range_desktop(int argc,char** argv) try {
     std::array<unsigned,2> downs{},respawns{};
     std::array<bool,4> pending_capture{},captured{};
     const bool live_retry=options.boss && !options.ticks && replay.empty() && !recording.is_open();
+    render::ArenaPresentation presentation;
+    presentation.observe(current(),options.boss?&combat.state():nullptr);
     auto previous=SDL_GetTicksNS();
     while(running) {
         const auto started=SDL_GetTicksNS();
@@ -301,12 +306,13 @@ int run_all_range_desktop(int argc,char** argv) try {
             elapsed=std::chrono::nanoseconds{now-before};
             if(options.stalls && frame%73==0) elapsed=std::chrono::milliseconds{200};
         }
+        double render_alpha=1;
         const auto before_pause=current();
         const auto combat_before_pause=combat.state();
         if(paused || scheduled_pause) {
             ++paused_frames;clock.reset();surface.input.discard_pending_actions();
         } else {
-            const auto batch=clock.advance(elapsed);
+            const auto batch=clock.advance(elapsed);render_alpha=batch.interpolation_alpha;
             for(unsigned step=0;step<batch.simulation_steps;++step) {
                 if((options.ticks && current().ticks>=options.ticks)
                     || (recording.is_open() && current().ticks>=100000)) break;
@@ -331,12 +337,16 @@ int run_all_range_desktop(int argc,char** argv) try {
                     }
                 }
                 else flight.tick(controls,trig);
+                presentation.observe(current(),options.boss?&combat.state():nullptr,retries);
             }
         }
         if((paused || scheduled_pause) && (current()!=before_pause || combat.state()!=combat_before_pause))
             throw std::runtime_error("arena pause changed simulation state");
+        presentation.observe(current(),options.boss?&combat.state():nullptr,retries,paused || scheduled_pause);
+        if(options.ticks && current().ticks>=options.ticks)render_alpha=options.capture_alpha/1000.;
+        const auto visual=presentation.sample(render_alpha);
         scene.draw(current(),options.boss?&combat.state():nullptr,trig,split,paused || scheduled_pause,
-            live_retry?"R/START TO RETRY":"",[&](const auto& view,auto& target,unsigned pilot) {surface.draw(view,target,pilot,options.gpu);});
+            live_retry?"R/START TO RETRY":"",[&](const auto& view,auto& target,unsigned pilot) {surface.draw(view,target,pilot,options.gpu);},&visual);
         render::expand_rgba(split,rgba);
         check(SDL_UpdateTexture(surface.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(surface.renderer));check(SDL_RenderTexture(surface.renderer,surface.texture,nullptr,nullptr));

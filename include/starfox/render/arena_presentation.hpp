@@ -1,0 +1,24 @@
+#pragma once
+#include "starfox/simulation/arena_combat.hpp"
+#include <optional>
+namespace starfox::render {
+struct ArenaVisualState {
+    simulation::AllRangeState flight;
+    std::optional<simulation::ArenaCombatState> combat;
+    std::optional<simulation::AllRangeState> previous;
+    std::array<bool,2> blend_pilot{};
+    double alpha{1};
+};
+// Presentation-owned history. Never saved or fed back to simulation. Missed
+// ticks, changed scene identity and discontinuities discard interpolation.
+class ArenaPresentation {
+public:
+    void observe(const simulation::AllRangeState&,const simulation::ArenaCombatState* = nullptr,
+                 std::uint64_t scene=0,bool snap=false);
+    [[nodiscard]] ArenaVisualState sample(double alpha) const;
+private:
+    std::optional<simulation::AllRangeState> current_,previous_;
+    std::optional<simulation::ArenaCombatState> combat_,previous_combat_;
+    std::uint64_t scene_{};
+};
+}

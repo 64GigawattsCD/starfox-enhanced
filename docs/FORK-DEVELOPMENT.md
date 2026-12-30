@@ -1356,3 +1356,17 @@ terrain-pack-core-check.log, terrain-pack-route-check.log and
 terrain-pack-legacy-encoding.log. Checks were hidden and silent. This adds
 terrain authoring to the fixed sentry adapter; arbitrary arena encounters,
 transformation polish and the full mechanics/campaign goals remain open.
+
+Arena interpolation now keeps render-only adjacent snapshots for pilot poses,
+walker articulation and continuing owned shots. Discontinuities snap; terrain
+clearance is sampled at the interpolated position. The full desktop build and
+all 20 baseline suites pass. arena-interpolation/receipt.json records distinct
+previous/midpoint/current captures with identical saved state. Midpoint frames
+match software/GPU and 30/60/120/240 FPS, pause/stalls and checkpoint resume.
+Flat motion retains e0ddb011428baa2d and terrain motion ee6c62a4b66453dc; default
+current-frame captures match their earlier receipts exactly. The authored
+terrain campaign clears through both desktop window backends with eight
+matching checkpoints and final a7a80ebaebf45643, in
+arena-interpolation-campaign/receipt.json. Build/test logs use the
+arena-interpolation prefix. This does not add transformation morphing,
+uncapped presentation or human handling acceptance.

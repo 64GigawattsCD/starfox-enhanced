@@ -8487,6 +8487,7 @@ int main(int argc, char** argv) {
             rom, symbols, initial_map, initial_ex_save, true};
         if(campaign_pack && campaign_pack->route) game.configure_campaign_route(*campaign_pack->route);
         std::unique_ptr<starfox::render::ArenaScene> campaign_arena_scene;
+        starfox::render::ArenaPresentation campaign_arena_presentation;
         starfox::render::Framebuffer campaign_arena_frame(448,192);
         startup_trace->mark("simulation ready; preparing presentation");
 #if defined(STARFOX_UWP)
@@ -12505,8 +12506,12 @@ int main(int argc, char** argv) {
                     std::cerr<<"campaign-arena presentation=software split=448x192\n";
                 }
                 const auto& arena=game.campaign_arena()->state();
+                const bool snap_arena=game.paused() || exit_confirmation || state_slot_window;
+                campaign_arena_presentation.observe(arena.flight,&arena,game.scene_revision(),snap_arena);
+                const auto arena_alpha=(snap_arena || coop_replay_finished)?1.:game.logic_interpolation_alpha(raster_batch.phase_fraction);
+                const auto arena_visual=campaign_arena_presentation.sample(arena_alpha);
                 campaign_arena_scene->draw(arena.flight,&arena,trigonometry,campaign_arena_frame,game.paused(),
-                    arena.clear_tick?"START TO CONTINUE":"START TO RETRY");
+                    arena.clear_tick?"START TO CONTINUE":"START TO RETRY",{},&arena_visual);
                 if(exit_confirmation || state_slot_window) {
                     text_renderer.draw_ascii(exit_confirmation?(library_confirmation?"CAMPAIGNS?":"EXIT GAME?"):"SAVE SLOT "+std::to_string(state_slot),
                         176,110,campaign_arena_frame,14,0);

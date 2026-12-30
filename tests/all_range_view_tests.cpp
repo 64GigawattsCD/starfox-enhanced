@@ -1,4 +1,5 @@
 #include "starfox/render/all_range_view.hpp"
+#include "starfox/render/arena_presentation.hpp"
 #include "starfox/render/walker_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
 #include <limits>
@@ -134,7 +135,73 @@ void terrain_checks(const simulation::TrigTables& trig,const char* capture=nullp
         render::write_bmp(image,capture);
     }
 }
+void presentation_checks() {
+    render::ArenaPresentation view;
+    auto before=simulation::AllRangeFlight{}.state();
+    before.pilots[0].yaw=65500;before.pilots[1].yaw=36;
+    auto after=before;++after.ticks;
+    after.pilots[0].position[0]+=20*256;after.pilots[1].position[2]-=12*256;
+    after.pilots[0].yaw=36;after.pilots[1].yaw=65500;
+    view.observe(before);view.observe(after);
+    const auto half=view.sample(.5);
+    require(half.flight.pilots[0].position[0]==before.pilots[0].position[0]+10*256
+        && half.flight.pilots[1].position[2]==before.pilots[1].position[2]-6*256,
+        "pilot interpolation lost independent motion");
+    require(half.flight.pilots[0].yaw==0 && half.flight.pilots[1].yaw==0,"yaw interpolation crossed the long arc");
+    require(view.sample(1).flight==after && view.sample(2).flight==after,"current endpoint changed");
+    require(view.sample(-1).flight.pilots==before.pilots,"previous endpoint changed");
+    rejects([&]{static_cast<void>(view.sample(std::numeric_limits<double>::quiet_NaN()));});
+    view.observe(after);require(view.sample(.5).flight==half.flight,"same-frame observation discarded history");
+    auto snap_check=[&](auto changed,std::uint64_t scene=0,bool snap=false) {
+        view.observe(before, nullptr,0,true);view.observe(changed,nullptr,scene,snap);
+        require(view.sample(.5).flight==changed,"discontinuity interpolated stale history");
+    };
+    auto changed=after;changed.ticks+=2;snap_check(changed);
+    changed=before;changed.pilots[0].position[0]+=256;snap_check(changed);
+    changed=after;changed.terrain.elevations[0]=10;snap_check(changed);
+    snap_check(after,1);snap_check(after,0,true);
+    view.observe(after);require(view.sample(0).flight==after,"unpause moved back into old history");
+    for(unsigned kind=0;kind<3;++kind) {
+        changed=after;
+        if(kind==0)changed.pilots[0].active=false;
+        if(kind==1)changed.pilots[0].vehicle=simulation::ArenaVehicle::landing;
+        if(kind==2)changed.pilots[0].position[0]+=200*256;
+        view.observe(before,nullptr,0,true);view.observe(changed);
+        const auto sample=view.sample(.5);
+        require(sample.flight.pilots[0]==changed.pilots[0] && !sample.blend_pilot[0]
+            && sample.blend_pilot[1],"one pilot discontinuity affected the partner");
+    }
+    auto dead=before;dead.pilots[0].active=false;
+    view.observe(dead,nullptr,0,true);view.observe(after);
+    require(!view.sample(.5).blend_pilot[0],"respawn interpolated from dead position");
+    before.terrain.elevations[40]=512;
+    before.pilots[0].vehicle=simulation::ArenaVehicle::walker;
+    before.pilots[0].position={-32*256,before.terrain.surface_y(-32*256,0)-24*256,0};
+    after=before;++after.ticks;after.pilots[0].position[0]=32*256;
+    after.pilots[0].position[1]=after.terrain.surface_y(32*256,0)-24*256;
+    view.observe(before,nullptr,0,true);view.observe(after);
+    require(view.sample(.5).flight.pilots[0].position[1]==-536*256,"walker interpolation cut through triangle ridge");
+    before.pilots[0].vehicle=after.pilots[0].vehicle=simulation::ArenaVehicle::flight;
+    view.observe(before,nullptr,0,true);view.observe(after);
+    require(view.sample(.5).flight.pilots[0].position[1]<=-536*256,"interpolated flight went below ground");
+    simulation::ArenaCombatState old,newer;old.flight=before;newer.flight=after;
+    old.shots[0]={{0,-100*256,0},{0,0,100*256},10,0};
+    newer.shots[0]=old.shots[0];--newer.shots[0].life;newer.shots[0].position[2]+=100*256;
+    newer.shots[1]={{1,2,3},{0,0,100*256},10,1}; // newly spawned
+    old.shots[2]=old.shots[0]; // removed this tick
+    old.shots[3]=old.shots[0];newer.shots[3]=newer.shots[0];newer.shots[3].owner=1;
+    old.shots[4]=old.shots[0];newer.shots[4]=newer.shots[0];newer.shots[4].position[0]=100;
+    const auto saved_old=old,saved_new=newer;
+    view.observe(old.flight,&old,0,true);view.observe(newer.flight,&newer);
+    const auto shots=view.sample(.5);
+    require(shots.combat->shots[0].position[2]==50*256,"continuing shot not interpolated");
+    for(unsigned i=1;i<5;++i)require(shots.combat->shots[i]==newer.shots[i],"spawned, removed or reused shot interpolated");
+    require(shots.combat->flight==shots.flight,"visual combat flight disagrees with pilot view");
+    require(old==saved_old && newer==saved_new,"presentation mutated simulation input");
+    view.observe(after,nullptr);require(!view.sample(.5).previous,"combat-mode change retained history");
+}
 void checks(const simulation::TrigTables& trig,const char* terrain_capture=nullptr) {
+    presentation_checks();
     terrain_checks(trig,terrain_capture);
     auto shape=marker();
     simulation::AllRangeFlight flight;
