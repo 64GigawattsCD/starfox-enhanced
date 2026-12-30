@@ -1,0 +1,116 @@
+"""Reproducible offline variations of authored encounters; no asset access."""
+import argparse
+import copy
+import hashlib
+import json
+from pathlib import Path
+from project import require, obj, integer, ident, validate, load
+
+GENERATOR='native-variation'
+VERSION=1
+
+def validate_options(options):
+    obj(options,'placement_radius wait_percent route_exits','generation.options')
+    integer(options['placement_radius'],0,512,'generation.options.placement_radius')
+    integer(options['wait_percent'],0,50,'generation.options.wait_percent')
+    require(type(options['route_exits']) is bool,'generation.options.route_exits','expected boolean')
+
+def validate_metadata(metadata):
+    obj(metadata,'generator version seed source_sha256 options','generation')
+    require(metadata['generator']==GENERATOR,'generation.generator','unsupported generator')
+    integer(metadata['version'],VERSION,VERSION,'generation.version')
+    integer(metadata['seed'],0,2**32-1,'generation.seed')
+    digest=metadata['source_sha256']
+    require(type(digest) is str and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
+            'generation.source_sha256','expected lowercase SHA-256 digest')
+    validate_options(metadata['options'])
+
+def source_digest(project):
+    return hashlib.sha256(json.dumps(project,sort_keys=True,separators=(',',':'),ensure_ascii=True).encode('ascii')).hexdigest()
+
+def draw(seed, key, low, high):
+    # Stable, domain-separated choices, independent of Python's random module,
+    # list ordering and which other option groups are enabled. This is content
+    # variation, not a security primitive. Rejection avoids modulo bias.
+    width=high-low+1
+    limit=(1<<256)-((1<<256)%width)
+    counter=0
+    while True:
+        payload=json.dumps([GENERATOR,VERSION,seed,key,counter],separators=(',',':')).encode('ascii')
+        value=int.from_bytes(hashlib.sha256(payload).digest(),'big')
+        if value<limit:return low+value%width
+        counter+=1
+
+def generate(source, campaign_id, seed, options):
+    validate(source);ident(campaign_id,'id')
+    require(campaign_id!=source['id'],'id','use a distinct generated campaign ID to isolate saves')
+    require('generation' not in source,'generation','start from the original authoring project, not an existing variation')
+    metadata={'generator':GENERATOR,'version':VERSION,'seed':seed,
+              'source_sha256':source_digest(source),'options':copy.deepcopy(options)}
+    validate_metadata(metadata)
+    require(any(options.values()),'generation.options','enable at least one variation option')
+    result=copy.deepcopy(source);result['id']=campaign_id;result['revision']=1
+    result['generation']=metadata
+    changes=[]
+    def change(container, field, value, where):
+        old=container[field]
+        if old!=value:
+            container[field]=value
+            changes.append({'target':where,'field':field,'before':old,'after':value})
+    radius=options['placement_radius']
+    if radius:
+        for program in result.get('map_programs',[]):
+            for command in program['commands']:
+                if command['op'] not in ('spawn-native','spawn-path','spawn-path-boss','spawn-boss-component'):continue
+                for axis in ('x','y'):
+                    where=['map_programs',program['id'],command['id']]
+                    value=command[axis]+draw(seed,where+[axis],-radius,radius)
+                    change(command,axis,max(-32768,min(32767,value)),where)
+    percent=options['wait_percent']
+    if percent:
+        for program in result.get('programs',[]):
+            for command in program['commands']:
+                if command['op']!='wait' or command['ticks']==0:continue
+                where=['programs',program['id'],command['id']]
+                delta=command['ticks']*percent//100
+                # Preserve positive waits and the byte-sized native operand.
+                value=draw(seed,where+['ticks'],max(1,command['ticks']-delta),min(255,command['ticks']+delta))
+                change(command,'ticks',value,where)
+    if options['route_exits']:
+        require('native-route' in result['required_mechanics'],'generation.options.route_exits','requires native-route')
+        for mission in result['missions']:
+            # Permuting destinations preserves each adjacency multiset, hence
+            # reachability and a path to an ending. Keep clear fallback fixed.
+            names=sorted(name for name in mission['exits'] if name!='clear')
+            targets=[mission['exits'][name] for name in names]
+            for index in range(len(targets)-1,0,-1):
+                other=draw(seed,['missions',mission['id'],'exits',index],0,index)
+                targets[index],targets[other]=targets[other],targets[index]
+            for name,target in zip(names,targets):
+                change(mission['exits'],name,target,['missions',mission['id'],'exits'])
+    validate(result)
+    changes.sort(key=lambda c:(c['target'],c['field']))
+    return result,{'generation':metadata,'campaign':campaign_id,'changes':changes,
+                   'validation':'structural only; compile and playtest before distribution'}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source',type=Path)
+    parser.add_argument('output',type=Path,help='New directory for project.json and report.json')
+    parser.add_argument('--id',required=True)
+    parser.add_argument('--seed',required=True,type=int)
+    parser.add_argument('--placement-radius',type=int,default=0)
+    parser.add_argument('--wait-percent',type=int,default=0)
+    parser.add_argument('--route-exits',action='store_true')
+    args=parser.parse_args()
+    try:
+        require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
+        result,report=generate(load(args.source),args.id,args.seed,
+            dict(placement_radius=args.placement_radius,wait_percent=args.wait_percent,route_exits=args.route_exits))
+        args.output.mkdir(parents=True,exist_ok=False)
+        for name,value in [('project',result),('report',report)]:
+            (args.output/(name+'.json')).write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8')
+        print(f"Generated {args.id}: {len(report['changes'])} edits; seed {args.seed}")
+    except (OSError,ValueError) as error:parser.exit(1,str(error)+'\n')
+
+if __name__=='__main__':main()

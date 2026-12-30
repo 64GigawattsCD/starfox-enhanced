@@ -57,7 +57,12 @@ def validate(project):
         keys += ' map_programs'
     if 'dialogue' in project:
         keys += ' dialogue'
+    if 'generation' in project:
+        keys += ' generation'
     obj(project, keys, "project")
+    if 'generation' in project:
+        from variation import validate_metadata
+        validate_metadata(project['generation'])
     require(project["format_version"] == VERSION and type(project["format_version"]) is int,
             "format_version", "unsupported project version")
     ident(project["id"], "id")

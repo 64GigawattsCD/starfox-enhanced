@@ -573,3 +573,34 @@ Software and GPU desktop runs match all nine checkpoints through 827, final
 state 7cb475dcc70345d0, with no checkpoint or path-dispatch errors. Receipt:
 components-serial-desktop/receipt.json. Both renderers clear the full series;
 tests are hidden and silent. No runtime change was needed for this handoff.
+
+### Seeded offline authoring variations
+
+tools/campaign/variation.py introduces native-variation version 1. Generation
+records its seed, independent option values and canonical source digest in the
+editable project, and writes a before/after report. Placement varies authored
+spawn X/Y; timing varies positive path waits; route-outcome permutation preserves
+each mission's adjacency multiset and clear fallback. Imported source records,
+objectives, health, actor order and asset bindings remain unchanged. This uses
+the existing authoring adapters, without changing runtime RNG or Original.
+
+Five asset-free tests cover the fixed version-1 choice vector, repeatability,
+source preservation, option independence, list-order stability, bounds and graph
+validity across 32 seeds, editor undo/save provenance, and invalid metadata/input
+rejection. The baseline has expanded to 16 passing tests; the variation suite
+also passes after its editor and fixed-vector checks were added. Existing-output
+CLI rejection returns 1 as expected, without replacing generated files.
+
+Seed 42 with radius 64 and wait variation 25% changes 23 fields of the serial
+paired-boss example. Repeated generation reproduces the project, report and
+1301-byte pack exactly. Its native two-player run clears at 821, with 636
+both-alive ticks, 386 independent-input ticks, two completed pairs and 249
+aggregate-meter checks; final state ae21acb47cf62382. Software/GPU agree at all
+nine checkpoints, final state 6b4a53360c2c3950, with no checkpoint or path errors.
+Receipts: variation-seed-42/{report.json,native.log,desktop/receipt.json} and
+variation-baseline.log. All gameplay tests are hidden and silent.
+
+Route permutation is structurally tested across seeds, not a claim that every
+generated route/content combination is playable. This is an editable variation
+pass, not full G06/G08 acceptance: enemy/pickup selection, difficulty budgets,
+campaign construction and broader seed playtests still need implementation.

@@ -39,6 +39,18 @@ The native probe can require the full series with `--observe-boss-components
 BOSS_A_1,BOSS_A_1 --component-groups 2 --require-clear`.
 The reusable JSON fragments below are also available independently.
 
+To make a reproducible placement/timing variation of an authored project:
+
+```text
+python tools/campaign/variation.py SOURCE/project.json NEW-VARIATION --id ex-seed-42 --seed 42 --placement-radius 64 --wait-percent 25
+python tools/campaign/editor.py NEW-VARIATION/project.json
+```
+
+The original remains unchanged. The generated project records its seed, generator
+version, options and source digest; report.json lists the edits. Add --route-exits
+to permute existing named route outcomes without changing graph reachability.
+Review and preview the generated content before distributing a compiled pack.
+
 These JSON files contain newly authored commands, not game assets. Load one with
 the editor's Authored paths / Load program file, then validate and apply. Compile
 against the existing companion to check native symbols and available slot space.

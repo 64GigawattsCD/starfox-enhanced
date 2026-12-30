@@ -611,3 +611,48 @@ damage/attacks, aggregate HUD and save restoration after one dead component is
 removed. The second pair starts without an added cleanup delay and requires
 fresh death signals. These adapters do not attach parts
 to a parent, implement invulnerable cores, or provide arbitrary component counts.
+
+## Seeded offline variations
+
+`tools/campaign/variation.py SOURCE.json NEW-DIRECTORY --id NEW-ID --seed 42
+--placement-radius 64 --wait-percent 25 --route-exits` produces an editable
+project.json and a before/after report.json. Choose a distinct campaign ID for
+each variation to isolate its progression. The output directory must not exist.
+Open the generated project in the editor, compile it against the same local
+companion, and preview normally. Generation itself reads no ROM or companion.
+
+All option groups default off; enable at least one:
+
+- placement-radius (0–512) varies X/Y of authored encounter spawns, including
+  authored/native bosses, within the requested radius and signed native bounds.
+  It retains Z, spawn order/delay, IDs, models, paths, health and objectives.
+- wait-percent (0–50) varies positive authored path waits within that percentage
+  of their original value, rounding the allowed delta down. Waits remain 1–255;
+  zero waits remain zero, and validated yielding loops stay yielding.
+- route-exits permutes explicit native outcome destinations within each mission,
+  retaining the clear fallback. Each adjacency multiset stays identical, so
+  existing reachability and paths to endings are preserved. It does not invent
+  missions, exits or a new graph, or randomize the content of imported records.
+
+Generated projects add optional `generation` metadata: generator
+`native-variation`, version 1, unsigned 32-bit seed, canonical source-project
+SHA-256 and the complete options object (`placement_radius`, `wait_percent`,
+`route_exits`). Validation rejects unknown versions and malformed settings.
+The original project is unchanged; start from it when selecting another seed.
+Stacking a new generation pass on an existing variation is rejected. Manual
+editor changes retain the generation provenance; that metadata describes the
+starting variation, not a guarantee that later edits still reproduce it.
+
+Version 1 derives each choice from a SHA-256 digest of its generator/version,
+seed, stable entity/field key and rejection counter, encoded as compact ASCII
+JSON. Bounded rejection selects an integer without depending on Python's random
+module. Independent option groups and unrelated list reordering do not change
+an entity's choices. The report records every actual edit. Compiled packs retain
+their existing format; seed provenance lives in the editable project/report,
+while pack identity continues to bind compatible runtime checkpoints.
+
+Validation establishes structure and operand bounds, not playability of every
+seed. Placements can still create poor encounters; review and playtest generated
+content. The tested seed-42 two-pair stage clears with two players. Enemy/pickup
+type selection, difficulty budgets, arbitrary boss construction, whole-campaign
+generation and randomizer UI remain separate work.
