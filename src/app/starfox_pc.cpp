@@ -7948,10 +7948,14 @@ int main(int argc, char** argv) {
         bool startup_fullscreen = false;
         bool startup_leia=false;
         std::optional<starfox::campaign::Pack> campaign_pack;
+        bool resume_campaign{};
         std::vector<const char*> launch_args;
         for (int index = 1; index < argc; ++index) {
             if (std::string_view{argv[index]} == "--fullscreen") {
                 startup_fullscreen = true;
+            } else if(std::string_view(argv[index])=="--resume") {
+                if(resume_campaign) throw std::runtime_error("Duplicate --resume option");
+                resume_campaign=true;
             } else if(std::string_view(argv[index])=="--campaign") {
                 if(campaign_pack || index+1>=argc) throw std::runtime_error("Expected one campaign pack path");
 #if (defined(_WIN32) && !defined(STARFOX_UWP)) || (defined(__linux__) && !defined(__ANDROID__))
@@ -7968,6 +7972,8 @@ int main(int argc, char** argv) {
                 launch_args.push_back(argv[index]);
             }
         }
+        if(resume_campaign && (!campaign_pack || !campaign_pack->route))
+            throw std::runtime_error("--resume requires a routed --campaign pack");
         // UWP resolves SDL_GetPrefPath through WinRT LocalState.  Querying it
         // before SDL's platform bootstrap is complete can abort activation on
         // Xbox even though desktop Win32 happens to tolerate the same order.
@@ -10098,6 +10104,90 @@ int main(int argc, char** argv) {
         float leia_effect_seconds{};
         std::unordered_map<unsigned,std::vector<std::uint8_t>> leia_backdrops;
 #endif
+        const auto save_runtime_state = [&](const std::filesystem::path& path) {
+            starfox::state::Writer out;
+            std::vector<std::array<std::uint32_t,3>> apu, msu;
+            for (const auto& w : pending_audio_writes) apu.push_back({w.port,w.value,w.clock_offset});
+            for (const auto& w : pending_msu_writes) msu.push_back({w.address,w.value,w.clock_offset});
+            out(game.save_state(), audio.save_state(), apu, msu,
+                audio_video_phases, source_logic_frames,environment_clock.ticks());
+            starfox::state::write_atomic(path,
+                starfox::state::pack(0x52554e01U, state_rom_crc, out.bytes()));
+        };
+        const auto load_runtime_state = [&](const std::filesystem::path& path) {
+            const auto bytes = starfox::state::read_file(path);
+            starfox::state::Reader in{starfox::state::unpack(bytes, 0x52554e01U, state_rom_crc)};
+            std::vector<std::uint8_t> game_bytes, audio_bytes;
+            std::vector<std::array<std::uint32_t,3>> apu, msu;
+            std::uint8_t phases{}; std::uint64_t logic_frames{};
+            in(game_bytes, audio_bytes, apu, msu, phases, logic_frames);
+            std::optional<std::uint64_t> saved_environment_ticks;
+            if(!in.empty()) {
+                std::uint64_t ticks{};in(ticks);
+                if(ticks>(std::uint64_t{1}<<48)) throw std::runtime_error{"Invalid saved environment clock"};
+                saved_environment_ticks=ticks;
+            }
+            in.finish();
+            if (phases >= 3) throw std::runtime_error{"Invalid saved audio phase"};
+            std::vector<starfox::simulation::ApuPortWrite> apu_writes;
+            std::vector<starfox::simulation::MsuRegisterWrite> msu_writes;
+            for (const auto& w : apu) {
+                if (w[0] > 3 || w[1] > 255) throw std::runtime_error{"Invalid saved APU command"};
+                apu_writes.push_back({static_cast<std::uint8_t>(w[0]),static_cast<std::uint8_t>(w[1]),w[2]});
+            }
+            for (const auto& w : msu) {
+                if (w[0] < 0x2000 || w[0] > 0x2007 || w[1] > 255) throw std::runtime_error{"Invalid saved MSU command"};
+                msu_writes.push_back({static_cast<std::uint16_t>(w[0]),static_cast<std::uint8_t>(w[1]),w[2]});
+            }
+            auto restored = game.restored_state(game_bytes);
+            auto restored_audio = audio.prepare_state(audio_bytes);
+            auto swap_workspace = game.make_swap_workspace();
+            audio.commit_state(std::move(restored_audio));
+            game.swap_state(*restored, *swap_workspace);
+            window.reset_temporal_history();
+#if defined(STARFOX_DISPLAYXR)
+            leia_history.reset();leia_scene.reset();
+#endif
+            // The restored atlas can differ even when its
+            // background ID matches the scene being replaced.
+            environment_cached_id=0;
+            backdrop_palette_region_key=0;
+            const auto restored_frame=game.map().read_native_word(game_frame_address);
+            environment_clock.restore(restored_frame,game.scene_revision(),
+                saved_environment_ticks.value_or(restored_frame));
+            pending_audio_writes = std::move(apu_writes);
+            pending_msu_writes = std::move(msu_writes);
+            audio_video_phases = phases; source_logic_frames = logic_frames;
+            previous = current = capture();
+            previous_camera = current_camera = capture_camera();
+            previous_view_float = current_view_float = capture_view_float();
+            previous_raster_motion = current_raster_motion = capture_raster_motion();
+            previous_oam = current_oam = game.map().ppu_state().oam;
+            previous_cockpit_roll = current_cockpit_roll = game.map().read_native_word(hud_rotation_address);
+            previous_circle = current_circle = game.circle_effect_state();
+            previous_window_wipe = current_window_wipe = game.window_wipe_state();
+            mode2_background_valid = cartridge_layer_valid = false;
+            if (presentation_history) presentation_history.emplace();
+            raster_clock.reset(); realtime_raster_clock.reset();
+            raster_timestamp = std::chrono::steady_clock::now(); last_phase_fraction = 0;
+            input.reset(); for (auto& latch : secondary_inputs) latch.reset();
+            ex_mouse_input = {}; launch_wipe_reveal_frames = 0;
+            suppress_state_input = true;
+        };
+        const auto campaign_checkpoint_path=data_directory / "campaign-checkpoint.sfe";
+        if(resume_campaign) {
+            load_runtime_state(campaign_checkpoint_path);
+            resume_campaign=false;
+            if(!coop_replay.empty()) {
+                if(source_logic_frames>=coop_replay.size())
+                    throw std::runtime_error("Replay has no remaining input after checkpoint");
+                coop_replay_tick=static_cast<std::size_t>(source_logic_frames);
+                if(coop_replay_tick) coop_previous=coop_replay[coop_replay_tick-1];
+            }
+            std::cerr<<"campaign-resumed mission="<<game.campaign_mission()<<" clears="<<game.campaign_clears()
+                <<" tick="<<source_logic_frames<<'\n';
+        }
+        auto checkpoint_clears=game.campaign_clears();
         starfox::timing::LiveFpsCounter live_fps{
             std::chrono::milliseconds{250}};
         live_fps.reset(raster_timestamp, game.presentation_fps());
@@ -10363,75 +10453,11 @@ int main(int argc, char** argv) {
                             state_navigation.reset(bindings.sample_fixed_gamepad_navigation(gamepad, true));
                             input.reset();
                         } else if (event.key.scancode == SDL_SCANCODE_F1) {
-                            starfox::state::Writer out;
-                            std::vector<std::array<std::uint32_t,3>> apu, msu;
-                            for (const auto& w : pending_audio_writes) apu.push_back({w.port,w.value,w.clock_offset});
-                            for (const auto& w : pending_msu_writes) msu.push_back({w.address,w.value,w.clock_offset});
-                            out(game.save_state(), audio.save_state(), apu, msu,
-                                audio_video_phases, source_logic_frames,environment_clock.ticks());
-                            starfox::state::write_atomic(state_slot_path(),
-                                starfox::state::pack(0x52554e01U, state_rom_crc, out.bytes()));
+                            save_runtime_state(state_slot_path());
                             window.show_temporary_status("SAVED SLOT " + std::to_string(state_slot));
                             if (test_frames) std::cerr << "state saved slot=" << unsigned(state_slot) << '\n';
                         } else {
-                            const auto bytes = starfox::state::read_file(state_slot_path());
-                            starfox::state::Reader in{starfox::state::unpack(bytes, 0x52554e01U, state_rom_crc)};
-                            std::vector<std::uint8_t> game_bytes, audio_bytes;
-                            std::vector<std::array<std::uint32_t,3>> apu, msu;
-                            std::uint8_t phases{}; std::uint64_t logic_frames{};
-                            in(game_bytes, audio_bytes, apu, msu, phases, logic_frames);
-                            std::optional<std::uint64_t> saved_environment_ticks;
-                            if(!in.empty()) {
-                                std::uint64_t ticks{};in(ticks);
-                                if(ticks>(std::uint64_t{1}<<48)) throw std::runtime_error{"Invalid saved environment clock"};
-                                saved_environment_ticks=ticks;
-                            }
-                            in.finish();
-                            if (phases >= 3) throw std::runtime_error{"Invalid saved audio phase"};
-                            std::vector<starfox::simulation::ApuPortWrite> apu_writes;
-                            std::vector<starfox::simulation::MsuRegisterWrite> msu_writes;
-                            for (const auto& w : apu) {
-                                if (w[0] > 3 || w[1] > 255) throw std::runtime_error{"Invalid saved APU command"};
-                                apu_writes.push_back({static_cast<std::uint8_t>(w[0]),static_cast<std::uint8_t>(w[1]),w[2]});
-                            }
-                            for (const auto& w : msu) {
-                                if (w[0] < 0x2000 || w[0] > 0x2007 || w[1] > 255) throw std::runtime_error{"Invalid saved MSU command"};
-                                msu_writes.push_back({static_cast<std::uint16_t>(w[0]),static_cast<std::uint8_t>(w[1]),w[2]});
-                            }
-                            auto restored = game.restored_state(game_bytes);
-                            auto restored_audio = audio.prepare_state(audio_bytes);
-                            auto swap_workspace = game.make_swap_workspace();
-                            audio.commit_state(std::move(restored_audio));
-                            game.swap_state(*restored, *swap_workspace);
-                            window.reset_temporal_history();
-#if defined(STARFOX_DISPLAYXR)
-                            leia_history.reset();leia_scene.reset();
-#endif
-                            // The restored atlas can differ even when its
-                            // background ID matches the scene being replaced.
-                            environment_cached_id=0;
-                            backdrop_palette_region_key=0;
-                            const auto restored_frame=game.map().read_native_word(game_frame_address);
-                            environment_clock.restore(restored_frame,game.scene_revision(),
-                                saved_environment_ticks.value_or(restored_frame));
-                            pending_audio_writes = std::move(apu_writes);
-                            pending_msu_writes = std::move(msu_writes);
-                            audio_video_phases = phases; source_logic_frames = logic_frames;
-                            previous = current = capture();
-                            previous_camera = current_camera = capture_camera();
-                            previous_view_float = current_view_float = capture_view_float();
-                            previous_raster_motion = current_raster_motion = capture_raster_motion();
-                            previous_oam = current_oam = game.map().ppu_state().oam;
-                            previous_cockpit_roll = current_cockpit_roll = game.map().read_native_word(hud_rotation_address);
-                            previous_circle = current_circle = game.circle_effect_state();
-                            previous_window_wipe = current_window_wipe = game.window_wipe_state();
-                            mode2_background_valid = cartridge_layer_valid = false;
-                            if (presentation_history) presentation_history.emplace();
-                            raster_clock.reset(); realtime_raster_clock.reset();
-                            raster_timestamp = std::chrono::steady_clock::now(); last_phase_fraction = 0;
-                            input.reset(); for (auto& latch : secondary_inputs) latch.reset();
-                            ex_mouse_input = {}; launch_wipe_reveal_frames = 0;
-                            suppress_state_input = true;
+                            load_runtime_state(state_slot_path());
                             window.show_temporary_status("LOADED SLOT " + std::to_string(state_slot));
                             if (test_frames) std::cerr << "state loaded slot=" << unsigned(state_slot) << '\n';
                         }
@@ -11720,6 +11746,17 @@ int main(int argc, char** argv) {
                 }
             }
             if (restart_runtime) break;
+            if(game.campaign_active() && checkpoint_clears!=game.campaign_clears()) {
+                checkpoint_clears=game.campaign_clears();
+                try {
+                    save_runtime_state(campaign_checkpoint_path);
+                    std::cerr<<"campaign-checkpoint mission="<<game.campaign_mission()<<" clears="<<checkpoint_clears
+                        <<" tick="<<source_logic_frames<<'\n';
+                } catch(const std::exception& error) {
+                    std::cerr<<"campaign checkpoint failed: "<<error.what()<<'\n';
+                    window.show_temporary_status("CHECKPOINT FAILED: "+std::string(error.what()));
+                }
+            }
             const auto profile_frame_start = std::chrono::steady_clock::now();
 #if defined(STARFOX_DISPLAYXR)
             leia_effect_seconds=leia_effect_clock.sample(double(SDL_GetTicksNS())/1.e9,
@@ -12361,6 +12398,7 @@ int main(int argc, char** argv) {
                 setup_overlay.set_draw_scale(1);
                 text_renderer.set_language(game.language());
                 if(game.campaign_complete()) {
+                    setup_overlay.resize(display_width,snes_height);
                     setup_overlay.clear(0U);
                     const int centre=int(display_width)/2;
                     text_renderer.draw_ascii("CAMPAIGN COMPLETE",centre-68,88,setup_overlay,14U);
@@ -12382,6 +12420,9 @@ int main(int argc, char** argv) {
                     if(exit_confirmation) text_renderer.draw_ascii(exit_yes_selected?"> YES    NO":"  YES  > NO",
                         centre-50,116,setup_overlay,126,0);
                 }
+                if(test_frames && !presented_frames && game.campaign_complete())
+                    std::cerr<<"campaign-summary width="<<display_width<<" ink="
+                        <<std::count_if(setup_overlay.pixels().begin(),setup_overlay.pixels().end(),[](auto pixel){return pixel!=0;})<<'\n';
                 window.present_plain_ui(setup_overlay,menu_palette,TouchControls::enabled && game.on_screen_controls());
                 if(!presented_frames) {
                     startup_trace->mark("first game/menu frame presented (plain UI; preview OFF)");

@@ -243,8 +243,8 @@ the selected stage directly. Special exits use their transition fade before the
 route handoff. It records campaign clears and score outside the cartridge-sized
 percentage array. Mission position and totals are included in game save states
 and checked against the exact compiled pack identity on restore. Ordinary v1/v2
-packs and non-campaign archives retain their previous behavior. Automatic route
-checkpoint resume and the campaign-selection interface remain separate work.
+packs and non-campaign archives retain their previous behavior. The campaign-selection interface remains separate work; checkpoint resume is
+described below.
 
 Version 3 retains the v2 dialogue section (zero entries is allowed), followed by
 entry mission index, mission count, and each mission: length-prefixed ID and
@@ -265,3 +265,20 @@ health rules remain responsible for the new ship; AI and multitap modes are
 not converted. Native exit 10 retains game-over/Continue handling. Credits-only
 exits 8/9 are outside the authored-route adapter and must not be used as mission
 completion signals.
+
+## Mission checkpoints
+
+Routed packs save campaign-checkpoint.sfe after each mission handoff and at
+campaign completion, inside their campaign/revision data directory. This is an
+atomic full runtime snapshot: simulation, route position/totals, audio and pending
+commands. Ordinary launches and non-routed packs do not create this checkpoint.
+A failed write reports an error while play continues; it does not replace a
+valid prior file with a partial snapshot. Manual save slots remain available.
+
+Launch with --campaign PACK.sfcp --resume to restore it, or enable Resume
+checkpoint before Preview in the editor. Without --resume, the campaign starts
+from its entry mission; its next completed mission replaces the checkpoint.
+Resuming a completed campaign shows the completion summary. A missing, corrupt
+or mismatched checkpoint is an error, never an implicit new game. Changing pack
+contents changes its identity and requires starting a new run. There is no
+automatic mid-mission save or rewind of failed encounters.

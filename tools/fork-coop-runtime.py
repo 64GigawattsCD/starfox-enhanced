@@ -14,6 +14,7 @@ def main():
     for name in ('exe', 'assets', 'replay', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--campaign-project', type=Path, help='Compile and preview this EX project with isolated campaign settings')
+    parser.add_argument('--resume', action='store_true', help='Resume the campaign checkpoint already in each renderer data directory')
     parser.add_argument('--frames', type=int, default=20000)
     parser.add_argument('--renderer', choices=('BOTH', 'SOFTWARE', 'GPU'), default='BOTH')
     parser.add_argument('--effects', action='store_true')
@@ -45,7 +46,11 @@ def main():
         pack = output / 'campaign.sfcp'
         pack.write_bytes(encode(campaign, image, manifest, symbols))
         command.extend(['--campaign', str(pack)])
-    results, traces = [], []
+    if args.resume:
+        if not campaign:
+            parser.error('--resume requires --campaign-project')
+        command.append('--resume')
+    results, traces, resume_ticks = [], [], []
     renderers = ('SOFTWARE', 'GPU') if args.renderer == 'BOTH' else (args.renderer,)
     for renderer in renderers:
         scratch = output / renderer.lower()
@@ -100,10 +105,14 @@ def main():
         log = (scratch / 'stderr.log').read_text(errors='replace')
         trace = re.findall(r'^coop-replay tick=(\d+) state=([0-9a-f]+)', log, re.MULTILINE)
         traces.append(trace)
+        resumed = re.search(r'^campaign-resumed .* tick=(\d+)', log, re.MULTILINE)
+        resume_tick = int(resumed.group(1)) if resumed else 0
+        resume_ticks.append(resume_tick)
         selected = re.search(r'renderer-picker:.*actual=(\S+)', log)
         actual = selected.group(1) if selected else None
         result = {'renderer': renderer, 'actual_renderer': actual, 'effects': args.effects, 'language': args.language, 'exit_code': exit_code, 'capture': capture.is_file(),
             'stage_clear': 'coop-replay clear=1 two_seen=1' in log,
+            'resume_tick': resume_tick, 'checkpoint_errors': log.count('campaign checkpoint failed:'),
             'path_dispatch_errors': len(re.findall(r'(?:recovered failed path object|native path cleanup failed|native strategy dispatch failed)', log)),
             'checkpoints': len(trace), 'final': trace[-1] if trace else None,
             'seconds': round(time.monotonic() - started, 2)}
@@ -112,7 +121,8 @@ def main():
     if args.reference:
         reference = re.findall(r'^coop-replay tick=(\d+) state=([0-9a-f]+)',
             args.reference.read_text(errors='replace'), re.MULTILINE)
-        same = bool(reference) and all(trace == reference for trace in traces)
+        same = bool(reference) and all(trace == [entry for entry in reference if int(entry[0]) > start]
+            for trace, start in zip(traces, resume_ticks))
         comparison = 'reference'
     else:
         same = bool(traces[0]) and all(trace == traces[0] for trace in traces)
@@ -121,7 +131,8 @@ def main():
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({'identical_gameplay_trace': same, 'comparison': comparison}), flush=True)
     return 0 if same and all(r['exit_code'] == 0 and r['capture'] and r['stage_clear']
-        and r['path_dispatch_errors'] == 0 and r['actual_renderer'] == r['renderer'].lower() for r in results) else 1
+        and r['path_dispatch_errors'] == 0 and r['checkpoint_errors'] == 0
+        and (not args.resume or r['resume_tick'] > 0) and r['actual_renderer'] == r['renderer'].lower() for r in results) else 1
 
 
 if __name__ == '__main__':

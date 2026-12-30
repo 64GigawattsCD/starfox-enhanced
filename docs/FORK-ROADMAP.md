@@ -75,7 +75,7 @@ No-op and edited packs pass EX co-op stage replays. Bounded authored encounters
 and native boss objectives also clear; custom radio packs match software/GPU
 traces with localized UI. Authored EX routes now execute across mission handoffs,
 with route-aware saves and native P2 respawn. A two-visit boss route is validated;
-distinct-stage branches, automatic checkpoint resume, arbitrary boss completion
+distinct-stage branches, campaign selection, arbitrary boss completion
 and full authoring coverage remain open.
 
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission previews and a two-visit native route are verified; broader host-encounter adapters remain in the tasks below.

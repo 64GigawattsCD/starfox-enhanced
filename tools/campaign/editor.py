@@ -156,10 +156,14 @@ class Editor:
                               ('Undo', self.undo), ('Redo', self.redo), ('Validate', self.check),
                               ('Compile pack', self.compile), ('Preview', self.preview)]:
             ttk.Button(bar, text=title, command=lambda fn=action:self.safe(fn)).pack(side='left', padx=2)
+        options = ttk.Frame(window, padding=(8, 0))
+        options.pack(fill='x')
+        self.resume = tk.BooleanVar(value=False)
+        ttk.Checkbutton(options, text='Resume checkpoint', variable=self.resume).pack(side='left')
         self.silent = tk.BooleanVar(value=True)
         self.hidden = tk.BooleanVar(value=False)
-        ttk.Checkbutton(bar, text='Silent', variable=self.silent).pack(side='left')
-        ttk.Checkbutton(bar, text='Hidden test', variable=self.hidden).pack(side='left')
+        ttk.Checkbutton(options, text='Silent', variable=self.silent).pack(side='left')
+        ttk.Checkbutton(options, text='Hidden test', variable=self.hidden).pack(side='left')
         filters = ttk.Frame(window, padding=(8, 0))
         filters.pack(fill='x')
         ttk.Button(filters, text='Routes', command=lambda:self.safe(self.edit_routes)).pack(side='right', padx=8)
@@ -420,7 +424,7 @@ class Editor:
         if self.doc:
             patches = compile_patches(self.doc.project, allow_programs=True)
             self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} field edits; {len(self.doc.project.get("programs", []))+len(self.doc.project.get("map_programs", []))} authored programs; {len(self.doc.project.get("dialogue", []))} radio lines. '
-                            'Native placement/path preview; route and full encounter authoring are still in development.')
+                            'Native placement, paths, dialogue and route preview; complete encounter coverage is still in development.')
 
     def save(self, save_as=False):
         from tkinter import filedialog
@@ -510,6 +514,8 @@ class Editor:
         from tkinter import filedialog
         import os
         import subprocess
+        if self.resume.get() and (not self.doc or 'native-route' not in self.doc.project['required_mechanics']):
+            raise ValueError('Checkpoint resume requires a native-route campaign.')
         compiled = self.compile()
         if not compiled:
             return
@@ -529,7 +535,10 @@ class Editor:
             env.update(STARFOX_TEST_HIDDEN='1', STARFOX_TEST_FRAMES='1800',
                        STARFOX_TEST_UNPACED='1', STARFOX_TEST_DATA_DIRECTORY=str(pack.parent),
                        STARFOX_CAPTURE_PATH=str(pack.with_suffix('.preview.bmp')))
-        subprocess.Popen([executable, '--campaign', str(pack)], cwd=Path(executable).parent, env=env,
+        command = [executable, '--campaign', str(pack)]
+        if self.resume.get():
+            command.append('--resume')
+        subprocess.Popen(command, cwd=Path(executable).parent, env=env,
                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         self.status.set('Preview launched with separate campaign settings.' )
 

@@ -272,3 +272,36 @@ finished-screen composition. Rendering the summary through the plain host UI
 fixed it. A final software replay still matched all 28 prior checkpoints and
 visually showed CAMPAIGN COMPLETE, MISSIONS 2, SCORE 828. Receipt and inspected
 capture: campaign-route-ui/receipt.json and software/final.png.
+
+## Mission checkpoint resume (2026-12-30)
+
+Routed campaigns now atomically save the existing full runtime state at mission
+boundaries and completion. --campaign PACK.sfcp --resume restores it; the editor
+exposes Resume checkpoint. Manual slots share the same transactional save/load
+implementation. Ordinary launches and v1/v2 previews do not auto-checkpoint.
+
+The two-mission route was deliberately interrupted at presentation frame 4800
+(logic tick 1600) in both software and GPU. Each had saved mission 1 after its
+first clear at tick 1516; each checkpoint was 756969 bytes. The cut runs returned
+1 because the replay correctly rejected incomplete playback, with zero checkpoint
+or dispatch errors. Their 16 observed checkpoints matched each other. Receipt:
+campaign-checkpoint-cut/receipt.json.
+
+Fresh software and GPU processes resumed their respective files at tick 1516,
+then cleared the remaining boss and campaign at tick 2735. Both matched all 13
+remaining checkpoints of the uninterrupted reference, final checksum
+12dcfd3b3a9067a2, with zero checkpoint/dispatch errors. Receipt:
+campaign-checkpoint-resume/receipt.json. The harness resumes recorded input at
+the saved source tick and compares the corresponding reference suffix.
+
+Missing and different-pack checkpoint launches exited 1 without overwriting
+the valid earlier checkpoint; campaign-checkpoint-errors.json records both.
+Invalid resume CLI combinations were also rejected before game initialization.
+A withdrawn Tk check verified that the editor sends --resume with silent/hidden
+isolation. The source-only baseline remains 14/14.
+
+A completed checkpoint also reopened without replay input, retaining two clears
+and score 828. Its settled capture matched the already inspected completion
+image pixel-for-pixel (1168 white text pixels). Receipt/capture:
+campaign-checkpoint-completed.json and campaign-checkpoint-completed.png.
+The completion canvas is explicitly sized for direct summary launches.

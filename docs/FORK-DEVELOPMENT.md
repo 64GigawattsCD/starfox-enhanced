@@ -190,8 +190,9 @@ The desktop accepts --campaign PACK.sfcp on Windows and Linux. Other platforms
 reject this option until campaign-specific storage is implemented. Pack launches
 use campaign/revision-specific settings and skip legacy migration. The native-route capability executes validated EX mission graphs after each
 native tally or supported special exit. Packs without it retain single-mission
-preview behavior. Route position is included in manual save states; automatic
-checkpoint resume and the in-game campaign selector remain separate work.
+preview behavior. Route position is included in manual save states. Routed packs also save a
+mission-boundary checkpoint; --campaign PACK.sfcp --resume restores it. The
+in-game campaign selector remains separate work.
 
 tools/fork-coop-runtime.py --campaign-project PROJECT.json compiles the project
 against the existing companion and runs the normal hidden/silent stage replay.
