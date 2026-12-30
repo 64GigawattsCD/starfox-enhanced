@@ -45,7 +45,7 @@ def main():
         image, symbols, manifest = read_bundle(assets, 'ex')
         pack = output / 'campaign.sfcp'
         pack.write_bytes(encode(campaign, image, manifest, symbols))
-        command.extend(['--campaign', str(pack)])
+        command.extend(['--campaign', str(pack), '--players', '2'])
     if args.resume:
         if not campaign:
             parser.error('--resume requires --campaign-project')

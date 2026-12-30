@@ -216,7 +216,7 @@ that line through the native radio system. Native interruption/timing rules appl
 Custom portrait/audio assignment, relocated long text and authored translations
 remain future adapters; this implementation preserves the selected native slot.
 
-Packs with dialogue use SFECPK02. The version-1 header and patches are followed
+Legacy packs with dialogue use SFECPK02. The version-1 header and patches are followed
 by a 32-bit dialogue count, then each line's 32-bit image offset (colour byte)
 and length-prefixed stable ID, before the final CRC32. Version-1 packs remain
 supported. IDs and offsets must be unique and in bounds. The image carries this
@@ -229,8 +229,8 @@ verified by launching a pack preview; the editor preview is for text review.
 
 ## Authored campaign routes
 
-EX projects declaring native-route compile to SFECPK03 and execute the mission
-graph. Every mission needs clear as its default outcome. Optional native-N keys
+EX projects declaring native-route execute the mission graph. Route metadata
+was introduced in SFECPK03; the current compiler emits SFECPK04. Every mission needs clear as its default outcome. Optional native-N keys
 select an exact native completion signal (1–7 or 11–16); null ends the campaign.
 The first completion signal selects the branch; the late native direct-stage
 handoff during results does not replace it. Death/game-over remains native.
@@ -282,3 +282,28 @@ Resuming a completed campaign shows the completion summary. A missing, corrupt
 or mismatched checkpoint is an error, never an implicit new game. Changing pack
 contents changes its identity and requires starting a new run. There is no
 automatic mid-mission save or rewind of failed encounters.
+
+## Player setup and version 4
+
+The current compiler retains the project players declaration in SFECPK04.
+After the five existing header integers it writes a 32-bit player-count mask:
+bit 0 permits one player and bit 1 permits two. At least one must be set; no
+other bits are valid. Original currently permits only one player. After patches
+and the dialogue section (zero entries allowed), a 32-bit route-present flag
+(0 or 1) precedes the existing route payload, when present. CRC32 remains last.
+Versions 1–3 remain readable. Their missing player declaration uses the legacy
+adapter defaults: Original permits one, EX permits one or two. Recompiling an
+old project changes the pack identity, so old checkpoints belong to the old pack.
+
+Use --campaign PACK.sfcp --players 2 for a new local co-op session. New packs
+default to one player when allowed, otherwise two. Unsupported or malformed
+choices fail before launch. The editor Players control reflects the project
+declaration. Resume uses the saved mode; an explicit --players argument must
+match it and cannot convert a running timeline into a different player count.
+The production setup uses EX's native human-player spawn gate and preserves its
+health/lives rules. Replay tests use this same launch path for new packs.
+
+A pack stays on its declared base experience across runtime restarts. Switching
+Original/EX in its settings cannot silently attach its route to different assets.
+Ordinary launches retain the normal experience selector. A full pack-library
+selector and New/Continue interface remain under development.

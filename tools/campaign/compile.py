@@ -18,9 +18,10 @@ def encode(project, image, manifest, symbols=None):
     if not routed:
         require(mission['exits']=={'clear':None},'exits','route execution requires native-route')
     base = project["base"]
-    output = bytearray(b"SFECPK03" if routed else b"SFECPK02" if project.get("dialogue") else b"SFECPK01")
+    output = bytearray(b"SFECPK04")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
+    output.extend(struct.pack("<I",sum(1 << (count-1) for count in project["players"])))
     for text in (project["id"], project["title"], mission["start_symbol"]):
         encoded = text.encode("utf-8")
         require(b"\0" not in encoded, "metadata", "NUL characters are not supported")
@@ -59,12 +60,12 @@ def encode(project, image, manifest, symbols=None):
         output.extend(struct.pack("<II", patch["offset"], len(expected)))
         output.extend(expected)
         output.extend(replacement)
-    if dialogue or routed:
-        output.extend(struct.pack('<I',len(dialogue)))
-        for line in dialogue:
-            encoded=line['id'].encode('ascii')
-            output.extend(struct.pack('<II',line['offset'],len(encoded)))
-            output.extend(encoded)
+    output.extend(struct.pack('<I',len(dialogue)))
+    for line in dialogue:
+        encoded=line['id'].encode('ascii')
+        output.extend(struct.pack('<II',line['offset'],len(encoded)))
+        output.extend(encoded)
+    output.extend(struct.pack('<I',int(routed)))
     if routed:
         indices={m['id']:i for i,m in enumerate(project['missions'])}
         output.extend(struct.pack('<II',indices[project['entry']],len(indices)))

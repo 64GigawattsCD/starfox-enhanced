@@ -74,7 +74,8 @@ Implemented tools: [native placement, authored paths, encounters, boss objective
 No-op and edited packs pass EX co-op stage replays. Bounded authored encounters
 and native boss objectives also clear; custom radio packs match software/GPU
 traces with localized UI. Authored EX routes now execute across mission handoffs,
-with route-aware saves and native P2 respawn. A two-visit boss route is validated;
+with route-aware saves and native P2 respawn. Declared player counts now reach
+the production launch path and editor; a two-visit boss route is validated;
 distinct-stage branches, campaign selection, arbitrary boss completion
 and full authoring coverage remain open.
 

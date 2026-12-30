@@ -24,7 +24,11 @@ struct Dialogue {
 };
 struct Pack {
     std::uint32_t manifest{}, base_crc{}, base_size{}, revision{};
-    bool ex{};
+    bool ex{}, declared_players{};
+    std::uint32_t player_counts{1};
+    [[nodiscard]] bool supports_players(unsigned count) const noexcept {
+        return count>=1 && count<=2 && (player_counts & (1U<<(count-1U)))!=0;
+    }
     std::string id, title, start_symbol;
     std::vector<Patch> patches;
     std::vector<Dialogue> dialogue;
@@ -35,9 +39,10 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
     constexpr std::string_view magic = "SFECPK0";
-    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]!='1' && data[7]!='2' && data[7]!='3')) fail();
+    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'4')) fail();
     const bool version2=data[7]>='2';
     const bool version3=data[7]=='3';
+    const bool version4=data[7]=='4';
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -67,6 +72,9 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     if (experience>1 || !pack.base_size || pack.base_size>4*1024*1024) fail();
     pack.ex=experience==1; pack.revision=u32();
     if (!pack.revision) fail();
+    pack.declared_players=version4;
+    pack.player_counts=version4?u32():(pack.ex?3U:1U);
+    if(!pack.player_counts || pack.player_counts>3U || (!pack.ex && pack.player_counts!=1U)) fail();
     pack.id=text(64);pack.title=text(640);pack.start_symbol=text(128);
     const auto lower=[](char c) {return c>='a' && c<='z';};
     const auto upper=[](char c) {return c>='A' && c<='Z';};
@@ -93,7 +101,7 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     }
     if(version2) {
         const auto lines=u32();
-        if((!lines && !version3) || lines>256) fail();
+        if((!lines && !version3 && !version4) || lines>256) fail();
         for(std::uint32_t index=0;index<lines;++index) {
             Dialogue line;line.offset=u32();line.id=text(64);
             if(line.offset>=pack.base_size || !lower(line.id.front())
@@ -104,7 +112,9 @@ inline Pack decode(std::span<const std::uint8_t> data) {
             pack.dialogue.push_back(std::move(line));
         }
     }
-    if(version3) {
+    const auto has_route=version4?u32():(version3?1U:0U);
+    if(has_route>1U || (has_route && !pack.ex)) fail();
+    if(has_route) {
         Route route;route.identity=checksum;route.entry=u32();
         const auto count=u32();if(!count || count>256) fail();
         for(std::uint32_t i=0;i<count;++i) {

@@ -16,25 +16,31 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
-    def test_pack_version3_carries_routes_without_dialogue(self):
+    def test_pack_version4_carries_routes_without_dialogue(self):
         p=routed();data=encode(p,IMAGE,123)
-        self.assertEqual(data[:8],b'SFECPK03')
+        self.assertEqual(data[:8],b'SFECPK04')
         self.assertIn(b'LEVEL1_2',data)
         self.assertIn(b'second',data)
         p['missions'].reverse();data=encode(p,IMAGE,123)
-        at=28
+        at=32
         strings=[]
         for _ in range(3):
             size=struct.unpack_from('<I',data,at)[0];at+=4
             strings.append(data[at:at+size]);at+=size
         self.assertEqual(strings[2],b'LEVEL1_1')
-        self.assertEqual(struct.unpack_from('<IIII',data,at),(0,0,1,2))
+        self.assertEqual(struct.unpack_from('<IIIII',data,at),(0,0,1,1,2))
 
     def test_all_mission_symbols_are_checked_by_library_compilation(self):
         p=routed()
         with self.assertRaisesRegex(ProjectError,"second.*missing or ambiguous"):
             encode(p,IMAGE,123,{"LEVEL1_1":[0x8000]})
-        self.assertEqual(encode(p,IMAGE,123,{"LEVEL1_1":[0x8000],"LEVEL1_2":[0x9000]})[:8],b"SFECPK03")
+        self.assertEqual(encode(p,IMAGE,123,{"LEVEL1_1":[0x8000],"LEVEL1_2":[0x9000]})[:8],b"SFECPK04")
+
+    def test_declared_player_counts_are_retained(self):
+        for players,mask in [([1],1),([2],2),([1,2],3)]:
+            p=routed();p['players']=players
+            data=encode(p,IMAGE,123)
+            self.assertEqual(struct.unpack_from('<I',data,28)[0],mask)
 
     def test_native_branch_with_escape_and_bad_outcomes(self):
         p=routed();p['missions'][0]['exits']['native-11']=None

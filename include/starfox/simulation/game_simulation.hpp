@@ -359,6 +359,9 @@ public:
     void present_frame();
     void start_map(const std::string& symbol);
     void configure_campaign_route(campaign::Route route);
+    // Configure a fresh local session before its first gameplay tick.
+    void configure_local_players(unsigned count);
+    [[nodiscard]] unsigned local_players() const;
     [[nodiscard]] bool campaign_active() const noexcept { return bool(campaign_route_); }
     [[nodiscard]] bool campaign_complete() const noexcept { return campaign_complete_; }
     [[nodiscard]] std::uint32_t campaign_mission() const noexcept { return campaign_mission_; }

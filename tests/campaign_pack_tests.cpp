@@ -97,5 +97,29 @@ int main(int argc,char** argv) try {
         rejected([&]{(void)starfox::campaign::decode(std::span(v3).first(length));});
     rejected([&]{(void)starfox::campaign::decode(version3(bad_route));});
     bad_route=route;bad_route.entry=1;rejected([&]{(void)starfox::campaign::decode(version3(bad_route));});
+    const auto version4=[&](unsigned players,bool ex,bool routes) {
+        auto data=routes?v3:bytes;data.resize(data.size()-4);data[7]='4';data[20]=ex?1:0;
+        std::vector<std::uint8_t> mask;word(mask,players);
+        data.insert(data.begin()+28,mask.begin(),mask.end());
+        if(routes) {
+            std::vector<std::uint8_t> present;word(present,1);
+            data.insert(data.begin()+bytes.size()+4,present.begin(),present.end());
+        } else {word(data,0);word(data,0);}
+        word(data,starfox::assets::crc32(data));return data;
+    };
+    check(!pack.declared_players && pack.supports_players(1) && pack.supports_players(2));
+    for(unsigned players:{1U,2U,3U}) for(bool routes:{false,true}) {
+        const auto data=version4(players,true,routes);const auto p=starfox::campaign::decode(data);
+        check(p.declared_players && p.player_counts==players && p.route.has_value()==routes);
+        check(p.supports_players(1)==bool(players&1U) && p.supports_players(2)==bool(players&2U));
+        check(!p.supports_players(0) && !p.supports_players(3));
+        for(std::size_t length=0;length<data.size();++length)
+            rejected([&]{(void)starfox::campaign::decode(std::span(data).first(length));});
+    }
+    check(starfox::campaign::decode(version4(1,false,false)).supports_players(1));
+    for(unsigned bad:{0U,4U,0xffffffffU})
+        rejected([&]{(void)starfox::campaign::decode(version4(bad,true,false));});
+    rejected([&]{(void)starfox::campaign::decode(version4(2,false,false));});
+    rejected([&]{(void)starfox::campaign::decode(version4(1,false,true));});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

@@ -192,7 +192,9 @@ use campaign/revision-specific settings and skip legacy migration. The native-ro
 native tally or supported special exit. Packs without it retain single-mission
 preview behavior. Route position is included in manual save states. Routed packs also save a
 mission-boundary checkpoint; --campaign PACK.sfcp --resume restores it. The
-in-game campaign selector remains separate work.
+in-game campaign selector remains separate work. New compiled packs retain their
+allowed player counts; use --players 2 for a new co-op pack session or the editor
+Players control. Resume keeps its saved mode and rejects a conflicting override.
 
 tools/fork-coop-runtime.py --campaign-project PROJECT.json compiles the project
 against the existing companion and runs the normal hidden/silent stage replay.

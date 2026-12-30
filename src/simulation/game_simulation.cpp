@@ -2876,6 +2876,25 @@ void GameSimulation::complete_video_phases_for_tick() {
     }
 }
 
+unsigned GameSimulation::local_players() const {
+    return starfox_ex_cartridge_ && map_.read_native_byte(ram_symbol("NUMPLAYERS"))==2U
+        && map_.read_native_byte(ram_symbol("MULTITAPMODE"))==0U
+        && map_.read_native_byte(ram_symbol("PLAYERTWOCPUACTIVATED"))==0U?2U:1U;
+}
+void GameSimulation::configure_local_players(unsigned count) {
+    if(count<1 || count>2 || (count==2 && !starfox_ex_cartridge_))
+        throw std::runtime_error("This experience does not support the requested local player count");
+    if(!starfox_ex_cartridge_) return;
+    map_.write_native_byte(ram_symbol("NUMPLAYERS"),static_cast<std::uint8_t>(count));
+    map_.write_native_byte(ram_symbol("MULTITAPMODE"),0);
+    map_.write_native_byte(ram_symbol("PLAYERTWOCPUACTIVATED"),0);
+    map_.write_native_byte(ram_symbol("PLAYERTWOREADY"),count==2?2:0);
+    if(count==1) {
+        map_.write_native_byte(ram_symbol("PLAYERTWOACTIVATED"),0);
+        map_.write_native_byte(ram_symbol("TWOPLAYER"),0);
+    }
+}
+
 void GameSimulation::configure_campaign_route(campaign::Route route) {
     route.validate();
     for(const auto& mission:route.missions) static_cast<void>(rom_symbol(mission.start_symbol));

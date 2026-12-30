@@ -158,8 +158,14 @@ class Editor:
             ttk.Button(bar, text=title, command=lambda fn=action:self.safe(fn)).pack(side='left', padx=2)
         options = ttk.Frame(window, padding=(8, 0))
         options.pack(fill='x')
+        ttk.Label(options, text='Players').pack(side='left')
+        self.player_count = tk.StringVar(value='1')
+        self.player_choice = ttk.Combobox(options, state='readonly', width=3,
+                                          textvariable=self.player_count, values=('1','2'))
+        self.player_choice.pack(side='left', padx=(4,12))
         self.resume = tk.BooleanVar(value=False)
-        ttk.Checkbutton(options, text='Resume checkpoint', variable=self.resume).pack(side='left')
+        ttk.Checkbutton(options, text='Resume checkpoint (saved players)', variable=self.resume,
+                        command=lambda:self.player_choice.configure(state='disabled' if self.resume.get() else 'readonly')).pack(side='left')
         self.silent = tk.BooleanVar(value=True)
         self.hidden = tk.BooleanVar(value=False)
         ttk.Checkbutton(options, text='Silent', variable=self.silent).pack(side='left')
@@ -274,6 +280,9 @@ class Editor:
                 for name,width,signed in OPS[command['op']][1] if not name.startswith('@')]
 
     def populate(self):
+        counts=tuple(str(count) for count in sorted(self.doc.project['players']))
+        self.player_choice.configure(values=counts)
+        if self.player_count.get() not in counts:self.player_count.set(counts[0])
         previous=self.records.selection()
         self.records.delete(*self.records.get_children())
         self.lookup = {}
@@ -538,6 +547,8 @@ class Editor:
         command = [executable, '--campaign', str(pack)]
         if self.resume.get():
             command.append('--resume')
+        else:
+            command.extend(['--players',self.player_count.get()])
         subprocess.Popen(command, cwd=Path(executable).parent, env=env,
                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         self.status.set('Preview launched with separate campaign settings.' )

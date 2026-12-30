@@ -50,8 +50,8 @@ int main(int argc, char** argv) try {
     if(!campaign_path.empty()) {
         campaign_pack=starfox::campaign::load(std::filesystem::u8path(campaign_path));
         const auto& pack=*campaign_pack;
-        if(!pack.ex || pack.start_symbol!=map)
-            throw std::runtime_error("Co-op probe campaign must use EX and the selected map");
+        if(!pack.ex || !pack.supports_players(2) || pack.start_symbol!=map)
+            throw std::runtime_error("Co-op probe campaign must support two players, use EX and the selected map");
         starfox::campaign::apply(pack,bundle.starfox_ex_rom,manifest);
         std::cerr<<"campaign id="<<pack.id<<" patches="<<pack.patches.size()<<'\n';
     }
@@ -81,10 +81,7 @@ int main(int argc, char** argv) try {
     game->set_presentation_fps(static_cast<std::uint16_t>(fps));
     // Select the native two-human mode, not the one-controller mirrored mode
     // or the CPU wingman. The source strategy performs the actual spawn.
-    game->map().write_native_byte(address("NUMPLAYERS"), 2);
-    game->map().write_native_byte(address("MULTITAPMODE"), 0);
-    game->map().write_native_byte(address("PLAYERTWOCPUACTIVATED"), 0);
-    game->map().write_native_byte(address("PLAYERTWOREADY"), 2);
+    game->configure_local_players(2);
     const auto byte = [&](const char* name) {
         const auto value = game->map().peek_ram_byte(address(name));
         if (!value) throw std::runtime_error(std::string("Not mapped RAM: ") + name);

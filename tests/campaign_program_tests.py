@@ -82,7 +82,7 @@ class ProgramTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError,'native symbols'):
             encode(p,IMAGE,123)
         packed=encode(p,IMAGE,123,SYMBOLS)
-        self.assertEqual(packed[:8],b'SFECPK01')
+        self.assertEqual(packed[:8],b'SFECPK04')
         p['missions'][0]['records']=[{'id':'conflict','offset':16,'source':'00','fields':[
             {'id':'x','offset':0,'width':1,'signed':False,'scale':1,'value':5}]}]
         with self.assertRaisesRegex(ProjectError,'conflicts'):

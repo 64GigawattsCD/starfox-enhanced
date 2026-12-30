@@ -7949,10 +7949,16 @@ int main(int argc, char** argv) {
         bool startup_leia=false;
         std::optional<starfox::campaign::Pack> campaign_pack;
         bool resume_campaign{};
+        std::optional<unsigned> campaign_players;
         std::vector<const char*> launch_args;
         for (int index = 1; index < argc; ++index) {
             if (std::string_view{argv[index]} == "--fullscreen") {
                 startup_fullscreen = true;
+            } else if(std::string_view(argv[index])=="--players") {
+                if(campaign_players || index+1>=argc) throw std::runtime_error("Expected --players 1 or 2");
+                const std::string_view count{argv[++index]};
+                if(count!="1" && count!="2") throw std::runtime_error("Expected --players 1 or 2");
+                campaign_players=count=="2"?2U:1U;
             } else if(std::string_view(argv[index])=="--resume") {
                 if(resume_campaign) throw std::runtime_error("Duplicate --resume option");
                 resume_campaign=true;
@@ -7972,6 +7978,8 @@ int main(int argc, char** argv) {
                 launch_args.push_back(argv[index]);
             }
         }
+        if(campaign_players && (!campaign_pack || !campaign_pack->supports_players(*campaign_players)))
+            throw std::runtime_error("Requested player count is not supported by this campaign pack");
         if(resume_campaign && (!campaign_pack || !campaign_pack->route))
             throw std::runtime_error("--resume requires a routed --campaign pack");
         // UWP resolves SDL_GetPrefPath through WinRT LocalState.  Querying it
@@ -8373,6 +8381,11 @@ int main(int argc, char** argv) {
             initial_map = "TITLEMAP";
         while (restart_runtime) {
         restart_runtime = false;
+        if(campaign_pack) {
+            initial_map=campaign_pack->start_symbol;
+            active_experience=campaign_pack->ex?starfox::simulation::Experience::starfox_ex
+                :starfox::simulation::Experience::original;
+        }
         const auto hud_editor_preview =
             std::exchange(launch_hud_editor_preview, false);
         const auto touch_editor_preview =
@@ -10004,6 +10017,11 @@ int main(int argc, char** argv) {
         std::size_t coop_replay_tick{};
         std::array<starfox::input::ButtonMask, 2> coop_previous{};
         bool coop_replay_finished{}, coop_replay_clear{}, coop_replay_two_seen{};
+        if(campaign_pack && !resume_campaign && (campaign_players || campaign_pack->declared_players)) {
+            const auto count=campaign_players.value_or(campaign_pack->supports_players(1)?1U:2U);
+            game.configure_local_players(count);
+            std::cerr<<"campaign-players count="<<game.local_players()<<" source=launch\n";
+        }
         if (const auto* path = std::getenv("STARFOX_TEST_COOP_REPLAY")) {
             if (!test_frames || !test_unpaced || initial_map == "BOOT"
                 || game.experience() != starfox::simulation::Experience::starfox_ex
@@ -10015,15 +10033,13 @@ int main(int argc, char** argv) {
 #else
             throw std::runtime_error("Co-op replay requires the embedded companion manifest");
 #endif
-            const auto symbol = [&symbols](const char* name) {
-                const auto& entries = symbols.find(name);
-                if (entries.empty()) throw std::runtime_error(std::string("Co-op replay missing symbol: ") + name);
-                return entries.front();
-            };
-            game.map().write_native_byte(symbol("NUMPLAYERS"), 2);
-            game.map().write_native_byte(symbol("MULTITAPMODE"), 0);
-            game.map().write_native_byte(symbol("PLAYERTWOCPUACTIVATED"), 0);
-            game.map().write_native_byte(symbol("PLAYERTWOREADY"), 2);
+            if(campaign_pack && !campaign_pack->supports_players(2))
+                throw std::runtime_error("Campaign does not support two-player replay");
+            if(!resume_campaign) {
+                if(campaign_pack && (campaign_players || campaign_pack->declared_players)) {
+                    if(game.local_players()!=2) throw std::runtime_error("Co-op replay requires --players 2");
+                } else game.configure_local_players(2);
+            }
         }
         const auto scripted_presses = parse_scripted_presses(
             std::getenv("STARFOX_TEST_PRESSES"));
@@ -10140,6 +10156,10 @@ int main(int argc, char** argv) {
                 msu_writes.push_back({static_cast<std::uint16_t>(w[0]),static_cast<std::uint8_t>(w[1]),w[2]});
             }
             auto restored = game.restored_state(game_bytes);
+            if(campaign_pack && !campaign_pack->supports_players(restored->local_players()))
+                throw std::runtime_error("Saved player count is not supported by this campaign pack");
+            if(resume_campaign && campaign_players && restored->local_players()!=*campaign_players)
+                throw std::runtime_error("Requested player count differs from the checkpoint; resume its saved mode or start a new run");
             auto restored_audio = audio.prepare_state(audio_bytes);
             auto swap_workspace = game.make_swap_workspace();
             audio.commit_state(std::move(restored_audio));
@@ -10179,6 +10199,7 @@ int main(int argc, char** argv) {
             load_runtime_state(campaign_checkpoint_path);
             resume_campaign=false;
             if(!coop_replay.empty()) {
+                if(game.local_players()!=2) throw std::runtime_error("Co-op replay checkpoint requires two human players");
                 if(source_logic_frames>=coop_replay.size())
                     throw std::runtime_error("Replay has no remaining input after checkpoint");
                 coop_replay_tick=static_cast<std::size_t>(source_logic_frames);
@@ -11580,6 +11601,10 @@ int main(int argc, char** argv) {
                     }
                     const bool runtime_options_were_open=game.runtime_options_open();
                     const auto tick_result = game.tick(controls);
+                    if(campaign_pack && game.experience()!=active_experience) {
+                        game.set_experience(active_experience);
+                        window.show_temporary_status(campaign_pack->ex?"CAMPAIGN BASE: EX":"CAMPAIGN BASE: ORIGINAL");
+                    }
                     if (!coop_replay.empty()) {
                         ++coop_replay_tick;
                         const auto meters = game.peek_meter_state();

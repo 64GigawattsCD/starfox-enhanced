@@ -305,3 +305,37 @@ and score 828. Its settled capture matched the already inspected completion
 image pixel-for-pixel (1168 white text pixels). Receipt/capture:
 campaign-checkpoint-completed.json and campaign-checkpoint-completed.png.
 The completion canvas is explicitly sized for direct summary launches.
+
+## Declared player modes and production co-op launch (2026-12-30)
+
+SFECPK04 now retains allowed player counts. The desktop --players option and
+editor Players selector use the production EX initialization API. For declared
+packs, the co-op replay hook verifies this mode and supplies inputs; it no longer
+creates P2 itself. Legacy pack decoding and existing checkpoints remain supported.
+
+The 561-byte v4 two-mission pack replayed through the native probe and both
+desktop renderers. Native results retained 1830 both-alive ticks, 1367 independent
+input ticks, both boss defeats and final checksum 25f48d1397630f07. Desktop
+software/GPU both matched all 28 checkpoints of the prior uninterrupted reference,
+final 12dcfd3b3a9067a2, with no dispatch/checkpoint errors. Logs explicitly show
+campaign-players count=2 source=launch. Receipts: campaign-players-probe.csv/.err
+and campaign-players-desktop/receipt.json.
+
+CLI checks covered solo-only/co-op-only defaults, unsupported counts, malformed
+and duplicate arguments, and old v3 checkpoint resume. Asking to resume a two-player
+checkpoint with one player was rejected before state commit; choosing two worked.
+The previous checkpoint remained byte-identical. Receipt: campaign-players-cli.json.
+A hidden editor check exercised supported choices, explicit new-run mode and
+resume-with-saved-mode behavior. Baseline: 14/14 tests, including 52 Python cases;
+C++ checks retain v1/v2/v3 decoding and cover v4 masks, optional routes and truncation.
+
+A hidden menu-preview run sent Down then Right to the Experience row. It stayed
+on Star Fox EX without restarting or creating a checkpoint; the inspected capture
+shows Star Fox EX selected. Receipt/capture: campaign-players-menu/receipt.json
+and final.png. Full pack-library selection and New/Continue UI remain open.
+
+Original compatibility: a no-op v4 Original pack with --players 1 and an ordinary
+Original launch both passed a hidden 180-frame smoke run after 240 preroll ticks.
+Their gameplay captures were pixel-identical and visually showed the opening
+flight; neither created a campaign checkpoint. This is a launch/visual guard,
+not a full Original-route acceptance pass. Receipt: campaign-players-original/receipt.json.

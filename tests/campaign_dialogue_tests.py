@@ -53,11 +53,11 @@ class DialogueTests(unittest.TestCase):
         image=bytearray(IMAGE);image[0x10b]=65
         with self.assertRaisesRegex(ProjectError,'slot allows|control bytes|bounded radio'):dialogue.binding(dict(line(),text='1234567890'),image,SYMBOLS)
 
-    def test_version2_metadata_and_version1_compatibility(self):
+    def test_version4_metadata_with_and_without_dialogue(self):
         p=project();data=encode(p,IMAGE,123,SYMBOLS)
-        self.assertEqual(data[:8],b'SFECPK02')
-        self.assertEqual(data[-13:-4],(5).to_bytes(4,'little')+b'check')
-        del p['dialogue'];self.assertEqual(encode(p,IMAGE,123,SYMBOLS)[:8],b'SFECPK01')
+        self.assertEqual(data[:8],b'SFECPK04')
+        self.assertEqual(data[-17:-8],(5).to_bytes(4,'little')+b'check')
+        del p['dialogue'];self.assertEqual(encode(p,IMAGE,123,SYMBOLS)[:8],b'SFECPK04')
 
     def test_project_rejects_duplicate_ids_and_missing_dependencies(self):
         p=project();p['dialogue'].append(line())
