@@ -993,6 +993,7 @@ if(STARFOX_BUILD_RUNTIME)
     set(STARFOX_RUNTIME_SOURCES
         src/app/starfox_pc.cpp
         src/app/all_range_desktop.cpp
+        src/app/arena_input.cpp
         src/app/campaign_library_ui.cpp
         src/app/runtime_input.cpp)
     if(STARFOX_DXR_ENABLED)
@@ -2402,6 +2403,10 @@ if(STARFOX_BUILD_TESTS)
         add_executable(starfox_runtime_input_tests
             tests/runtime_input_tests.cpp
             src/app/runtime_input.cpp)
+        add_executable(starfox_arena_input_tests tests/arena_input_tests.cpp src/app/arena_input.cpp)
+        target_link_libraries(starfox_arena_input_tests PRIVATE starfox_core SDL3::SDL3)
+        add_test(NAME starfox_arena_input_tests COMMAND starfox_arena_input_tests)
+        set_tests_properties(starfox_arena_input_tests PROPERTIES TIMEOUT 20)
         target_link_libraries(
             starfox_runtime_input_tests PRIVATE starfox_core SDL3::SDL3)
         add_test(NAME starfox_runtime_input_tests COMMAND starfox_runtime_input_tests)

@@ -96,7 +96,19 @@ The mode bypasses ordinary settings/save loading and leaves Original untouched.
 The first two detected gamepads occupy independent slots and override the
 corresponding keyboard controls while connected. Removal releases that slot to
 keyboard; a newly connected pad fills the first free slot. Focus loss pauses a
-visible window. Physical-controller handling still needs direct validation.
+visible window. Controller slots now share the tested `ArenaInput` owner: removal
+clears only that pilot's history, while a held Start on connection is suppressed
+until a fresh press. This prevents disconnecting one pad from toggling pause via
+the partner's held button. Physical-controller handling still needs direct validation.
+
+`starfox_arena_input_tests` uses SDL virtual gamepads through the same owner and
+sampling code as the desktop. It covers distinct axes/buttons, keyboard fallback,
+dead zones, D-pad/trigger fire, duplicate/full-slot rejection, simultaneous and
+held Start, disconnect-before-event fallback, replacement and stable partner
+identity. Those sampled controls also drive two-pilot sentry damage/clear. The
+test initializes gamepads only, disables physical backends, and opens no window
+or audio device. It is registered in the full runtime CTest suite, separately
+from the asset-free baseline that does not depend on SDL.
 
 Presentation defaults to 60 FPS (`--fps 20..480`); simulation stays at 20 Hz.
 `--record FILE` writes tick-indexed button masks. `--replay FILE` accepts only

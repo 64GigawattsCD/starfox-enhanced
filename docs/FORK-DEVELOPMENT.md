@@ -59,6 +59,18 @@ Death, respawn, defeat and snapshot continuation are covered in simulation tests
 All checks were hidden/silent. This is a playable software encounter, not yet a
 campaign adapter, GPU scene or physical-controller/rejoining validation.
 
+The desktop now uses a shared `ArenaInput` controller owner. Disconnecting one
+pad no longer resets the other pilot's pause history, and held Start during
+connection is not treated as a fresh press. The full build, 19 baseline suites
+and registered `starfox_arena_input_tests` pass. That test uses SDL virtual
+controllers to verify routing, dead zones, trigger/D-pad input, hotplug,
+keyboard fallback, stable slots and pause edges, then clears the sentry through
+the same sampling path (tick 50, damage 110/130). No window or audio is opened.
+Receipts are `arena-input-test.log`, `arena-input-ctest.log` and
+`arena-input-baseline.log`; `arena-input-desktop/receipt.json` confirms unchanged
+desktop combat state/captures. Virtual-device coverage is not physical hardware
+or rendered respawn/rejoining validation.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

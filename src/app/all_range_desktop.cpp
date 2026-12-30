@@ -1,4 +1,5 @@
 #include "starfox/app/all_range_desktop.hpp"
+#include "starfox/app/arena_input.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/input/all_range_controls.hpp"
@@ -68,36 +69,15 @@ Options parse(int argc,char** argv) {
 }
 struct Surface {
     SDL_Window* window{};SDL_Renderer* renderer{};SDL_Texture* texture{};
-    std::array<SDL_Gamepad*,2> pads{};
+    ArenaInput input;
     ~Surface() {
-        for (auto* pad:pads) if(pad) SDL_CloseGamepad(pad);
+        input.close();
         SDL_DestroyTexture(texture);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);
         SDL_Quit();
     }
-    void add(SDL_JoystickID id) {
-        for (auto* pad:pads) if (pad && SDL_GetGamepadID(pad)==id) return;
-        for (auto& pad:pads) if(!pad) {pad=SDL_OpenGamepad(id);return;}
-    }
-    void remove(SDL_JoystickID id) {
-        for (auto& pad:pads) if(pad && SDL_GetGamepadID(pad)==id) {SDL_CloseGamepad(pad);pad=nullptr;}
-    }
+    void add(SDL_JoystickID id) {input.attach(id);}
+    void remove(SDL_JoystickID id) {input.detach(id);}
 };
-input::ButtonMask pad_buttons(SDL_Gamepad* pad) {
-    using namespace input;
-    ButtonMask result{};
-    const auto horizontal=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX);
-    const auto vertical=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
-    if(horizontal < -8000 || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_LEFT)) result|=left;
-    if(horizontal > 8000 || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) result|=right;
-    if(vertical < -8000 || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_UP)) result|=up;
-    if(vertical > 8000 || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_DOWN)) result|=down;
-    if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_SOUTH)) result|=x;
-    if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_WEST)) result|=y;
-    if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_START)) result|=start;
-    if(SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>8000
-        || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_EAST)) result|=b;
-    return result;
-}
 std::array<input::ButtonMask,2> keyboard_buttons() {
     using namespace input;
     const auto* keys=SDL_GetKeyboardState(nullptr);
@@ -213,7 +193,6 @@ int run_all_range_desktop(int argc,char** argv) try {
     timing::FixedStepClock clock;
     render::Framebuffer split(448,192);
     std::vector<std::uint8_t> rgba;
-    std::array<input::ButtonMask,2> last_buttons{};
     bool running=true,paused=false;
     unsigned frame{},paused_frames{};
     auto previous=SDL_GetTicksNS();
@@ -224,20 +203,16 @@ int run_all_range_desktop(int argc,char** argv) try {
             if(event.type==SDL_EVENT_QUIT) running=false;
             else if(event.type==SDL_EVENT_GAMEPAD_ADDED) surface.add(event.gdevice.which);
             else if(event.type==SDL_EVENT_GAMEPAD_REMOVED) {
-                surface.remove(event.gdevice.which);last_buttons={};
+                surface.remove(event.gdevice.which);
             } else if(event.type==SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 if(event.key.scancode==SDL_SCANCODE_ESCAPE) running=false;
                 if(event.key.scancode==SDL_SCANCODE_P) paused=!paused;
             } else if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden) paused=true;
         }
         if(!running) break;
-        auto buttons=keyboard_buttons();
-        for(unsigned p=0;p<2;++p) if(surface.pads[p]) buttons[p]=pad_buttons(surface.pads[p]);
-        bool start_pressed=false;
-        if(replay.empty()) for(unsigned p=0;p<2;++p)
-            start_pressed|=(buttons[p]&input::start) && !(last_buttons[p]&input::start);
-        if(start_pressed) paused=!paused;
-        last_buttons=buttons;
+        const auto sampled=surface.input.sample(keyboard_buttons());
+        const auto buttons=sampled.buttons;
+        if(replay.empty() && sampled.pause_pressed) paused=!paused;
         ++frame;
         const bool scheduled_pause=options.pause_at && frame>=options.pause_at
             && frame-options.pause_at<options.pause_frames;
