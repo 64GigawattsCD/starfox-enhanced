@@ -19,7 +19,7 @@ mod's license before importing it.
 ## Fast check
 
 The baseline includes experimental all-range movement and independent software
-chase views (18 suites total). The asset-free checks use mathematical trig and
+chase views and sentry combat (19 suites total). The asset-free checks use mathematical trig and
 synthetic shape fixtures without audio or windows. The optional native view
 check reads the existing user asset bundle and captures two independently
 turning EX Arwings. It checks full-bank lower-edge framing and uses a diagnostic
@@ -46,6 +46,18 @@ also matched; a rail-stage replay was rejected. Receipts live in
 software startup/capture checks also passed in `all-range-original-smoke`.
 This proves the software flight window and normal startup, not
 physical-controller operation, GPU geometry, arena combat or campaign support.
+
+The separate `--arena ASSETS.BIN --boss` prototype now adds owned projectiles,
+swept collisions, player health/reserves, respawn and an original two-phase
+crystal sentry. The full desktop build and all 19 baseline suites passed.
+`arena-combat-final/receipt.json` records both players clearing at tick 50 with
+110/130 damage and 88/88 HP. At 30/60/120 FPS, including pause/stalls, final
+120-tick state is `87dd632c84208cb4` and captures match. The no-fire clear check
+fails as intended with full boss health; mid-fight state remains uncleared.
+Death, respawn, defeat and snapshot continuation are covered in simulation tests.
+`arena-combat-training/receipt.json` retains the flight-only checksum/capture.
+All checks were hidden/silent. This is a playable software encounter, not yet a
+campaign adapter, GPU scene or physical-controller/rejoining validation.
 
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 

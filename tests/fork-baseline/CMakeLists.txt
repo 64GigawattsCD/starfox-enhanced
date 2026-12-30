@@ -14,6 +14,17 @@ target_include_directories(starfox_fork_all_range_tests PRIVATE "${STARFOX_ROOT}
 target_compile_features(starfox_fork_all_range_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_all_range_tests COMMAND starfox_fork_all_range_tests)
 
+add_executable(starfox_fork_arena_combat_tests
+    "${STARFOX_ROOT}/tests/arena_combat_tests.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_combat.cpp"
+    "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/math.cpp"
+    "${STARFOX_ROOT}/src/assets/rom.cpp"
+    "${STARFOX_ROOT}/src/timing/fixed_step.cpp")
+target_include_directories(starfox_fork_arena_combat_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_arena_combat_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_arena_combat_tests COMMAND starfox_fork_arena_combat_tests)
+
 add_executable(starfox_fork_all_range_view_tests
     "${STARFOX_ROOT}/tests/all_range_view_tests.cpp"
     "${STARFOX_ROOT}/src/render/all_range_view.cpp"

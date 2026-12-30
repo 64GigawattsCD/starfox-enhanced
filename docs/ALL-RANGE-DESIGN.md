@@ -1,7 +1,7 @@
 # All-range mechanics integration
 
-Status: opt-in desktop flight prototype with software chase views; **not a
-combat arena or an advertised campaign capability**. Original and EX rail gameplay do not call this core.
+Status: opt-in desktop flight and sentry-combat prototype with software chase
+views; **not an advertised campaign capability**. Original and EX rail gameplay do not call this core.
 The G04/M3 acceptance item remains open.
 
 ## Existing runtime boundaries
@@ -79,8 +79,9 @@ starfox_pc.exe --arena "E:\NativePorts\StarFoxSNES\game\Starfox-Assets.BIN"
 ```
 
 This opens two live chase views over an authored wire grid. It uses the native
-EX ship and font with a diagnostic palette. There is no combat, collision with
-scenery, mission objective or campaign integration yet. Audio is not initialized.
+EX ship and font with a diagnostic palette. Add `--boss` for the original sentry
+encounter described below. There is no scenery collision or campaign integration
+yet. Audio is not initialized.
 The mode bypasses ordinary settings/save loading and leaves Original untouched.
 
 | Action | Player 1 keyboard | Player 2 keyboard | Each gamepad |
@@ -88,6 +89,7 @@ The mode bypasses ordinary settings/save loading and leaves Original untouched.
 | Steer / pitch | Arrow keys | WASD | Left stick or D-pad |
 | Boost | Z | Left Shift | South face button |
 | Brake | X | Left Ctrl | West face button |
+| Fire (`--boss`) | C | Space | Right trigger or east face button |
 | Pause | P | P | Start |
 | Exit | Escape | Escape | Window close |
 
@@ -103,6 +105,40 @@ defines the finite tick count unless `--ticks` requests a shorter prefix.
 Existing recording and capture files are not overwritten. There is no save-file
 format yet; recordings reproduce input from the standard initial arena state.
 Recording ends after 100,000 ticks to stay within the replay format's limit.
+
+## Sentry combat prototype
+
+`starfox_pc --arena ASSETS.BIN --boss` starts both pilots approaching an original
+stationary crystal sentry. Its simple mesh is authored in the host code, not
+borrowed from another game's boss. It has 240 HP. At half health it changes from
+single aimed shots every 20 ticks to three-shot fans every 12 ticks. The current
+encounter is a short mechanics demonstration, not calibrated campaign difficulty.
+
+Player fire has independent four-tick cooldowns, 100-unit/tick shots and ten
+damage per hit. Sentry shots travel at 40 units/tick and deal 12 damage; touching
+the sentry deals 20. Swept fixed-point collision handles projectiles crossing
+targets between ticks and moving pilot targets. Friendly shots do not hit the
+partner. The 128-slot projectile pool is bounded and shared by both teams.
+
+Each pilot starts with 100 HP and two respawn reserves. Damage grants ten ticks
+of invulnerability. Death disables only that pilot for 60 ticks before respawn,
+consuming a reserve. Exhausting both pilots' reserves produces TEAM DOWN; boss
+defeat removes outstanding shots and produces ARENA CLEAR. Flight can continue
+after the outcome, while combat stops. HUD shows each pilot's HP/reserves and the
+shared sentry health. Boss and projectile art remain diagnostic, without audio.
+
+Combat snapshots include owned shots, timers, damage contributions, health and
+the flight state. Restoration validates ranges and outcome/accounting consistency
+before committing. This is an in-memory snapshot API, not persistent saves.
+Combat recordings use `ALL_RANGE_BOSS_V1`; flight-only `ALL_RANGE_V1` recordings
+remain unchanged and cannot silently enter the other mode.
+
+`--boss --require-clear` requires boss defeat and nonzero damage from both pilots.
+The optional `--boss` flag on `tools/fork-arena-runtime.py` checks this gate across
+30/60/120 FPS, pauses/stalls, a mid-fight capture and a no-fire negative. Asset-free
+combat tests additionally cover shot ownership, pre-contact enemy damage,
+friendly fire, death/respawn, team defeat and restored continuation. Physical
+controller combat and GPU geometry remain unverified.
 
 For automation, `--hidden --ticks N` runs without a visible window. Finite runs
 use a synthetic presentation clock and run unpaced. `--stalls` and
@@ -126,9 +162,10 @@ drivers for deterministic tests and starts all children with hidden consoles.
    culling and software/GPU rendering separately for both views; this is a
    design decision; the software desktop prototype exists, while GPU and full
    combat HUD integration remain open.
-4. Add player-owned projectiles, collisions, damage, target selection and an
-   original arena boss using the same world coordinates. Prove both players
-   contribute damage and can survive, die and rejoin without actor aliasing.
+4. Expand the implemented player-owned shots, collisions, damage and original
+   sentry into campaign-ready encounters. Both players contribute to the desktop
+   clear; death/respawn is covered at simulation level. Verify actual controller
+   play and rendered rejoining before treating the combat adapter as complete.
 5. Integrate replay, versioned saves, pause, controller hotplug, mission clear
    and transitions. Compare identical input at 30/60/120/240 FPS plus stalls.
 6. Produce a playable arena pack with native/user-provided visual assets and

@@ -1,0 +1,38 @@
+#pragma once
+#include "starfox/simulation/all_range.hpp"
+
+namespace starfox::simulation {
+struct ArenaShot {
+    std::array<std::int32_t,3> position{}, velocity{};
+    std::uint16_t life{};
+    std::uint8_t owner{}; // 0/1 pilots, 2 sentry; zero life means inactive
+    bool operator==(const ArenaShot&) const = default;
+};
+struct ArenaCombatState {
+    AllRangeState flight;
+    std::array<ArenaShot,128> shots{};
+    std::array<std::uint16_t,2> health{100,100};
+    std::array<std::uint16_t,2> invulnerability{}, respawn{}, fire_delay{};
+    std::array<std::uint8_t,2> reserves{2,2};
+    std::array<std::uint32_t,2> damage_dealt{}, damage_received{}, shots_fired{};
+    std::uint16_t boss_health{240}, boss_delay{20};
+    std::uint8_t boss_target{};
+    std::uint64_t clear_tick{};
+    bool lost{};
+    bool operator==(const ArenaCombatState&) const = default;
+};
+class ArenaCombat {
+public:
+    static constexpr std::array<std::int32_t,3> boss_position{0,-256*256,0};
+    ArenaCombat();
+    void tick(const std::array<AllRangeControls,2>& controls,
+              const std::array<bool,2>& firing, const TrigTables& trig, bool paused=false);
+    [[nodiscard]] const ArenaCombatState& state() const noexcept { return state_; }
+    void restore(const ArenaCombatState& state);
+private:
+    AllRangeFlight flight_;
+    ArenaCombatState state_;
+    void hurt(unsigned player, unsigned damage);
+    bool spawn(ArenaShot shot);
+};
+} // namespace starfox::simulation
