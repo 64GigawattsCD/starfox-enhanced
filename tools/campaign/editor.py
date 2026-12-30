@@ -63,6 +63,19 @@ class Document:
                 changes.append((command,key,command[key],value))
         self.commit(changes)
 
+    def change_path(self, program_id, command_id, values):
+        from program import OPS
+        program=next(p for p in self.project.get('programs',[]) if p['id']==program_id)
+        command=next(c for c in program['commands'] if c['id']==command_id)
+        allowed={name for name,_,_ in OPS[command['op']][1] if not name.startswith('@')}
+        changes=[]
+        for key,value in values.items():
+            if key not in allowed:
+                raise ProjectError('Unsupported authored path field: '+key)
+            if command[key]!=value:
+                changes.append((command,key,command[key],value))
+        self.commit(changes)
+
     def replace_programs(self, programs, kind='programs'):
         if kind not in ('programs', 'map_programs'):
             raise ProjectError('Unknown authored program category')
@@ -225,6 +238,13 @@ class Editor:
                  'signed':key in ('x','y','z'),'scale':1,'value':command[key]}
                 for key in ('x','y','z','delay','health','damage','distance') if key in command]
 
+    @staticmethod
+    def path_fields(command):
+        from program import OPS
+        return [{'id':name,'offset':0,'width':width,'signed':signed,'scale':1,
+                 'value':command[name],'text':name=='target'}
+                for name,width,signed in OPS[command['op']][1] if not name.startswith('@')]
+
     def populate(self):
         previous=self.records.selection()
         self.records.delete(*self.records.get_children())
@@ -260,6 +280,19 @@ class Editor:
                     record={'id':command['id'],'fields':fields,'_program':program,'_command':command}
                     self.lookup[key]=(mission,record)
                     self.records.insert(group,'end',iid=key,text=command['id'],values=(command['op'],))
+        for program in self.doc.project.get('programs',[]):
+            group='authored-path/'+program['id']
+            for command in program['commands']:
+                fields=self.path_fields(command)
+                searchable=program['id']+' '+program['target']+' '+command['id']+' '+command['op']
+                if self.filter_kind.get() not in ('All','Paths') or self.filter_text.get().lower() not in searchable.lower():
+                    continue
+                if not self.records.exists(group):
+                    self.records.insert('','end',iid=group,text=program['id']+' ('+program['target']+')',open=True)
+                key=group+'/'+command['id']
+                record={'id':command['id'],'fields':fields,'_program':program,'_command':command,'_path':True}
+                self.lookup[key]=(None,record)
+                self.records.insert(group,'end',iid=key,text=command['id'],values=(command['op'],))
         if previous and previous[0] in self.lookup:
             self.records.selection_set(previous[0])
         self.check()
@@ -274,13 +307,15 @@ class Editor:
         if self.selected:
             mission, record = self.selected
             if '_command' in record:
-                record['fields']=self.encounter_fields(record['_command'])
+                record['fields']=(self.path_fields if record.get('_path') else self.encounter_fields)(record['_command'])
             for row, field in enumerate(record['fields']):
                 ttk.Label(self.fields, text=field['id']).grid(row=row, column=0, sticky='w')
                 value = self.tk.StringVar(value=str(field['value']))
-                entry = ttk.Entry(self.fields, textvariable=value, width=16)
+                entry = (ttk.Combobox(self.fields, textvariable=value, width=24, state='readonly',
+                         values=[c['id'] for c in record['_program']['commands']]) if field.get('text')
+                         else ttk.Entry(self.fields, textvariable=value, width=16))
                 entry.grid(row=row, column=1, padx=8)
-                action = lambda f=field,v=value:self.safe(lambda:self.edit(f['id'], int(v.get())))
+                action = lambda f=field,v=value:self.safe(lambda:self.edit(f['id'], v.get() if f.get('text') else int(v.get())))
                 ttk.Button(self.fields, text='Apply', command=action).grid(row=row, column=2)
                 entry.bind('<Return>', lambda e,fn=action:fn())
         self.draw()
@@ -288,7 +323,9 @@ class Editor:
     def edit(self, field, value):
         if self.selected:
             mission, record = self.selected
-            if '_command' in record:
+            if record.get('_path'):
+                self.doc.change_path(record['_program']['id'],record['_command']['id'],{field:value})
+            elif '_command' in record:
                 self.doc.change_encounter(record['_program']['id'],record['_command']['id'],{field:value})
             else:
                 self.doc.change(mission['id'], record['id'], field, value)

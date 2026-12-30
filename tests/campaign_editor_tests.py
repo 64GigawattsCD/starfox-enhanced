@@ -60,6 +60,21 @@ class EditorTests(unittest.TestCase):
         doc.undo()
         self.assertEqual(doc.project,fixture())
 
+    def test_direct_path_parameters_and_branch_edits_are_atomic(self):
+        from campaign_program_tests import authored
+        doc=Document(fixture());doc.replace_programs([authored()])
+        doc.change_path('patrol','pause',{'ticks':20})
+        changed=copy.deepcopy(doc.project)
+        for command,values in [('pause',{'ticks':0}),('repeat',{'target':'repeat'}),
+                               ('repeat',{'target':'missing'}),('entry',{'op':'remove'})]:
+            with self.assertRaises(ProjectError):
+                doc.change_path('patrol',command,values)
+            self.assertEqual(doc.project,changed)
+        doc.change_path('patrol','repeat',{'target':'entry'})
+        doc.undo();self.assertEqual(doc.project,changed)
+        doc.redo()
+        self.assertEqual(doc.project['programs'][0]['commands'][2]['target'],'entry')
+
     def test_encounter_edit_and_invalid_objective_roll_back(self):
         from campaign_mission_tests import BossObjectiveTests
         doc=Document(fixture())
