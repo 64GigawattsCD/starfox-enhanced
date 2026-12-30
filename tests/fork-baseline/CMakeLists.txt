@@ -98,6 +98,8 @@ foreach(check IN ITEMS campaign_project campaign_native campaign_editor campaign
 endforeach()
 
 add_executable(starfox_fork_campaign_pack_tests
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/tests/campaign_pack_tests.cpp"
     "${STARFOX_ROOT}/src/assets/bps.cpp"
     "${STARFOX_ROOT}/src/assets/rom.cpp")
@@ -119,6 +121,8 @@ add_test(NAME starfox_fork_campaign_dialogue_renderer_tests COMMAND starfox_fork
 target_link_libraries(starfox_fork_campaign_dialogue_renderer_tests PRIVATE Threads::Threads)
 
 add_executable(starfox_fork_campaign_library_tests
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/tests/campaign_library_tests.cpp"
     "${STARFOX_ROOT}/src/assets/bps.cpp")
 target_include_directories(starfox_fork_campaign_library_tests PRIVATE "${STARFOX_ROOT}/include")
@@ -126,6 +130,7 @@ target_compile_features(starfox_fork_campaign_library_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_campaign_library_tests COMMAND starfox_fork_campaign_library_tests)
 
 add_executable(starfox_fork_arena_interior_tests
+    "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/tests/arena_interior_tests.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_interior.cpp")
 target_include_directories(starfox_fork_arena_interior_tests PRIVATE "${STARFOX_ROOT}/include")

@@ -3,6 +3,7 @@
 #include "starfox/assets/bps.hpp"
 #include "starfox/campaign/route.hpp"
 #include <optional>
+#include <bit>
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -39,14 +40,15 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
     constexpr std::string_view magic = "SFECPK0";
-    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'8')) fail();
+    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'9')) fail();
     const bool version2=data[7]>='2';
     const bool version3=data[7]=='3';
     const bool version4=data[7]>='4';
     const bool version5=data[7]>='5';
     const bool version6=data[7]=='6';
     const bool version7=data[7]>='7';
-    const bool version8=data[7]=='8';
+    const bool version8=data[7]>='8';
+    const bool version9=data[7]=='9';
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -129,6 +131,16 @@ inline Pack decode(std::span<const std::uint8_t> data) {
                 if(count && m.kind!=MissionKind::arena_sentry) fail();
                 for(unsigned j=0;j<count;++j) {const auto h=u32();if(h>512) fail();m.terrain[j]=static_cast<std::uint16_t>(h);}
             }
+            if(version9) {
+                const auto count=u32();if(count>simulation::ArenaInterior::capacity)fail();
+                for(unsigned j=0;j<count;++j) {
+                    simulation::ArenaSolid solid;solid.id=u32();
+                    for(auto& value:solid.minimum)value=std::bit_cast<std::int32_t>(u32());
+                    for(auto& value:solid.maximum)value=std::bit_cast<std::int32_t>(u32());
+                    if(!m.interior.solids.empty() && solid.id<=m.interior.solids.back().id)fail();
+                    m.interior.solids.push_back(solid);
+                }
+            }
             m.start_symbol=text(128,m.kind==MissionKind::arena_sentry);
             if(m.kind==MissionKind::native && (!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
                 || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
@@ -141,12 +153,16 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         const auto& first=route.missions[route.entry];
         if((first.kind==MissionKind::native?first.start_symbol:std::string{"LEVEL1_1"})!=pack.start_symbol) fail();
         if(version7 && (!route.has_arena() || pack.player_counts!=2)) fail();
-        if(version8 && !route.has_terrain()) fail();
+        if(version8 && !version9 && !route.has_terrain()) fail();
+        if(version9 && !route.has_interior())fail();
         pack.route=std::move(route);
     }
     if(version5) {
         const auto features=u32();
-        if(!pack.route || (version8?(features!=4 && features!=5 && features!=7):version7?(features!=0 && features!=1 && features!=3):features!=(version6?3U:1U))) fail();
+        if(version9) {
+            if(!pack.route || !(features&8) || features>15 || ((features&2) && !(features&1))
+                || bool(features&4)!=pack.route->has_terrain())fail();
+        } else if(!pack.route || (version8?(features!=4 && features!=5 && features!=7):version7?(features!=0 && features!=1 && features!=3):features!=(version6?3U:1U))) fail();
         pack.route->authored_boss_meter=(features&1)!=0;
         pack.route->authored_component_meter=(features&2)!=0;
     }

@@ -1,5 +1,6 @@
 #include "starfox/campaign/pack.hpp"
 #include <iostream>
+#include "starfox/simulation/arena_room.hpp"
 #include "starfox/assets/rom.hpp"
 
 namespace {
@@ -183,5 +184,47 @@ int main(int argc,char** argv) try {
     for(std::size_t length=0;length<v8.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v8).first(length));});
     auto bad_terrain=*terrain.route;bad_terrain.missions[0].terrain[0]=513;rejected([&]{bad_terrain.validate();});
+    const auto version9=[&](const starfox::simulation::ArenaInterior& room,unsigned features=8,unsigned height=0,unsigned kind=1) {
+        std::vector<std::uint8_t> data{'S','F','E','C','P','K','0','9'};
+        word(data,123);word(data,starfox::assets::crc32(source));word(data,static_cast<std::uint32_t>(source.size()));
+        word(data,1);word(data,1);word(data,2);text(data,"room");text(data,"Room");text(data,"LEVEL1_1");
+        word(data,0);word(data,0);word(data,1);word(data,0);word(data,1);
+        text(data,"stage");word(data,kind);word(data,height?81:0);
+        if(height)for(unsigned i=0;i<81;++i)word(data,height);
+        word(data,static_cast<unsigned>(room.solids.size()));
+        for(const auto& solid:room.solids) {
+            word(data,solid.id);
+            for(auto v:solid.minimum)word(data,static_cast<std::uint32_t>(v));
+            for(auto v:solid.maximum)word(data,static_cast<std::uint32_t>(v));
+        }
+        text(data,kind==1?"":"LEVEL1_1");word(data,1);text(data,"clear");word(data,starfox::campaign::ending);
+        word(data,features);word(data,starfox::assets::crc32(data));return data;
+    };
+    const auto room=starfox::simulation::training_interior();const auto v9=version9(room);
+    check(starfox::campaign::decode(v9).route->missions[0].interior==room);
+    for(unsigned flags:{8U,9U,11U})check(starfox::campaign::decode(version9(room,flags)).route->has_interior());
+    for(unsigned flags:{12U,13U,15U})check(starfox::campaign::decode(version9(room,flags,16)).route->has_terrain());
+    for(unsigned flags:{0U,1U,3U,4U,7U,10U,12U,14U,16U,0xffffffffU})
+        rejected([&]{(void)starfox::campaign::decode(version9(room,flags));});
+    rejected([&]{(void)starfox::campaign::decode(version9(room,8,16));});
+    rejected([&]{(void)starfox::campaign::decode(version9(room,12,320));});
+    rejected([&]{(void)starfox::campaign::decode(version9(room,8,0,0));});
+    rejected([&]{(void)starfox::campaign::decode(version9({}));});
+    for(unsigned id:{0U,65536U,0xffffffffU}) {
+        auto bad=room;bad.solids[0].id=id;rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    }
+    auto bad=room;bad.solids[1].id=1;rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    bad=room;std::reverse(bad.solids.begin(),bad.solids.end());rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    bad=room;bad.solids[0].minimum[0]=-8193;rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    bad=room;bad.solids[0].maximum=bad.solids[0].minimum;rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    bad=room;bad.solids.resize(33);rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    for(int x:{-192,-48,48,192}) {
+        bad.solids={starfox::simulation::ArenaSolid{1,{x,-256,-1400},{x+1,-255,-1399}}};
+        rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    }
+    bad.solids={starfox::simulation::ArenaSolid{1,{0,-256,0},{1,-255,1}}};
+    rejected([&]{(void)starfox::campaign::decode(version9(bad));});
+    for(std::size_t length=0;length<v9.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v9).first(length));});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

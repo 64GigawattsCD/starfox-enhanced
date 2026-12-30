@@ -6,11 +6,13 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "starfox/simulation/arena_interior.hpp"
+#include "starfox/simulation/arena_terrain.hpp"
 namespace starfox::campaign {
 inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
 struct Exit {std::string name;std::uint32_t target{ending};};
 enum class MissionKind : std::uint8_t {native,arena_sentry};
-struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
@@ -23,6 +25,9 @@ struct Route {
         return std::any_of(missions.begin(),missions.end(),[](const auto& m) {
             return std::any_of(m.terrain.begin(),m.terrain.end(),[](auto h){return h!=0;});
         });
+    }
+    [[nodiscard]] bool has_interior() const noexcept {
+        return std::any_of(missions.begin(),missions.end(),[](const auto& m){return !m.interior.solids.empty();});
     }
     static bool valid_id(const std::string& id) {
         return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
@@ -42,6 +47,11 @@ struct Route {
         for(std::size_t i=0;i<missions.size();++i) {
             const auto& m=missions[i];
             if(std::any_of(m.terrain.begin(),m.terrain.end(),[&](auto h){return h>512 || (h && m.kind!=MissionKind::arena_sentry);})) fail();
+            if(!m.interior.solids.empty()) {
+                if(m.kind!=MissionKind::arena_sentry)fail();
+                try {simulation::validate_arena_sentry_layout(m.interior,simulation::ArenaTerrain{m.terrain});}
+                catch(const std::invalid_argument&) {fail();}
+            }
             if(!valid_id(m.id) || m.start_symbol.size()>128
                 || m.exits.empty() || m.exits.size()>16) fail();
             const auto letter=[](char c) {return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';};

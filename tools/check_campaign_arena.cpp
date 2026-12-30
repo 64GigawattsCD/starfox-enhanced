@@ -3,6 +3,7 @@
 #include "starfox/input/buttons.hpp"
 #include "starfox/input/coop_replay.hpp"
 #include "starfox/campaign/pack.hpp"
+#include "starfox/simulation/arena_room.hpp"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -60,7 +61,15 @@ int main(int argc,char** argv) try {
                 masks={input::b|input::y,input::b};
                 const auto& authored=pack->route->missions[game->campaign_mission()].terrain;
                 check(arena->state().flight.terrain.elevations==authored,"campaign did not load authored terrain");
-                if(!arena->state().flight.terrain.flat()) {
+                if(!arena->state().flight.interior.solids.empty()) {
+                    const auto step=arena->state().flight.ticks;
+                    for(unsigned p=0;p<2;++p) {
+                        const auto start=15+p*4,stop=145+p*4;masks[p]=step==0?input::a:0;
+                        if(step>=start && step<stop+16)masks[p]|=input::up;
+                        if(step>=stop)masks[p]|=input::y;
+                        if(step>=stop+16)masks[p]|=input::b;
+                    }
+                } else if(!arena->state().flight.terrain.flat()) {
                     const auto step=arena->state().flight.ticks;
                     for(unsigned p=0;p<2;++p) {
                         masks[p]=step==0?input::a:0;
@@ -109,7 +118,7 @@ int main(int argc,char** argv) try {
         injected->restore(interior);const auto unsupported=terrain_game->save_state();injected->restore(prior);
         bool interior_rejected=false;
         try {static_cast<void>(terrain_game->restored_state(unsupported));}
-        catch(const std::runtime_error& error) {interior_rejected=std::string(error.what()).find("interior is not supported")!=std::string::npos;}
+        catch(const std::runtime_error& error) {interior_rejected=std::string(error.what()).find("interior does not match")!=std::string::npos;}
         check(interior_rejected,"campaign accepted an unauthored interior checkpoint");
         auto mismatch=make();terrain_route.missions[0].terrain.fill(64);mismatch->configure_campaign_route(terrain_route);
         bool rejected=false;try {static_cast<void>(mismatch->restored_state(snapshot));}catch(const std::runtime_error&){rejected=true;}
@@ -122,6 +131,40 @@ int main(int argc,char** argv) try {
         tick(*terrain_game,0,0,input::start);
         check(terrain_game->campaign_mission()==1 && terrain_game->campaign_arena()->state().flight.terrain.elevations[0]==256
             && terrain_game->campaign_arena()->state().flight.ticks==0,"arena transition retained previous terrain");
+    }
+    {
+        auto room_route=route;room_route.missions[0].interior=simulation::training_interior();
+        auto room_game=make();room_game->configure_campaign_route(room_route);
+        std::unique_ptr<simulation::GameSimulation> continued;
+        for(unsigned step=0;step<240;++step) {
+            std::array<input::ButtonMask,2> masks{};
+            for(unsigned p=0;p<2;++p) {
+                const auto start=15+p*4,stop=145+p*4;
+                if(!step)masks[p]|=input::a;
+                if(step>=start && step<stop+16)masks[p]|=input::up;
+                if(step>=stop)masks[p]|=input::y;
+                if(step>=stop+16)masks[p]|=input::b;
+            }
+            tick(*room_game,masks[0],masks[1]);
+            if(step==100) {
+                const auto saved=room_game->save_state();continued=room_game->restored_state(saved);
+                auto mismatch=make();auto wrong=room_route;wrong.missions[0].interior.solids[0].minimum[0]-=1;
+                mismatch->configure_campaign_route(wrong);bool rejected=false;
+                try {static_cast<void>(mismatch->restored_state(saved));}
+                catch(const std::runtime_error& error){rejected=std::string(error.what()).find("interior does not match")!=std::string::npos;}
+                check(rejected,"campaign save accepted changed interior with same route identity");
+                std::reverse(room_route.missions[0].interior.solids.begin(),room_route.missions[0].interior.solids.end());
+                auto reordered=make();reordered->configure_campaign_route(room_route);
+                check(reordered->restored_state(saved)->campaign_arena()->state()==room_game->campaign_arena()->state(),
+                    "equivalent reordered mission geometry rejected checkpoint");
+            } else if(step>100)tick(*continued,masks[0],masks[1]);
+        }
+        const auto& result=room_game->campaign_arena()->state();
+        check(result.clear_tick && result.damage_dealt[0] && result.damage_dealt[1]
+            && result==continued->campaign_arena()->state(),"authored interior campaign continuation or two-player clear failed");
+        tick(*room_game,0,0,input::start);
+        check(room_game->campaign_mission()==1 && room_game->campaign_arena()->state().flight.interior.solids.empty(),
+            "campaign handoff retained previous room geometry");
     }
     auto cadence=make();cadence->configure_campaign_route(route);
     cadence->set_timing_mode(simulation::TimingMode::original_speed);

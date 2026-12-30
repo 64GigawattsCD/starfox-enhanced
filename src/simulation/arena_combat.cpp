@@ -105,19 +105,7 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
 }
 void ArenaCombat::restore(const ArenaCombatState& next) {
     auto replacement=flight_;replacement.restore(next.flight);
-    if(!next.flight.interior.solids.empty()) {
-        // Fixed entry/respawn sites are part of this encounter contract. Reject
-        // obstructing layouts even when loading a checkpoint away from them.
-        for(const int x:{-48,48,-192,192}) {
-            Point site{x*unit,0,-1400*unit};
-            site[1]=next.flight.terrain.surface_y(site[0],site[2])-256*unit;
-            if(next.flight.interior.sweep(site,site,AllRangeFlight::body_half_extent,ArenaContactMode::enter))
-                throw std::invalid_argument("interior obstructs arena entry or respawn");
-        }
-        const auto boss=sentry_position(next.flight.terrain);
-        if(next.flight.interior.sweep(boss,boss,{120*unit,120*unit,120*unit},ArenaContactMode::enter))
-            throw std::invalid_argument("interior obstructs sentry volume");
-    }
+    validate_arena_sentry_layout(next.flight.interior,next.flight.terrain);
     if(next.boss_health>240 || next.boss_delay>20 || next.boss_target>1
         || (next.boss_health==0)!=(next.clear_tick!=0) || next.clear_tick>next.flight.ticks
         || (next.lost && next.clear_tick)) throw std::invalid_argument("invalid arena boss state");

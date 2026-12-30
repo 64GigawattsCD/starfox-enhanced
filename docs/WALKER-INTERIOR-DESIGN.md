@@ -3,7 +3,8 @@
 This implements the existing M3 requirement for one co-op walker interior. The
 standalone prototype now includes a playable original two-entrance sentry room,
 solid collision, camera clearance and versioned flight/combat checkpoints.
-Campaign/editor authoring and human handling acceptance remain open.
+Campaign packs and typed editor authoring now carry the same layouts. Human
+handling acceptance and broader room designs remain open.
 Original and existing empty-interior arena behavior must remain unchanged.
 
 ## Geometry contract
@@ -292,3 +293,40 @@ open. Existing painter ordering still does not provide general per-pixel depth.
 interior-room-final/receipt.json verifies the corrected build with short saved
 resumes: both pilots' respawns and the room clear have byte-identical software/GPU
 images and unchanged gameplay saves. This is the final renderer evidence.
+
+
+## Authored campaign interiors
+
+Mission interior records, arena-interior capability, canonical SFECPK09 packs and
+typed Routes editor controls now complete the content-pipeline step. The same
+native validator checks fixed entry/respawn/sentry clearance during route loading
+and combat restoration. Python authoring mirrors its terrain-relative volumes.
+Terrain edits and solid edits reject invalid candidates before changing a draft.
+Save restoration compares canonical mission geometry; reordering IDs is allowed,
+changed bounds and unauthored geometry are rejected. The next mission receives
+its own layout, including an empty layout.
+
+All 21 baseline suites pass in interior-pack-baseline.log; the full desktop and
+native campaign probe build in interior-pack-runtime-build.log. Malformed-pack
+coverage includes all truncated prefixes, counts, IDs, ordering, signed bounds,
+zero dimensions, flags and obstructed fixed sites. interior-pack-core-check.log
+also verifies room save continuation at tick 101, changed-layout rejection,
+reordered-layout acceptance and handoff to an empty arena.
+
+interior-pack-editor/receipt.json records hidden Tk checks of the seven numeric
+controls, nine-solid preset, add/update/delete, invalid-edit rollback, undo/redo,
+JSON round-trip, save/load and exact compilation. Existing flat (832-byte) and
+terrain (1166-byte) examples remain byte-identical. The new room pack is 1103 bytes.
+
+interior-pack-route-check.log records native entry at tick 0, room entry at 647,
+boss clear at 860 with damage 130/110 and campaign completion at 861.
+interior-pack-desktop/receipt.json records matching software/GPU-window gameplay
+traces, final state e9110d8d95717633 and no checkpoint/dispatch errors. The fight
+capture at arena tick 186 shows both walkers, the sentry and the room surfaces;
+software/GPU-window fight images are byte-identical. The final view confirms two
+completed missions. interior-pack-resume/receipt.json and image-comparison.json
+verify the tick-647 campaign checkpoint continues to the same trace and image.
+Campaign arena geometry remains software-rendered in both window backends;
+standalone GPU geometry evidence is recorded in the preceding room milestone.
+This supersedes the earlier campaign-layout guard and editor-pipeline gaps, not
+the human handling gate or the wider M3/SF2 and full-campaign acceptance criteria.

@@ -24,7 +24,7 @@ health, respawn countdowns and route progress. The main game uses the same
 448x192 software scene/HUD as the standalone prototype; GPU campaign geometry,
 lighting and other platform presentation remain separate work.
 
-Packs with flat arenas use `SFECPK07`; non-flat terrain uses version 8 below. The version-4 body remains,
+Packs with flat arenas use `SFECPK07`; non-flat terrain uses version 8 and interiors use version 9 below. The version-4 body remains,
 except each routed mission stores a u32 kind after its ID and before its start
 symbol: 0 native, 1 arena sentry. Only an arena may have a zero-length start
 symbol. A trailing u32 feature word accepts 0 (no native boss meter), 1 (boss
@@ -949,3 +949,50 @@ differs from the current mission, even when the outer route identity matches.
 Handoffs to another arena initialize its own grid; native missions release arena
 ownership. Terrain authoring does not add new enemy types or encounter placement
 controls; the current arena remains the two-player sentry adapter.
+
+
+## Arena interiors and pack version 9
+
+EX sentry missions may declare an optional interior array with up to 32 solid
+boxes. Declare arena-interior alongside arena-sentry, native-route and
+ex-two-player; arena routes require players [2]. Each solid has exactly id,
+minimum and maximum. IDs are unique integers 1..65535. Each bound is three
+integer world coordinates (X, Y, Z), each in -8192..8192, with minimum strictly
+less than maximum on every axis. Negative Y is up. Overlapping solids are legal.
+Native missions cannot carry interiors.
+
+The authoring validator and runtime reserve the four fixed player entry/respawn
+positions with 24-unit half-extents and the sentry position with 120-unit
+half-extents, relative to the mission terrain. Strict overlap rejects a layout;
+contact alone is permitted. Terrain edits recheck these same volumes before
+mutating the draft. This checks spawn safety, not general room traversability.
+
+Routes → Edit interior solids provides seven numeric fields, stable-ID selection,
+Add, Update selected, Delete selected, Training room and Clear. Store layout
+updates the route draft; Validate and apply commits it with undo/redo. Cancel
+leaves the mission layout unchanged. Bulk route editing preserves an existing
+layout when omitted, exports it when present, and accepts an explicit empty array
+to remove its runtime geometry. Renaming a mission retains its layout and terrain.
+
+The compiler uses SFECPK09 only when at least one mission has a nonempty interior.
+It retains the version-8 mission terrain count/grid, then writes a u32 solid
+count followed by records in increasing ID order, before start_symbol. Each
+record is 28 bytes: u32 ID, three i32 minimum coordinates, then three i32 maximum
+coordinates, all little-endian. The reader rejects unordered/duplicate IDs,
+invalid dimensions, out-of-range bounds and obstructed spawn/boss volumes.
+Version 9 requires at least one interior and feature bit 3 (value 8). Bit 2
+(value 4) must exactly match non-flat terrain presence. Existing meter bits stay
+unchanged: permitted flags are 8/9/11 for flat layouts and 12/13/15 for terrain
+layouts. The existing pack size and checksum limits still apply. Empty layouts
+preserve earlier canonical pack versions and bytes.
+
+Campaign entry loads both terrain and solids. Saves retain the version-4 arena
+payload and must match the current mission's canonical layout, even if a caller
+reuses a route identity. Reordering source solids is equivalent; changed bounds
+are rejected. Mission transitions install the next layout, including an empty one.
+
+Run tools/campaign/arena_example.py with the existing asset bundle, a new output
+directory and --interior --id ex-interior-route to generate the original two-door
+room after the native example stage. The room preset uses flat terrain; the
+hills and room preset flags are mutually exclusive. Hand-authored valid
+terrain/interior combinations remain supported.

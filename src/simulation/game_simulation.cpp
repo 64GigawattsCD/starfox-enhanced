@@ -2920,7 +2920,8 @@ void GameSimulation::configure_campaign_route(campaign::Route route) {
 
 void GameSimulation::enter_campaign_arena() {
     reset_scene_transition_state();
-    campaign_arena_.emplace(ArenaTerrain{campaign_route_->missions[campaign_mission_].terrain});
+    campaign_arena_.emplace(ArenaTerrain{campaign_route_->missions[campaign_mission_].terrain},
+        campaign_route_->missions[campaign_mission_].interior);
     video_phases_since_tick_=0;current_tick_video_phases_=3;
     flow_state_=GameFlowState::gameplay;frontend_phase_=FrontendPhase::none;paused_=false;
     stage_hit_score_=0;pending_level_exit_=0;pending_end_game_=false;

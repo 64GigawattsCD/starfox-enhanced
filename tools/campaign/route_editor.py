@@ -17,6 +17,7 @@ def route_settings(project, missions):
             if capability not in mechanics:mechanics.append(capability)
         players=[2]
     if any('terrain' in m for m in missions) and 'arena-terrain' not in mechanics:mechanics.append('arena-terrain')
+    if any('interior' in m for m in missions) and 'arena-interior' not in mechanics:mechanics.append('arena-interior')
     return {'required_mechanics':mechanics,'players':players}
 
 class RouteDraft:
@@ -59,12 +60,24 @@ class RouteDraft:
     def set_terrain(self, mid, heights):
         mission=self.mission(mid)
         require(mission.get('kind')=='arena-sentry',mid,'terrain requires a sentry arena')
+        from interior import validate_layout
         if heights is None:
+            validate_layout(mission.get('interior',[]),[0]*81,mid+'.interior')
             mission.pop('terrain',None)
             return
         require(type(heights) is list and len(heights)==81,mid,'expected 81 terrain heights')
         checked=[integer(h,0,512,f'{mid}.terrain[{i}]') for i,h in enumerate(heights)]
+        validate_layout(mission.get('interior',[]),checked,mid+'.interior')
         mission['terrain']=checked
+
+    def set_interior(self, mid, solids):
+        mission=self.mission(mid)
+        require(mission.get('kind')=='arena-sentry',mid,'interior requires a sentry arena')
+        from interior import validate_layout
+        checked=[] if solids is None else copy.deepcopy(solids)
+        validate_layout(checked,mission.get('terrain',[0]*81),mid+'.interior')
+        if solids is None:mission.pop('interior',None)
+        else:mission['interior']=checked
 
     def remove(self, mid):
         if any(p['mission']==mid for p in self.encounters):
@@ -122,6 +135,8 @@ class RouteEditor:
         self.start_entry=ttk.Entry(right,textvariable=self.start);self.start_entry.pack(fill='x')
         self.terrain_button=ttk.Button(right,text='Edit terrain heights',command=lambda:editor.safe(self.edit_terrain))
         self.terrain_button.pack(fill='x',pady=6)
+        self.interior_button=ttk.Button(right,text='Edit interior solids',command=lambda:editor.safe(self.edit_interior))
+        self.interior_button.pack(fill='x',pady=6)
         ttk.Label(right,text='Exit → destination').pack(anchor='w',pady=(10,0))
         self.exit_form=ttk.Frame(right);self.exit_form.pack(fill='x')
         self.exit_values={};self.loaded=None;self.snapshot=None
@@ -172,6 +187,7 @@ class RouteEditor:
         self.kind.set('Sentry arena · two players · clear exit only' if arena else 'Native mission')
         self.start_entry.configure(state='disabled' if arena else 'normal')
         self.terrain_button.configure(state='normal' if arena else 'disabled')
+        self.interior_button.configure(state='normal' if arena else 'disabled')
         self.exit_choice.configure(state='disabled' if arena else 'readonly')
         self.exit_button.configure(state='disabled' if arena else 'normal')
         self.mid.set(mid);self.start.set(mission['start_symbol'])
@@ -214,6 +230,70 @@ class RouteEditor:
         ttk.Button(bar,text='Cancel',command=cancel).pack(side='right')
         dialog.protocol('WM_DELETE_WINDOW',cancel);dialog.grab_set()
         return dialog,values,store
+
+    def edit_interior(self):
+        if self.loaded is None:return
+        if self.dirty():self.store()
+        from tkinter import ttk
+        from interior import validate_layout,training_room
+        mission=self.draft.mission(self.loaded)
+        if mission.get('kind')!='arena-sentry':raise ProjectError('Interior requires a sentry arena.')
+        solids=copy.deepcopy(mission.get('interior',[]))
+        dialog=self.tk.Toplevel(self.window);dialog.title('Arena interior solids');dialog.geometry('800x560')
+        dialog.transient(self.window)
+        ttk.Label(dialog,text='Up to 32 solid boxes, with unique IDs from 1 to 65535. Bounds are world units '
+                  'from -8192 to 8192; negative Y is upward. Boxes block pilots, shots and cameras. '
+                  'Keep both entry lanes, respawns and the sentry clear. Store this layout, then apply the route.',
+                  wraplength=760,padding=10).pack(fill='x')
+        columns=('id','minX','minY','minZ','maxX','maxY','maxZ')
+        table=ttk.Treeview(dialog,columns=columns,show='headings',selectmode='browse',height=13)
+        for col in columns:table.heading(col,text=col);table.column(col,width=95,anchor='e')
+        table.pack(fill='both',expand=True,padx=10)
+        fields=ttk.Frame(dialog,padding=10);fields.pack(fill='x')
+        values=[self.tk.StringVar(value=str(v)) for v in (1,-100,-200,-600,100,-100,-500)]
+        for i,(name,value) in enumerate(zip(columns,values)):
+            ttk.Label(fields,text=name).grid(row=0,column=i)
+            ttk.Entry(fields,textvariable=value,width=11).grid(row=1,column=i,padx=2)
+        def refresh(select=None):
+            table.delete(*table.get_children())
+            for solid in sorted(solids,key=lambda item:item['id']):
+                table.insert('','end',iid=str(solid['id']),values=[solid['id']]+solid['minimum']+solid['maximum'])
+            if select is not None:table.selection_set(str(select));table.see(str(select))
+        def select(event=None):
+            selected=table.selection()
+            if selected:
+                solid=next(item for item in solids if item['id']==int(selected[0]))
+                for value,item in zip(values,[solid['id']]+solid['minimum']+solid['maximum']):value.set(str(item))
+        table.bind('<<TreeviewSelect>>',select)
+        def replace(candidate,selection=None):
+            validate_layout(candidate,mission.get('terrain',[0]*81),self.loaded+'.interior')
+            solids[:]=copy.deepcopy(candidate);refresh(selection)
+        def upsert(update=False):
+            try:parsed=[int(value.get()) for value in values]
+            except ValueError:raise ProjectError('Solid IDs and bounds must be whole numbers.')
+            selected=table.selection()
+            if update and not selected:raise ProjectError('Select a solid to update.')
+            old=int(selected[0]) if update else None
+            candidate=[copy.deepcopy(item) for item in solids if item['id']!=old]
+            candidate.append(dict(id=parsed[0],minimum=parsed[1:4],maximum=parsed[4:7]))
+            replace(candidate,parsed[0])
+        def remove():
+            selected=table.selection()
+            if selected:replace([item for item in solids if item['id']!=int(selected[0])])
+        def store():
+            self.draft.set_interior(self.loaded,solids or None)
+            dialog.destroy();self.window.grab_set()
+            self.message.set('Interior stored in route draft. Validate and apply to commit it with undo.')
+        bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
+        for title,action in [('Add',upsert),('Update selected',lambda:upsert(True)),('Delete selected',remove),
+                             ('Training room',lambda:replace(training_room())),('Clear',lambda:replace([]))]:
+            ttk.Button(bar,text=title,command=lambda fn=action:self.editor.safe(fn)).pack(side='left',padx=2)
+        bottom=ttk.Frame(dialog,padding=10);bottom.pack(fill='x')
+        ttk.Button(bottom,text='Store layout',command=lambda:self.editor.safe(store)).pack(side='right')
+        def cancel():dialog.destroy();self.window.grab_set()
+        ttk.Button(bottom,text='Cancel',command=cancel).pack(side='right')
+        dialog.protocol('WM_DELETE_WINDOW',cancel);refresh();dialog.grab_set()
+        return dialog,values,table,upsert,remove,replace,store
 
     def render_exits(self):
         from tkinter import ttk

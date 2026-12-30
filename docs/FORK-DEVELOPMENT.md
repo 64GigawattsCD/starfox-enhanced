@@ -1533,3 +1533,14 @@ remain open; this is a standalone prototype, not closure of the full M3 gate.
 interior-room-final/receipt.json verifies the corrected build with short saved
 resumes: both pilots' respawns and the room clear have byte-identical software/GPU
 images and unchanged gameplay saves. This is the final renderer evidence.
+
+
+Authored walker interiors now flow through mission projects, SFECPK09 packs,
+Routes editor solid controls and campaign save validation. The native-stage →
+two-player room route clears at tick 860 and completes at 861 (damage 130/110).
+Hidden software/GPU-window runs match state e9110d8d95717633; checkpoint resume
+and fight captures match. Campaign arenas still use software geometry inside
+either window backend. The full desktop build, all 21 baseline suites and hidden
+editor round-trip/undo checks pass. Existing flat/terrain pack bytes are unchanged.
+See [walker integration evidence](WALKER-INTERIOR-DESIGN.md#authored-campaign-interiors)
+for receipts and remaining human handling/full-campaign gates.

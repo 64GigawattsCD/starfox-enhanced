@@ -77,8 +77,9 @@ Combat restoration additionally rejects walls overlapping either fixed entry
 site, either respawn site, the sentry clearance volume, or an active projectile.
 Desktop loads now accept version-4 interior flight/combat checkpoints. The
 training-room prototype exercises rendered movement, combat and checkpoint
-continuation. Campaign restores still reject nonempty interiors until mission
-layout records are supported.
+continuation. Campaign restores accept authored interiors only when their
+canonical stable-ID layout matches the current mission. Reordered records are
+equivalent; altered or unauthored geometry is rejected.
 
 Combat appends two 21-byte pilot records: health, invulnerability, respawn
 countdown and fire cooldown (four u16); reserves (u8); damage dealt, damage

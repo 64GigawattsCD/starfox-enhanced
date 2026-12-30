@@ -4,6 +4,10 @@
 #include <optional>
 #include <vector>
 namespace starfox::simulation {
+struct ArenaTerrain;
+struct ArenaInterior;
+// Shared authoring/runtime contract for the fixed two-player sentry encounter.
+void validate_arena_sentry_layout(const ArenaInterior&,const ArenaTerrain&);
 // Authored axis-aligned solids in world units; negative Y is up. IDs remain
 // stable when editor storage order changes. Runtime queries use Q8 units.
 struct ArenaSolid {

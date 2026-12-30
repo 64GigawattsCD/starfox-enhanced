@@ -1,4 +1,5 @@
 #include "starfox/simulation/arena_interior.hpp"
+#include "starfox/simulation/arena_terrain.hpp"
 #include <algorithm>
 #include <stdexcept>
 namespace starfox::simulation {
@@ -6,6 +7,19 @@ namespace {
 struct Fraction {std::int64_t n{},d{1};};
 bool less(Fraction a,Fraction b) {return a.n*b.d<b.n*a.d;}
 bool equal(Fraction a,Fraction b) {return a.n*b.d==b.n*a.d;}
+}
+void validate_arena_sentry_layout(const ArenaInterior& interior,const ArenaTerrain& terrain) {
+    interior.validate();terrain.validate();
+    if(interior.solids.empty())return;
+    for(const int x:{-48,48,-192,192}) {
+        std::array<std::int32_t,3> site{x*256,0,-1400*256};
+        site[1]=terrain.surface_y(site[0],site[2])-256*256;
+        if(interior.sweep(site,site,{24*256,24*256,24*256},ArenaContactMode::enter))
+            throw std::invalid_argument("interior obstructs arena entry or respawn");
+    }
+    const std::array<std::int32_t,3> boss{0,terrain.surface_y(0,0)-256*256,0};
+    if(interior.sweep(boss,boss,{120*256,120*256,120*256},ArenaContactMode::enter))
+        throw std::invalid_argument("interior obstructs sentry volume");
 }
 void ArenaInterior::validate() const {
     if(solids.size()>capacity)throw std::invalid_argument("interior exceeds 32 solids");

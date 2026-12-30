@@ -16,6 +16,46 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
+    def test_interior_version_canonical_order_and_empty_compatibility(self):
+        from interior import training_room
+        p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-interior','arena-terrain']
+        arena=p['missions'][1];arena.update(kind='arena-sentry',start_symbol='')
+        old=encode(p,IMAGE,123);arena['interior']=[]
+        self.assertEqual(encode(p,IMAGE,123),old)
+        arena['interior']=training_room();packed=encode(p,IMAGE,123)
+        self.assertEqual(packed[:8],b'SFECPK09')
+        self.assertEqual(struct.unpack_from('<I',packed,len(packed)-8)[0],8)
+        arena['interior'].reverse();self.assertEqual(encode(p,IMAGE,123),packed)
+        # Low terrain keeps the fixed sites clear and enables the independent terrain bit.
+        arena['terrain']=[16]*81
+        combined=encode(p,IMAGE,123)
+        self.assertEqual(struct.unpack_from('<I',combined,len(combined)-8)[0],12)
+        arena['interior']=[];terrain=encode(p,IMAGE,123)
+        self.assertEqual(terrain[:8],b'SFECPK08')
+        del arena['interior'];self.assertEqual(encode(p,IMAGE,123),terrain)
+
+    def test_interior_validation_rejects_invalid_and_obstructed_layouts(self):
+        from interior import training_room
+        p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-interior','arena-terrain']
+        p['missions'][1].update(kind='arena-sentry',start_symbol='',interior=training_room())
+        validate(p)
+        for field,value in [('id',0),('id',65536),('id',True),('minimum',[-8193,0,0]),
+                            ('minimum',[0,0]),('maximum',[0,0,False]),('maximum',[-700,-600,-1000])]:
+            q=copy.deepcopy(p);q['missions'][1]['interior'][0][field]=value
+            with self.assertRaises(ProjectError):validate(q)
+        for solids in ([training_room()[0]]*2,[dict(id=i+1,minimum=[2000,0,0],maximum=[2001,1,1]) for i in range(33)]):
+            q=copy.deepcopy(p);q['missions'][1]['interior']=solids
+            with self.assertRaises(ProjectError):validate(q)
+        for x,z,r in [(-48,-1400,24),(48,-1400,24),(-192,-1400,24),(192,-1400,24),(0,0,120)]:
+            q=copy.deepcopy(p);q['missions'][1]['interior']=[dict(id=1,minimum=[x,-256,z],maximum=[x+1,-255,z+1])]
+            with self.assertRaisesRegex(ProjectError,'obstructs'):validate(q)
+        q=copy.deepcopy(p);q['missions'][1]['terrain']=[320]*81
+        with self.assertRaisesRegex(ProjectError,'obstructs'):validate(q)
+        q=copy.deepcopy(p);q['required_mechanics'].remove('arena-interior')
+        with self.assertRaisesRegex(ProjectError,'capability'):validate(q)
+        q=copy.deepcopy(p);q['missions'][0]['interior']=training_room()
+        with self.assertRaisesRegex(ProjectError,'arena mission'):validate(q)
+
     def test_terrain_capability_bounds_and_version(self):
         p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-terrain']
         arena=p['missions'][1];arena.update(kind='arena-sentry',start_symbol='',terrain=[128]*81)

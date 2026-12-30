@@ -8,7 +8,8 @@ from native import read_bundle
 from project import require
 
 
-def build(bundle, campaign_id='ex-arena-route', terrain=False):
+def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False):
+    require(not (terrain and interior),'preset','choose hills or the flat training room')
     project, _, report = build_stage(bundle, campaign_id)
     project['title'] = 'Co-op rail and arena route'
     project['players'] = [2]
@@ -20,9 +21,13 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False):
     if terrain:
         project['required_mechanics'].append('arena-terrain')
         project['missions'][-1]['terrain']=[(4-abs(x-4))*48+(4-abs(z-4))*64 for z in range(9) for x in range(9)]
+    if interior:
+        from interior import training_room
+        project['required_mechanics'].append('arena-interior')
+        project['missions'][-1]['interior']=training_room()
     image, symbols, manifest = read_bundle(bundle, 'ex')
     packed = encode(project, image, manifest, symbols)
-    return project, packed, dict(recipe='native-to-arena', terrain=terrain, pack_bytes=len(packed),
+    return project, packed, dict(recipe='native-to-arena', terrain=terrain, interior=interior, pack_bytes=len(packed),
         base=project['base'], native_template=report,
         scope='One authored native stage followed by the original sentry arena; not the full campaign goal.')
 
@@ -33,10 +38,11 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--id', default='ex-arena-route')
     parser.add_argument('--terrain', action='store_true', help='Author the sentry arena with editable hills')
+    parser.add_argument('--interior', action='store_true', help='Author the two-door walker training room')
     args = parser.parse_args()
     try:
         require(not args.output.exists(), 'output', 'choose a new directory')
-        project, packed, report = build(args.bundle, args.id, args.terrain)
+        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior)
         args.output.mkdir(parents=True)
         (args.output / 'project.json').write_text(json.dumps(project, indent=2)+'\n', encoding='utf-8')
         (args.output / 'report.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')

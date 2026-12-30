@@ -387,6 +387,29 @@ class RouteDraftTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError,'changed while'):draft.apply()
         self.assertEqual(doc.project,before)
 
+class InteriorDraftTests(unittest.TestCase):
+    def test_interior_terrain_atomicity_rename_bulk_and_undo(self):
+        from route_editor import RouteDraft
+        from interior import training_room
+        doc=Document(fixture());before=copy.deepcopy(doc.project);draft=RouteDraft(doc)
+        mid=draft.add('arena-sentry');draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        draft.set_interior(mid,training_room());saved=copy.deepcopy(draft.missions)
+        with self.assertRaisesRegex(ProjectError,'obstructs'):draft.set_terrain(mid,[320]*81)
+        self.assertEqual(draft.missions,saved)
+        bad=training_room();bad[1]['id']=bad[0]['id']
+        with self.assertRaisesRegex(ProjectError,'duplicate'):draft.set_interior(mid,bad)
+        self.assertEqual(draft.missions,saved)
+        with self.assertRaisesRegex(ProjectError,'sentry arena'):draft.set_interior('stage',[])
+        draft.update(mid,'room','',{'clear':None});draft.apply();changed=copy.deepcopy(doc.project)
+        self.assertEqual(doc.project['missions'][1]['interior'],training_room())
+        self.assertIn('arena-interior',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
+        doc.redo();self.assertEqual(doc.project,changed)
+        rows=[{key:m[key] for key in ('id','start_symbol','exits')} for m in changed['missions']]
+        doc.replace_routes('stage',rows);self.assertEqual(doc.project,changed)
+        draft=RouteDraft(doc);draft.set_interior('room',None);draft.apply()
+        self.assertNotIn('interior',doc.project['missions'][1]);doc.undo();self.assertEqual(doc.project,changed)
+
 class CommandDraftTests(unittest.TestCase):
     def test_component_slot_controls_and_objective_rename(self):
         from campaign_mission_tests import ComponentTests
