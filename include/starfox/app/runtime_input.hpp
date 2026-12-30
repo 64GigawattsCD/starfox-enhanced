@@ -67,6 +67,10 @@ void configure_native_gamepad_support() noexcept;
 [[nodiscard]] SDL_Gamepad* open_preferred_gamepad() noexcept;
 [[nodiscard]] std::vector<SDL_Gamepad*> open_player_gamepads(
     std::size_t maximum = 5U) noexcept;
+// Reopens devices while retaining connected players' slots. Disconnected slots
+// are null, so losing P1 cannot silently turn P2 into P1. Owns/closes old handles.
+void refresh_player_gamepads(std::vector<SDL_Gamepad*>& players,
+    std::size_t maximum = 5U) noexcept;
 
 [[nodiscard]] std::string gamepad_device_label(SDL_Gamepad* gamepad);
 

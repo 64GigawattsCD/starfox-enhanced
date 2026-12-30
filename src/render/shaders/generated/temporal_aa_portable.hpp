@@ -695,6 +695,7 @@ inline constexpr unsigned char dxil[]={
 28,0,4,193,160,241,153,121,249,149,91,177,149,126,25,132,64,85,208,101,150,64,13,16,0,0,0,0,0,0,0,0
 };
 
+#if defined(__APPLE__)
 inline constexpr char metal[]=R"SFXMETAL(
 #include <metal_stdlib>
 #include <simd/simd.h>
@@ -1172,4 +1173,7 @@ kernel void main0(const device type_StructuredBuffer_float& cameraDepth [[buffer
 }
 
 )SFXMETAL";
+#else
+inline constexpr char metal[]="";
+#endif
 }

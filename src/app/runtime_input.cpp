@@ -11,6 +11,7 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -462,6 +463,37 @@ std::vector<SDL_Gamepad*> open_player_gamepads(std::size_t maximum) noexcept {
         }
     }
     return result;
+}
+
+void refresh_player_gamepads(std::vector<SDL_Gamepad*>& players,
+    std::size_t maximum) noexcept {
+    // Enumerate all eligible devices so a newly attached, higher-priority pad
+    // cannot evict an existing player before we preserve its slot.
+    auto candidates = open_player_gamepads(std::numeric_limits<std::size_t>::max());
+    std::vector<SDL_Gamepad*> refreshed(maximum, nullptr);
+    for (std::size_t slot = 0; slot < std::min(players.size(), maximum); ++slot) {
+        if (!players[slot]) continue;
+        const auto id = SDL_GetGamepadID(players[slot]);
+        const auto match = std::find_if(candidates.begin(), candidates.end(),
+            [id](auto* pad) { return pad && SDL_GetGamepadID(pad) == id; });
+        if (match != candidates.end()) {
+            refreshed[slot] = *match;
+            *match = nullptr;
+        }
+    }
+    for (auto* candidate : candidates) {
+        if (!candidate) continue;
+        const auto preferred = SDL_GetGamepadPlayerIndex(candidate);
+        auto empty = preferred >= 0 && static_cast<std::size_t>(preferred) < maximum
+                && !refreshed[preferred]
+            ? refreshed.begin() + preferred
+            : std::find(refreshed.begin(), refreshed.end(), nullptr);
+        if (empty != refreshed.end()) *empty = candidate;
+        else SDL_CloseGamepad(candidate);
+    }
+    for (auto* previous : players) if (previous) SDL_CloseGamepad(previous);
+    while (!refreshed.empty() && !refreshed.back()) refreshed.pop_back();
+    players = std::move(refreshed);
 }
 
 std::string gamepad_device_label(SDL_Gamepad* gamepad) {

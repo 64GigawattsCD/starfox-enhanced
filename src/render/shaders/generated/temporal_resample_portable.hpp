@@ -331,6 +331,7 @@ inline constexpr unsigned char dxil[]={
 0,0,0,0
 };
 
+#if defined(__APPLE__)
 inline constexpr char metal[]=R"SFXMETAL(
 #include <metal_stdlib>
 #include <simd/simd.h>
@@ -431,4 +432,7 @@ kernel void main0(constant type_Settings& Settings [[buffer(0)]], texture2d<floa
 }
 
 )SFXMETAL";
+#else
+inline constexpr char metal[]="";
+#endif
 }

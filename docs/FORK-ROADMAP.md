@@ -1,6 +1,6 @@
 # Star Fox fork: goals and existing-mod tracker
 
-Updated: 2026-12-29. Planning baseline; nothing marked verified below implies a new playtest.
+Updated: 2026-12-30. Source-built Original/EX smoke checks passed; full-route and human co-op playtests remain pending.
 
 ## Located project
 
@@ -21,12 +21,12 @@ Assume PC first, SNES visual style, and local two-player co-op first. Online pla
 
 | ID | Want | Existing coverage | Work remaining / completion gate |
 |---|---|---|---|
-| G01 | 2P co-op | Enhanced documents EX two-player/multitap input, including controller + keyboard. Installed, not locally co-op tested. | Verify two independently controlled ships, then make co-op work in each supported campaign. Decide camera, player death/respawn, checkpoints, shared resources, score and boss targeting. Complete one full route with two people. |
+| G01 | 2P co-op | EX source has separate human ships, weapons, health, lives and respawn; port routes controller + keyboard input. [Audit and pending hotplug fix](EX-COOP-AUDIT.md). Gameplay pass pending. | Verify two independently controlled ships, then make co-op work in each supported campaign. Decide camera, player death/respawn, checkpoints, shared resources, score and boss targeting. Complete one full route with two people. |
 | G02 | Original and enhanced campaign | Original and EX already ship in Enhanced. | Preserve Original rules; author Enhanced Original as its own pack with explicit gameplay changes. Separate saves/progression. EX remains independently selectable. |
 | G03 | SF64 campaign demade in SNES style | No ready-to-integrate complete SNES-style SF64 campaign verified in this research. SF64-style HUD mod is a useful visual reference. | Start with Corneria, a boss and alternate exit. Then implement route graph, all-range battles, Star Wolf encounters, Landmaster and Blue-Marine-style sections, endings and stage-specific objectives. Track every stage individually. |
 | G04 | SF2 mechanics | Project Arwing 2 is a separate SF2 recompilation, not an Enhanced plug-in. Miyu/Fay character mods are partial references only. | Split into all-range flight, walker transformation, ship classes/wingman switching, lock-on, strategic map/time pressure, interception and base interiors. Prototype one arena and one walker interior before attempting a full strategic campaign. |
 | G05 | Robust level editing | SFView provides source/asset inspection and map visualization; UltraStarFox-related tools are relevant. Full modern authoring coverage is unverified. | Deliver placement, paths/timeline, triggers, objectives, dialogue, route links and boss-phase authoring; undo/redo, validation, save/load, preview launch and useful errors. Prove an edited stage round-trips without losing unsupported commands. |
-| G06 | Randomizer options | Kando's Star Fox Randomizer exists. Peppy's Tool is an additional procedural-level lead. Neither is verified integrated with this installed port. | Seed + generator-version recording, independent route/enemy/pickup/boss options, solvable route constraints, difficulty bounds, reproducible saves and co-op agreement. Distinguish level shuffling from generating new levels. |
+| G06 | Randomizer options | EX has source hooks for randomized planet paths, object positions and weapons; gameplay verification pending. Kando's Randomizer and Peppy's Tool remain external leads. [Audit](MOD-CANDIDATE-AUDIT.md). | Seed + generator-version recording, independent route/enemy/pickup/boss options, solvable route constraints, difficulty bounds, reproducible saves and co-op agreement. Distinguish level shuffling from generating new levels. |
 | G07 | Optional AI speech with SF64-like delivery | No integrated TTS feature verified. | Dialogue IDs and per-character voice profiles; pre-generated/cached speech, radio treatment, subtitles, volume and interruption priority. Keep original chatter selectable. Use original synthetic character voices with the energetic radio style; exact actor imitation is not needed. Generation must never block simulation. |
 | G08 | Synthesize a whole new campaign, complete with bosses | EX and other authored campaigns demonstrate custom content; no end-to-end campaign generator verified. | Generate a campaign graph and mission briefs into the same editable format as G05. Compose tested encounter templates; create bosses from explicit phase/state-machine templates, weak points and telegraphed attacks. Validate paths, objectives, checkpoints and boss reachability. Require human playtest before calling a campaign complete. |
 | G09 | Unlocked frame rate and frame-rate-independent physics | Enhanced separates fixed gameplay from interpolated presentation; documented selectable render rates reach 480 FPS. | Verify current cap and add true uncapped/VRR presentation if missing. Preserve deterministic simulation; render FPS must not alter movement, collision, firing, boss timers or RNG. A higher physics tick rate is a separate gameplay change, not a prerequisite. |
@@ -40,10 +40,10 @@ Status vocabulary: **installed/documented**, **external candidate**, **reference
 |---|---|---|---|
 | Star Fox Enhanced / embedded Star Fox EX 1.11.03 | G01, G02, G09, G10 | Installed/documented foundation. Keep its native C++/65C816 boundary in mind when planning new actors and mechanics. | [Repository](https://github.com/kandowontu2/starfox-enhanced), [v0.0.9](https://github.com/kandowontu2/starfox-enhanced/releases/tag/v0.0.9), local UPSTREAM-SETTINGS.md and SETUP-NOTES.md |
 | Star Fox EX | G01, G02, G08 | Existing alternate content and mechanics; inventory exactly what its two-player mode supports before extending Original. | [Contributor portfolio](https://sunlitspace542.github.io/romhacks.html), [port controls](https://github.com/kandowontu2/starfox-enhanced/blob/main/docs/SETTINGS-AND-CONTROLS.md) |
-| SFView / StarfoxView | G05 | External candidate. Assembly-oriented editor/viewer with limited format support; evaluate before deciding to extend it or build a new editor. | [Source and compatibility](https://github.com/JDrocks450/StarfoxView) |
+| SFView / StarfoxView | G05 | Inspection reference. Unknown map commands are retained on import; no verified authoring/export round-trip or repository-level license found at the inspected pin. | [Pinned audit](MOD-CANDIDATE-AUDIT.md), [source](https://github.com/JDrocks450/StarfoxView) |
 | Kando's Star Fox Randomizer | G06 | External candidate; published v1.2 attachment. Inspect patch/source availability and behavior before choosing an integration approach. | [Author release](https://www.patreon.com/Kandowontu/posts/star-fox-92309645) |
 | Peppy's Tool | G06, G08 | Research lead for randomized level construction. Compatibility, source availability and licensing not checked. | [Resource listing](https://sites.google.com/site/gamerandomizers/snes/starfox) |
-| Project Arwing 2 | G04 | Reference/possible code candidate after license and architecture review. Recompiled SF2 runtime cannot be treated as a drop-in mechanics library. | [Repository](https://github.com/carl0srmz/arwing2) |
+| Project Arwing 2 | G04 | Behavioral/tooling reference. Original runtime/tools are MIT; disassembly and game data are excluded. Mechanical recompilation provides no drop-in mechanics API. | [Pinned audit](MOD-CANDIDATE-AUDIT.md), [repository](https://github.com/carl0srmz/arwing2) |
 | Miyu and Fay in Star Fox; SF2 Improvement Patch | G04 | Partial character/gameplay references. Neither establishes walker/strategy-map integration in Enhanced. | [Author portfolio](https://sunlitspace542.github.io/romhacks.html) |
 | Star Fox 64 Style HUD | G03 | Visual reference or candidate adaptation; does not provide the SF64 campaign. | [Author portfolio](https://sunlitspace542.github.io/romhacks.html) |
 | Star Fox CD; The Next Generation | G05, G08 | Author lists custom-campaign projects in development. Track tools and techniques, not promised finished content. | [Author portfolio](https://sunlitspace542.github.io/romhacks.html) |
@@ -56,8 +56,8 @@ Absence means no suitable implementation was verified in this research, not proo
 ### M0 — Establish the fork and baseline
 
 - [x] Create the source fork/check-out with upstream tracking. Based on upstream main, including the newer Vulkan hard-route fix; installed v0.0.9 remains the comparison build.
-- [ ] Record upstream/local commit, licenses and asset/tool boundaries; keep generated user assets out of source control.
-- [ ] Reproduce Original and EX launch from source. Follow the existing storage rules and disable optional remote music packaging for this baseline build.
+- [x] Record upstream/local commit, licenses and asset/tool boundaries; keep generated user assets out of source control. See [dependency inventory](FORK-DEPENDENCIES.md); binary release licensing remains a separate release task.
+- [x] Reproduce Original and EX launch from source. MSVC Release, hidden/silent software renderer: both exited 0 with valid gameplay captures. Optional music packaging and legacy D3D11 effect acceleration were OFF; SDL GPU/DXR compilation remained enabled.
 - [ ] Audit EX 2P, timing and renderer features against G01/G09/G10; mark tested versus merely documented.
 
 ### M1 — Two-player playable slice

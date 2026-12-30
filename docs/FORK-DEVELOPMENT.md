@@ -8,6 +8,7 @@
 - Local source: `E:\dev\starfox-enhanced`.
 - Installed comparison build: `E:\NativePorts\StarFoxSNES\game` (v0.0.9).
 - Goals, existing mods, gaps and acceptance criteria: [FORK-ROADMAP.md](FORK-ROADMAP.md).
+- Source pins, notices and private-asset boundaries: [FORK-DEPENDENCIES.md](FORK-DEPENDENCIES.md).
 
 `main` holds the fork's shared baseline. Use `codex/<feature>` branches for
 implementation and push to `origin`. `upstream` is read-only for our workflow.
@@ -40,6 +41,29 @@ builtin on MSVC. No gameplay behavior was changed by that correction.
 .\tools\fork-dev.ps1 -Action Configure
 .\tools\fork-dev.ps1 -Action Build
 ```
+
+Incremental Build reuses the existing configured tree. Configure explicitly
+after changing preset options. Pinned FetchContent sources are reused without
+network updates; refresh dependencies deliberately when changing their pins.
+The fork development preset disables only legacy D3D11 effects acceleration
+(`STARFOX_ENABLE_LEGACY_GPU_EFFECTS=OFF`). Its FXC optimization pass exceeded
+15 minutes on this machine; the legacy path uses its existing CPU fallback.
+The SDL GPU renderer and its effects remain available. Ordinary CMake builds
+keep the legacy acceleration enabled; enable it for D3D11 performance testing
+and release builds. The C++ game still uses normal Release optimization.
+
+Set `STARFOX_ASSET_BUNDLE` to an existing local `Starfox-Assets.BIN` to run a
+development executable without duplicating private assets. The override is
+read-only and retains the normal manifest/CRC checks. An invalid override is
+an error, not permission to rebuild or modify that file. Hidden tests must also
+set their isolated `STARFOX_TEST_DATA_DIRECTORY` and silent audio settings.
+
+`tools/fork-smoke.py --exe <built-starfox_pc.exe> --assets <existing-bundle>
+--output <validation-scratch>/smoke` runs finite hidden, silent Original/EX
+launch checks and records logs, captures and a JSON receipt. Add `--renderer
+GPU` for a separate GPU batch. A launch/capture pass does not prove stage clear.
+`starfox_ex_coop_check <existing-bundle> LEVEL1_1 6000 60` observes native EX
+co-op without a window; see [the audit](EX-COOP-AUDIT.md) for its limits.
 
 The helper keeps this machine's build/validation outputs under
 `%USERPROFILE%\Documents\ChatGPT\Media\build\validation\starfox-fork`.
@@ -110,3 +134,22 @@ Use goal IDs G01–G10 from the roadmap in issues and PRs. Record candidate mod 
 revision/license, integration status, acceptance criteria and test evidence.
 Keep documented, installed and tested separate. Preserve Original behavior
 while new rules live in explicitly selectable modes/campaigns.
+
+### Windows compiler portability
+
+Portable shader headers keep Metal source behind an Apple guard. The shared
+loader signature still receives an empty Metal string on other platforms; DXIL
+and SPIR-V payloads are unchanged. The generator emits this guard consistently
+so MSVC never parses oversized Apple-only raw string literals.
+
+Save-state commit uses a separately prepared simulation workspace. MSVC's
+hash-map move constructor can allocate, whereas the simulation's move
+assignment is checked at compile time to be non-throwing. Prepare that workspace
+before committing audio, then exchange states with the two-argument
+`swap_state` overload. The simpler overload allocates its own workspace and
+can throw before either game changes. Both retain the live simulation address
+and rebind sibling pointers.
+
+The state test also accepts `--bundle PATH [ex]` to validate real states
+without extracting additional ROM copies. Compilation and execution receipts
+are tracked separately from these implementation notes.

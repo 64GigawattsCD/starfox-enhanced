@@ -5,10 +5,10 @@ std::string atomic_file_bytes(const std::filesystem::path& path) {
     return {std::istreambuf_iterator<char>{input}, {}};
 }
 
-std::string atomic_collision_path;
+std::filesystem::path atomic_collision_path;
 SDL_IOStream* SDLCALL collision_open(const char* path, const char* mode) {
     if (atomic_collision_path.empty()) {
-        atomic_collision_path = path;
+        atomic_collision_path = std::filesystem::u8path(path);
         auto* sentinel = SDL_IOFromFile(path, "wbx");
         require(sentinel != nullptr, "collision fixture could not create its sentinel");
         require(SDL_WriteIO(sentinel, "other writer", 12) == 12 && SDL_CloseIO(sentinel),

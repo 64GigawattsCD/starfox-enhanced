@@ -43,6 +43,8 @@ endif()
 
 option(STARFOX_BUILD_TESTS "Build deterministic timing tests" ON)
 option(STARFOX_BUILD_RUNTIME "Build the SDL3 native PC runtime" ON)
+option(STARFOX_ENABLE_LEGACY_GPU_EFFECTS
+    "Build legacy D3D11 effects acceleration (OFF uses existing CPU fallback; SDL GPU unaffected)" ON)
 option(STARFOX_BUILD_VR "Build the OpenXR VR integration and runtime diagnostic" OFF)
 option(STARFOX_ENABLE_DISPLAYXR "Include optional Leia SR integration components in desktop Windows" ON)
 option(STARFOX_ENABLE_LEIASR "Include optional direct SR Platform adapter loader in desktop Windows" ON)
@@ -377,7 +379,7 @@ if(WIN32 AND (STARFOX_BUILD_RUNTIME OR STARFOX_BUILD_VR OR STARFOX_BUILD_TOOLS))
             add_executable(starfox_d3d11_fsr1_check tools/check_d3d11_fsr1.cpp)
             target_link_libraries(starfox_d3d11_fsr1_check PRIVATE starfox_core d3d11)
         endif()
-        if(NOT WINDOWS_STORE)
+        if(NOT WINDOWS_STORE AND STARFOX_ENABLE_LEGACY_GPU_EFFECTS)
         add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/effects_compute_shader.hpp"
             COMMAND "${STARFOX_FXC}" /nologo /T cs_5_0 /E main /O3
                 /D "STARFOX_ENABLE_XBRZ=$<BOOL:${STARFOX_ENABLE_XBRZ}>"
@@ -653,6 +655,9 @@ if(STARFOX_BUILD_TOOLS)
 
     add_executable(starfox_stage_trace src/app/stage_trace.cpp)
     target_link_libraries(starfox_stage_trace PRIVATE starfox_core)
+
+    add_executable(starfox_ex_coop_check tools/check_ex_coop.cpp)
+    target_link_libraries(starfox_ex_coop_check PRIVATE starfox_core)
 
     add_executable(starfox_stage_preview src/app/stage_preview.cpp)
     target_link_libraries(starfox_stage_preview PRIVATE starfox_core)
@@ -1120,6 +1125,10 @@ if(STARFOX_BUILD_RUNTIME)
         # The packaged runtime reports failures through a native message box;
         # it should not open a second console window beside the game.
         set_target_properties(starfox_pc PROPERTIES WIN32_EXECUTABLE TRUE)
+        if(MSVC AND NOT WINDOWS_STORE)
+            # Desktop uses ordinary main while retaining a console-free window.
+            target_link_options(starfox_pc PRIVATE "/ENTRY:mainCRTStartup")
+        endif()
     endif()
     if(SWITCH)
         # The public libnx SDL3 backend uses switch-mesa's EGL/GLES renderer.
@@ -1158,23 +1167,31 @@ if(STARFOX_BUILD_RUNTIME)
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/*_portable.hlsl")
             list(APPEND native_shader_sources
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/raster_bins.hlsl")
+            # One interpreter discovery/launch for the complete family. Repeating
+            # FindPython3 and a process per shader makes Windows configuration
+            # spend minutes probing the same interpreter. Keep the exact digest
+            # algorithm and verify every generated stamp as before.
+            find_package(Python3 REQUIRED COMPONENTS Interpreter)
+            execute_process(COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tools/portable_shader_source.py"
+                --cmake-hashes ${native_shader_sources}
+                OUTPUT_VARIABLE portable_shader_hashes OUTPUT_STRIP_TRAILING_WHITESPACE
+                COMMAND_ERROR_IS_FATAL ANY)
+            string(REPLACE "\r\n" "\n" portable_shader_hashes "${portable_shader_hashes}")
+            string(REPLACE "\n" ";" portable_shader_hashes "${portable_shader_hashes}")
+            foreach(shader_hash_entry IN LISTS portable_shader_hashes)
+                if(NOT shader_hash_entry MATCHES "^([A-Za-z0-9_]+)=([a-f0-9]+)$")
+                    message(FATAL_ERROR "Invalid portable shader digest: ${shader_hash_entry}")
+                endif()
+                set("STARFOX_PORTABLE_HASH_${CMAKE_MATCH_1}" "${CMAKE_MATCH_2}")
+            endforeach()
+            file(GLOB_RECURSE shader_helpers CONFIGURE_DEPENDS
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/*.hlsli")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                ${shader_helpers} "${CMAKE_CURRENT_SOURCE_DIR}/tools/portable_shader_source.py")
             foreach(native_shader_source IN LISTS native_shader_sources)
             get_filename_component(native_shader "${native_shader_source}" NAME_WE)
-            file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/${native_shader}.hlsl" shadow_text)
-            string(REPLACE "\r\n" "\n" shadow_text "${shadow_text}")
-            string(SHA256 shadow_hash "${shadow_text}")
-            if(shadow_text MATCHES "#[ \t]*include")
-                find_package(Python3 REQUIRED COMPONENTS Interpreter)
-                execute_process(COMMAND "${Python3_EXECUTABLE}"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/tools/portable_shader_source.py"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/${native_shader}.hlsl"
-                    OUTPUT_VARIABLE shadow_hash OUTPUT_STRIP_TRAILING_WHITESPACE
-                    COMMAND_ERROR_IS_FATAL ANY)
-                file(GLOB_RECURSE shader_helpers CONFIGURE_DEPENDS
-                    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/shaders/*.hlsli")
-                set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-                    ${shader_helpers} "${CMAKE_CURRENT_SOURCE_DIR}/tools/portable_shader_source.py")
-            endif()
+            set(shadow_hash "${STARFOX_PORTABLE_HASH_${native_shader}}")
             set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
                 "src/render/shaders/${native_shader}.hlsl"
                 "src/render/shaders/generated/${native_shader}.hpp")

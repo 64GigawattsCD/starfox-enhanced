@@ -1,3 +1,4 @@
+#include <cassert>
 #include "starfox/simulation/game_simulation.hpp"
 #include "starfox/render/environment_effects.hpp"
 #include "starfox/assets/bps.hpp"
@@ -246,13 +247,25 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
     return result;
 }
 
-void GameSimulation::swap_state(GameSimulation& other) noexcept {
-#if !defined(WINAPI_FAMILY) || (WINAPI_FAMILY != WINAPI_FAMILY_APP)
-    static_assert(std::is_nothrow_move_constructible_v<GameSimulation>);
-    static_assert(std::is_nothrow_move_assignable_v<GameSimulation>);
-#endif
+std::unique_ptr<GameSimulation> GameSimulation::make_swap_workspace() const {
+    return std::make_unique<GameSimulation>(*rom_, *symbols_, "LEVEL1_1");
+}
+
+void GameSimulation::swap_state(GameSimulation& other) {
     if (this == &other) return;
-    std::swap(*this, other);
+    auto workspace = make_swap_workspace();
+    swap_state(other, *workspace);
+}
+
+void GameSimulation::swap_state(GameSimulation& other, GameSimulation& workspace) noexcept {
+    // MSVC hash-map move construction can allocate. Prepare storage before the
+    // audio commit, then use only non-throwing move assignments here.
+    static_assert(std::is_nothrow_move_assignable_v<GameSimulation>);
+    if (this == &other) return;
+    assert(&workspace != this && &workspace != &other);
+    workspace = std::move(*this);
+    *this = std::move(other);
+    other = std::move(workspace);
     for (auto* game : {this, &other}) {
         game->map_.objects_ = &game->objects_;
         game->strategies_.objects_ = &game->objects_;

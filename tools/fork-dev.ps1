@@ -29,7 +29,9 @@ try {
         Invoke-Checked ctest @('--test-dir', $checks, '-C', 'Release', '--output-on-failure')
     } else {
         $runtime = Join-Path $buildRoot 'runtime'
-        Invoke-Checked cmake @('--preset', 'fork-windows', '-B', $runtime)
+        if ($Action -eq 'Configure' -or -not (Test-Path -LiteralPath (Join-Path $runtime 'CMakeCache.txt'))) {
+            Invoke-Checked cmake @('--preset', 'fork-windows', '-B', $runtime)
+        }
         if ($Action -eq 'Build') {
             Invoke-Checked cmake @('--build', $runtime, '--config', 'Release', '--target', 'starfox_pc', '--parallel', "$Jobs")
         }

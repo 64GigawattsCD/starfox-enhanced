@@ -10,8 +10,10 @@
       "binaryDir": "${sourceDir}/build/fork-windows",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
       "cacheVariables": {
+        "FETCHCONTENT_UPDATES_DISCONNECTED": "ON",
         "STARFOX_BUILD_TESTS": "ON",
         "STARFOX_BUILD_RUNTIME": "ON",
+        "STARFOX_ENABLE_LEGACY_GPU_EFFECTS": "OFF",
         "STARFOX_BUILD_VR": "OFF",
         "STARFOX_PACKAGE_MSU1_MUSIC": "OFF",
         "STARFOX_EMBED_ENHANCED_BACKDROPS": "OFF",

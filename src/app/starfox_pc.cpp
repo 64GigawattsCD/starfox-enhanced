@@ -1,3 +1,6 @@
+#if defined(_WIN32) && !defined(NOMINMAX)
+#define NOMINMAX
+#endif
 #include "starfox/audio/spc700_audio.hpp"
 #if defined(STARFOX_MODERN)
 #include "starfox/modern/modern_runtime.hpp"
@@ -1601,6 +1604,15 @@ RuntimeAssetSet load_or_compile_runtime_assets(
         writable_runtime_directory(executable_directory)
             / "Starfox-Assets.BIN";
     const auto manifest = embedded_asset_manifest();
+    // A development build can share an existing private companion without
+    // copying it into each build directory or changing installed game data.
+    // Keep the normal manifest/CRC validation; an explicit invalid path fails
+    // instead of silently rebuilding or opening an import dialog.
+    if (const auto* external_bundle = std::getenv("STARFOX_ASSET_BUNDLE");
+        external_bundle != nullptr && *external_bundle != '\0') {
+        return unpack_runtime_assets(starfox::assets::decode_runtime_bundle(
+            read_binary_file(std::filesystem::path{external_bundle}), manifest));
+    }
     auto companion_candidates =
         std::vector<std::filesystem::path>{companion_path};
 #if defined(__APPLE__) && !defined(SDL_PLATFORM_IOS)
@@ -9466,7 +9478,7 @@ int main(int argc, char** argv) {
                     const auto id=ids[i];
                     const auto* name=SDL_GetJoystickNameForID(id);
                     const bool selected=std::any_of(gamepads.begin(),gamepads.end(),
-                        [id](auto* pad){return SDL_GetGamepadID(pad)==id;});
+                        [id](auto* pad){return pad && SDL_GetGamepadID(pad)==id;});
                     std::cerr<<"input-device: id="<<id<<" vendor="<<SDL_GetJoystickVendorForID(id)
                         <<" product="<<SDL_GetJoystickProductForID(id)
                         <<" mapped="<<SDL_IsGamepad(id)<<" selected="<<selected
@@ -9505,8 +9517,13 @@ int main(int argc, char** argv) {
             gamepad = nullptr;
         };
         const auto refresh_gamepads = [&] {
-            close_gamepads();
-            gamepads = starfox::app::open_player_gamepads();
+            if (active_experience == starfox::simulation::Experience::starfox_ex) {
+                rumble.stop(gamepad);
+                starfox::app::refresh_player_gamepads(gamepads);
+            } else {
+                close_gamepads();
+                gamepads = starfox::app::open_player_gamepads();
+            }
             gamepad = gamepads.empty() ? nullptr : gamepads.front();
             log_gamepads();
         };
@@ -10315,8 +10332,9 @@ int main(int argc, char** argv) {
                             }
                             auto restored = game.restored_state(game_bytes);
                             auto restored_audio = audio.prepare_state(audio_bytes);
+                            auto swap_workspace = game.make_swap_workspace();
                             audio.commit_state(std::move(restored_audio));
-                            game.swap_state(*restored);
+                            game.swap_state(*restored, *swap_workspace);
                             window.reset_temporal_history();
 #if defined(STARFOX_DISPLAYXR)
                             leia_history.reset();leia_scene.reset();

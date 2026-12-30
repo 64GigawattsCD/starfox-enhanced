@@ -30,4 +30,8 @@ def source_digest(source):
 
 if __name__ == '__main__':
     import sys
-    print(source_digest(sys.argv[1]))
+    if sys.argv[1] == '--cmake-hashes':
+        for source in sys.argv[2:]:
+            print(f'{pathlib.Path(source).stem}={source_digest(source)}')
+    else:
+        print(source_digest(sys.argv[1]))

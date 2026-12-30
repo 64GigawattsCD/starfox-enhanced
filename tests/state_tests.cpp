@@ -3,6 +3,9 @@
 #include "starfox/state/container.hpp"
 #include "starfox/state/files.hpp"
 #include "starfox/assets/bps.hpp"
+#include "starfox/assets/runtime_bundle.hpp"
+#include <fstream>
+#include <iterator>
 #include "starfox/simulation/object_pool.hpp"
 #include "starfox/simulation/dust_system.hpp"
 #include "starfox/simulation/particle_system.hpp"
@@ -298,9 +301,26 @@ int main(int argc,char** argv) {
         require(original.ended() && restored.ended(),"restored map lost its return stack");
     }
     if(argc>=3) {
-        const auto cartridge=assets::RomImage::load(argv[1]);
-        const auto symbols=assets::SymbolMap::load(argv[2]);
+        const bool bundle_input = std::string_view(argv[1]) == "--bundle";
+        const bool ex_input = bundle_input && argc > 3 && std::string_view(argv[3]) == "ex";
+        assets::RuntimeBundlePayload bundle;
+        if (bundle_input) {
+            std::ifstream file(argv[2], std::ios::binary);
+            require(bool(file), "Cannot read local asset bundle");
+            const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
+            require(bytes.size() >= 12, "Truncated local asset bundle");
+            const auto manifest = std::uint32_t(bytes[8]) | (std::uint32_t(bytes[9]) << 8)
+                | (std::uint32_t(bytes[10]) << 16) | (std::uint32_t(bytes[11]) << 24);
+            bundle = assets::decode_runtime_bundle(bytes, manifest);
+        }
+        const auto cartridge = bundle_input
+            ? assets::RomImage{std::move(ex_input ? bundle.starfox_ex_rom : bundle.original_rom)}
+            : assets::RomImage::load(argv[1]);
+        const auto symbols = bundle_input
+            ? assets::SymbolMap::parse(ex_input ? bundle.starfox_ex_symbols : bundle.original_symbols)
+            : assets::SymbolMap::load(argv[2]);
         simulation::GameSimulation game{cartridge,symbols,"LEVEL1_1",{},true};
+        if (ex_input) game.set_experience(simulation::Experience::starfox_ex);
         game.set_god_mode(true);
         for(unsigned tick=0;tick<600;++tick) static_cast<void>(game.tick({}));
         const auto full_saved = game.save_state();
@@ -490,7 +510,12 @@ int main(int argc,char** argv) {
         rejects([&] { static_cast<void>(game.restored_state(bad_game)); });
         require(game.save_state() == live_before_bad, "Bad whole-game restore mutated live game");
         auto rewind = game.restored_state(full_saved);
-        game.swap_state(*rewind);
+        auto swap_workspace = game.make_swap_workspace();
+        require(game.save_state() == live_before_bad,
+            "Preparing swap storage mutated the live game");
+        game.swap_state(*rewind, *swap_workspace);
+        swap_workspace.reset(); // Commit must not retain workspace references.
+        game.swap_state(game); // Self-swap is a no-op.
         require(game.save_state() == full_saved && rewind->save_state() == live_before_bad,
             "Game restore commit did not swap complete state");
         rewind.reset(); // Destroy old storage before exercising rebound pointers.

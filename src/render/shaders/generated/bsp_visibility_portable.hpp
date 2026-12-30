@@ -962,6 +962,7 @@ inline constexpr unsigned char dxil[]={
 65,31,0,0,0,0,0,0,0,0,0,0
 };
 
+#if defined(__APPLE__)
 inline constexpr char metal[]=R"SFXMETAL(
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
@@ -1646,4 +1647,7 @@ kernel void main0(device type_StructuredBuffer_Node& nodes [[buffer(1)]], device
 }
 
 )SFXMETAL";
+#else
+inline constexpr char metal[]="";
+#endif
 }

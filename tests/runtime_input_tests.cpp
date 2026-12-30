@@ -1535,10 +1535,51 @@ int main(int argc, char** argv) {
     std::filesystem::remove(layout_test_path, layout_remove_error);
     require(!layout_remove_error, "HUD layout test file could not be removed");
 
-    require(SDL_DetachVirtualJoystick(second_identifier),
-            "second virtual XInput gamepad could not be detached");
+    // Hotplug must preserve a live co-op player's ownership, even when the
+    // first controller disappears and SDL gives its replacement a new ID.
+    auto coop_slots = starfox::app::open_player_gamepads();
+    require(coop_slots.size() == 2U, "co-op hotplug fixture needs two pads");
+    require(SDL_SetJoystickVirtualButton(SDL_GetGamepadJoystick(coop_slots[1]),
+                SDL_GAMEPAD_BUTTON_EAST, true), "P2 hotplug input could not be held");
+    SDL_UpdateGamepads();
+    starfox::app::InputBindings coop_bindings;
+    const auto p2_held = coop_bindings.sample_gamepad_only(coop_slots[1]);
+    require(p2_held != 0U, "P2 hotplug fixture has no active input");
     require(SDL_DetachVirtualJoystick(identifier),
             "virtual Steam Deck could not be detached");
+    SDL_UpdateGamepads();
+    starfox::app::refresh_player_gamepads(coop_slots);
+    require(coop_slots.size() == 2U && coop_slots[0] == nullptr
+            && SDL_GetGamepadID(coop_slots[1]) == second_identifier,
+        "Disconnecting P1 moved the live P2 controller into P1");
+    require(coop_bindings.sample_gamepad_only(coop_slots[0]) == 0U
+            && coop_bindings.sample_gamepad_only(coop_slots[1]) == p2_held,
+        "Disconnecting P1 leaked or cleared P2's held input");
+    const auto replacement_id = SDL_AttachVirtualJoystick(&description);
+    require(replacement_id != 0U, "P1 replacement could not attach");
+    auto* replacement = SDL_OpenGamepad(replacement_id);
+    require(replacement && SDL_SetGamepadPlayerIndex(replacement, 0),
+        "P1 replacement could not claim its player index");
+    SDL_CloseGamepad(replacement);
+    SDL_UpdateGamepads();
+    starfox::app::refresh_player_gamepads(coop_slots);
+    require(coop_slots.size() == 2U
+            && SDL_GetGamepadID(coop_slots[0]) == replacement_id
+            && SDL_GetGamepadID(coop_slots[1]) == second_identifier,
+        "Reconnecting P1 stole P2's controller slot");
+    require(SDL_DetachVirtualJoystick(second_identifier),
+            "second virtual XInput gamepad could not be detached");
+    SDL_UpdateGamepads();
+    starfox::app::refresh_player_gamepads(coop_slots);
+    require(coop_slots.size() == 1U
+            && SDL_GetGamepadID(coop_slots[0]) == replacement_id
+            && coop_bindings.sample_player(coop_slots, 1) == 0U,
+        "Disconnecting P2 changed P1 ownership or retained P2 input");
+    require(SDL_DetachVirtualJoystick(replacement_id),
+            "replacement virtual gamepad could not be detached");
+    SDL_UpdateGamepads();
+    starfox::app::refresh_player_gamepads(coop_slots);
+    require(coop_slots.empty(), "Disconnected controllers retained open slots");
     SDL_Quit();
     std::cout << "All runtime input tests passed.\n";
     return 0;

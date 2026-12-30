@@ -220,6 +220,7 @@ inline constexpr unsigned char dxil[]={
 13,2,0,0,0,0,0,0
 };
 
+#if defined(__APPLE__)
 inline constexpr char metal[]=R"SFXMETAL(
 #include <metal_stdlib>
 #include <simd/simd.h>
@@ -301,4 +302,7 @@ kernel void main0(device type_StructuredBuffer_v4uint& polygons [[buffer(1)]], d
 }
 
 )SFXMETAL";
+#else
+inline constexpr char metal[]="";
+#endif
 }

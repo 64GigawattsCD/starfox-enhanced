@@ -344,13 +344,16 @@ public:
 
     [[nodiscard]] GameTickResult tick(const input::TickInput& input);
     [[nodiscard]] std::vector<std::uint8_t> save_state() const;
-    // Keep sibling object addresses stable: construct a complete replacement
-    // and let the runtime atomically swap its owning pointer after audio loads.
+    // Construct and validate a replacement before committing any live state.
     [[nodiscard]] std::unique_ptr<GameSimulation> restored_state(
         std::span<const std::uint8_t> bytes) const;
     // Commit an already validated replacement without changing this object's
     // address (the renderer and runtime retain references to it).
-    void swap_state(GameSimulation& other) noexcept;
+    void swap_state(GameSimulation& other);
+    // Allocate before committing audio. Workspace must be distinct from both
+    // games and is disposable after the non-throwing exchange.
+    [[nodiscard]] std::unique_ptr<GameSimulation> make_swap_workspace() const;
+    void swap_state(GameSimulation& other, GameSimulation& workspace) noexcept;
     void present_frame();
     void start_map(const std::string& symbol);
     void synchronize_apu_output_ports(
