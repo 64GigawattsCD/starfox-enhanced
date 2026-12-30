@@ -345,3 +345,33 @@ same native checksum. The probe option --observe-path-boss SHAPE is for this
 single-mission authored fixture; it observes health/path changes and the native
 signal, and tests restoration after damage at 80 HP or lower. It never supplies
 a defeat signal. Receipt: campaign-path-boss-state.{csv,err}.
+
+### Authored boss health meter
+
+Metered projects compile as SFECPK05 with explicit route feature word 1; older
+projects still compile as version 4, and the reader keeps versions 1–4. The
+native path publishes a fresh WRAM sample; a pack-enabled simulation bridge
+copies it to the existing Super FX HUD fields. Reserved sample/ownership bytes
+are saved with native state. No bridge runs for Original, built-in EX or v1–4.
+
+The metered two-phase boss clears at 596 with the same 411 both-alive and 202
+independent-input ticks. Its input recording is byte-identical to the unmetered
+recording. Native meter checks match actual actor HP on all 72 observations,
+including zero HP and meter retirement. Mid-fight restoration at 550 and route
+identity checks pass; native final state is f181f1bedb36b94. The 74-byte current
+example adds the meter without changing encounter timing.
+
+Software/GPU library runs match all six checkpoints (90b0725e9ddc9044), with
+316 title pixels and no checkpoint/path errors. The retained GPU frame 1700
+shows the ENEMY health bar alongside both player HUDs. The prior v4 fixture
+matches its old native state 74eb3be6767c50af and all six desktop reference
+checkpoints (431ae7f27f378ca3). A bounded 180-frame Original capture is pixel
+identical to the prior build. Local receipts: campaign-boss-meter-desktop,
+campaign-boss-meter-legacy-desktop and boss-meter-original-check.
+
+The live-removal control retires the HUD meter but still has signal zero and
+campaign_complete false at tick 800; required-clear fails as intended. The probe
+now uses the authored death signal instead of mistaking meter disappearance for
+defeat. Hidden editor maximum edit/undo and invalid-maximum rollback pass.
+The native compiler cannot export directly to Super FX memory; an early draft
+rejected that binding before compilation and was replaced by this explicit bridge.

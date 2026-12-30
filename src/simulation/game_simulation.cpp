@@ -2901,6 +2901,10 @@ void GameSimulation::configure_campaign_route(campaign::Route route) {
     if(!starfox_ex_cartridge_) throw std::runtime_error("Authored routes currently require EX");
     campaign_mission_=route.entry;campaign_clears_=0;campaign_score_=0;campaign_complete_=false;
     campaign_route_=std::make_shared<const campaign::Route>(std::move(route));
+    if(campaign_route_->authored_boss_meter) {
+        map_.write_native_word(ram_symbol("MAPVAR2"),0);
+        map_.write_native_word(ram_symbol("MAPVAR3"),0);
+    }
 }
 
 void GameSimulation::advance_campaign_mission() {
@@ -6117,6 +6121,12 @@ GameTickResult GameSimulation::tick(const input::TickInput& input) {
     // MDRAWLIS clears m_bossHP after every source frame. Strategies rebuild
     // it by summing the surviving boss components during this update.
     map_.write_native_word(boss_health_, 0U);
+    if(campaign_route_ && campaign_route_->authored_boss_meter) {
+        // Authored native paths publish a fresh sample during strategies.
+        // Keep the prior ownership byte so removal can retire only our meter.
+        map_.write_native_byte(ram_symbol("MAPVAR2"),0);
+        map_.write_native_word(ram_symbol("MAPVAR3"),0);
+    }
     map_.write_native_byte(previous_video_frame_count_,
         map_.read_native_byte(video_frame_counter_));
     map_.write_native_byte(video_frame_counter_, 0U);
@@ -6745,6 +6755,20 @@ GameTickResult GameSimulation::tick(const input::TickInput& input) {
             });
     }
     map_.upload_oam(ram_symbol("SPRITEBLK"), 544U);
+    if(campaign_route_ && campaign_route_->authored_boss_meter) {
+        const auto maximum_address=ram_symbol("MAPVAR2");
+        const auto current_address=ram_symbol("MAPVAR3");
+        const bool sampled=map_.read_native_byte(current_address+1)==0xa7U;
+        const auto maximum=sampled?map_.read_native_byte(maximum_address):0U;
+        const auto current=sampled?map_.read_native_byte(current_address):0U;
+        if(maximum>127U || current>maximum)
+            throw std::runtime_error("Invalid authored boss meter sample");
+        if(sampled || map_.read_native_byte(maximum_address+1)==1U) {
+            map_.write_native_word(boss_health_,static_cast<std::uint16_t>(current));
+            map_.write_native_word(boss_max_health_,static_cast<std::uint16_t>(maximum));
+        }
+        map_.write_native_byte(maximum_address+1,maximum?1U:0U);
+    }
     calculate_meters();
 
     // TRANS.ASM builds collisions from the post-strategy object positions,

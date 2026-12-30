@@ -165,6 +165,8 @@ class PathBossTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError,'sequential'):mission.validate(p)
         p,_,_=self.fixture();p['commands'][0]['health']=128
         with self.assertRaisesRegex(ProjectError,'expected integer'):mission.validate(p)
+        p,_,_=self.fixture();p['commands'].pop()
+        with self.assertRaisesRegex(ProjectError,'before native continuation'):mission.validate(p)
 
 class FinishTests(unittest.TestCase):
     def fixture(self):

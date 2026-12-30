@@ -74,6 +74,8 @@ def validate(program):
             require(command['path'].startswith('PATH_'),command['id'],'path must name an exported PATH_ entry')
             integer(command['health'],1,127 if op=='spawn-path-boss' else 255,command['id']+'.health')
             integer(command['damage'],0,255,command['id']+'.damage')
+    require(all(actor in completed for actor,spawn in bosses.items() if spawn['op']=='spawn-path-boss'),
+            program['id'],'authored bosses must complete their objective before native continuation')
     return program
 
 def assemble(program, project, image, symbols):
@@ -173,6 +175,8 @@ def assemble(program, project, image, symbols):
             paths=[p for p in project.get('programs',[]) if p['target']==command['path']]
             require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],
                     'authored boss requires a unique path program with defeat_signal')
+            require(command['health']<=paths[0].get('boss_meter',127),command['id'],
+                    'spawn health exceeds boss meter maximum')
             marker=symbol('MAPVAR4')
             require(0<=marker<0x2000,command['id'],'boss signal must bind native low WRAM')
             emit(92);emit(0);emit(marker,3)

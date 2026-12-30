@@ -11,7 +11,8 @@ against the existing companion to check native symbols and available slot space.
 - two-phase-boss.program.json is a tested native path boss prototype. It selects
   a relative slow laser, starts at 120 HP, and switches from 15-tick to 8-tick
   windup/recovery waits at 80 HP. Rotation telegraphs attacks. The native death
-  trigger emits its completion signal. It occupies 47 bytes of PATH_MINICASTANETLR.
+  trigger emits its completion signal. The current example includes a 120-HP native HUD meter and occupies 74 bytes
+  of PATH_MINICASTANETLR.
   Pair it with authored-path-boss.encounter.json, native-path-program,
   native-map-program and native-route. The mission must have clear, native-11
   and native-12 exits (null ends the test). Import MAP1_1B including record-0313b8.

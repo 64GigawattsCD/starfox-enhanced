@@ -35,9 +35,12 @@ OPS = {
 }
 
 def validate(program):
-    obj(program, 'format_version id target commands'+(' defeat_signal' if type(program) is dict and 'defeat_signal' in program else ''), 'program')
+    obj(program, 'format_version id target commands'+''.join(' '+key for key in ('defeat_signal','boss_meter') if type(program) is dict and key in program), 'program')
     if 'defeat_signal' in program:
         require(program['defeat_signal'] is True,program['id'],'defeat_signal must be true when present')
+    if 'boss_meter' in program:
+        integer(program['boss_meter'],1,127,program['id']+'.boss_meter')
+        require(program.get('defeat_signal') is True,program['id'],'boss_meter requires defeat_signal')
     require(type(program['format_version']) is int and program['format_version']==1,
             'program', 'unsupported path program version')
     ident(program['id'], 'program.id')
@@ -60,6 +63,8 @@ def validate(program):
             # Native collision damage skips negative signed-byte HP. Keep
             # authored health/phase values in the damageable range.
             integer(command['value'], 1, 127, command['id']+'.value')
+            if command['op']=='set-health' and 'boss_meter' in program:
+                require(command['value']<=program['boss_meter'],command['id'],'health exceeds boss meter maximum')
         for name, width, signed in operands:
             if name.startswith('@'):
                 continue
@@ -131,18 +136,20 @@ def assemble(program, image, symbols):
     # A native WhenDead trigger signals only lethal damage, never disappearance.
     # MAPVAR4 is reserved by the serial authored-boss encounter adapter.
     signaled=program.get('defeat_signal',False)
+    metered='boss_meter' in program
     labels, length={}, 4 if signaled else 0
     for command in program['commands']:
         labels[command['id']]=start+length
         length += 1+sum(width for _,width,_ in OPS[command['op']][1])
     handler=start+length
     if signaled:
-        length+=8
+        length+=35 if metered else 8
     require(length<=limit-start and base+start+length<=len(image), program['id'],
             f'program requires {length} bytes; native slot allows {limit-start}')
     code=bytearray()
     if signaled:
-        trigger=integer(symbol('TRIGGER_WHENDEAD'),12,12,program['id']+'.death trigger')
+        trigger=(integer(symbol('TRIGGER_ALWAYS'),0,0,program['id']+'.meter trigger') if metered
+                 else integer(symbol('TRIGGER_WHENDEAD'),12,12,program['id']+'.death trigger'))
         code.extend(bytes([integer(symbol('P_ALWAYS'),0,255,'P_ALWAYS')])+handler.to_bytes(2,'little')+bytes([trigger]))
     for command in program['commands']:
         name,operands=OPS[command['op']]
@@ -162,6 +169,20 @@ def assemble(program, image, symbols):
     if signaled:
         scratch=integer(symbol('AL_SBYTE1'),0,255,'AL_SBYTE1')
         marker=integer(symbol('MAPVAR4'),0,0x1fff,'MAPVAR4')
+        if metered:
+            hp=integer(symbol('AL_HP'),0,255,'AL_HP')
+            current=integer(symbol('MAPVAR3'),0,0x1ffe,'MAPVAR3')
+            maximum=integer(symbol('MAPVAR2'),0,0x1ffe,'MAPVAR2')
+            export=integer(symbol('P_EXPORTB'),0,255,'P_EXPORTB')
+            ret=integer(symbol('P_RETURN'),0,255,'P_RETURN')
+            code.extend(bytes([export,hp])+current.to_bytes(2,'little'))
+            code.extend(bytes([integer(symbol('P_SETB'),0,255,'P_SETB'),0xa7,scratch,
+                               export,scratch])+(current+1).to_bytes(2,'little'))
+            code.extend(bytes([integer(symbol('P_IFZEROB'),0,255,'P_IFZEROB'),hp])+(handler+23).to_bytes(2,'little'))
+            code.extend(bytes([integer(symbol('P_SETB'),0,255,'P_SETB'),program['boss_meter'],scratch,
+                               export,scratch])+maximum.to_bytes(2,'little')+bytes([ret]))
+            # Zero HP clears the meter before emitting the death signal below.
+            code.extend(bytes([export,hp])+maximum.to_bytes(2,'little'))
         code.extend(bytes([integer(symbol('P_SETB'),0,255,'P_SETB'),1,scratch,
                            integer(symbol('P_EXPORTB'),0,255,'P_EXPORTB'),scratch]))
         code.extend(marker.to_bytes(2,'little'))

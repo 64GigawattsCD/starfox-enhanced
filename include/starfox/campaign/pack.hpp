@@ -39,10 +39,11 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
     constexpr std::string_view magic = "SFECPK0";
-    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'4')) fail();
+    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'5')) fail();
     const bool version2=data[7]>='2';
     const bool version3=data[7]=='3';
-    const bool version4=data[7]=='4';
+    const bool version4=data[7]>='4';
+    const bool version5=data[7]=='5';
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -129,6 +130,11 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         route.validate();
         if(route.missions[route.entry].start_symbol!=pack.start_symbol) fail();
         pack.route=std::move(route);
+    }
+    if(version5) {
+        const auto features=u32();
+        if(features!=1U || !pack.route) fail();
+        pack.route->authored_boss_meter=true;
     }
     if (cursor!=data.size()-4) fail();
     return pack;

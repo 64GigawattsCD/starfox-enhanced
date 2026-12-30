@@ -32,6 +32,13 @@ class EditorTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError,'defeat_signal'):
             doc.replace_programs([replacement])
         self.assertEqual(doc.project,p)
+        p['required_mechanics'].append('native-route');p['programs'][0]['boss_meter']=30
+        doc=Document(p);doc.change_boss_meter('boss-path',40)
+        self.assertEqual(doc.project['programs'][0]['boss_meter'],40)
+        doc.undo();self.assertEqual(doc.project,p)
+        with self.assertRaisesRegex(ProjectError,'spawn health exceeds'):
+            doc.change_boss_meter('boss-path',19)
+        self.assertEqual(doc.project,p)
 
     def test_undo_redo_invalid_edit_and_branching_history(self):
         doc = Document(fixture())

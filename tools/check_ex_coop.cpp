@@ -134,6 +134,7 @@ int main(int argc, char** argv) try {
     std::uint64_t authored_generation{};
     unsigned authored_health{},authored_path=65536;
     bool authored_seen{},authored_damage{},authored_defeated{},authored_state_checked{};
+    unsigned authored_meter_checks{},authored_meter_max{};
     unsigned long ticks{};
     unsigned long both_active_ticks{}, both_alive_ticks{}, independent_input_ticks{};
     std::array<unsigned long, 2> movement_ticks{};
@@ -332,6 +333,16 @@ int main(int argc, char** argv) try {
                 if(authored_seen && game->objects().is_active(authored_handle)
                     && game->objects().generation(authored_handle)==authored_generation) {
                     const auto& object=game->objects().at(authored_handle);
+                    if(campaign_pack->route->authored_boss_meter) {
+                        if(object.health) {
+                            if(!authored_meter_max) authored_meter_max=meter.boss_max_health;
+                            if(!authored_meter_max || meter.boss_max_health!=authored_meter_max
+                                || meter.boss_health!=object.health || object.health>authored_meter_max)
+                                throw std::runtime_error("Authored boss meter differs from living actor health");
+                        } else if(meter.boss_health || meter.boss_max_health)
+                            throw std::runtime_error("Authored boss meter survived lethal damage");
+                        ++authored_meter_checks;
+                    }
                     const auto path=static_cast<std::uint16_t>(object.scratch_words[1]);
                     authored_damage|=object.health<authored_health;
                     if(path!=authored_path || object.health!=authored_health)
@@ -352,9 +363,9 @@ int main(int argc, char** argv) try {
             both_alive_ticks += active1 && active2 && p1 != p2
                 && !meter.player_one_dead && game->objects().at(p2).health > 0;
             independent_input_ticks += active1 && active2 && p1 != p2 && held[0] != held[1];
-            if (boss_seen && previous_boss_health > 0 && meter.boss_health == 0) boss_defeated = true;
-            if (meter.boss_max_health && meter.boss_health) boss_seen = true;
-            if (boss_seen && previous_boss_health > meter.boss_health) boss_health_dropped = true;
+            if (!authored_shape && boss_seen && previous_boss_health > 0 && meter.boss_health == 0) boss_defeated = true;
+            if (!authored_shape && meter.boss_max_health && meter.boss_health) boss_seen = true;
+            if (!authored_shape && boss_seen && previous_boss_health > meter.boss_health) boss_health_dropped = true;
             if (meter.boss_max_health && (!boss_seen || ticks % 500 == 0)) {
                 std::cerr << "boss_objects tick=" << ticks << '\n';
                 for (const auto handle : game->objects().active_handles()) {
@@ -376,7 +387,7 @@ int main(int argc, char** argv) try {
                 check.boss|=meter.boss_max_health && meter.boss_health;
                 check.boss|=authored_seen;
                 check.defeated|=authored_defeated;
-                check.defeated|=check.boss && previous_boss_health>0 && meter.boss_health==0;
+                check.defeated|=!authored_shape && check.boss && previous_boss_health>0 && meter.boss_health==0;
                 check.results|=game->stage_results_state().active;
             }
             previous_boss_health = meter.boss_health;
@@ -421,6 +432,10 @@ int main(int argc, char** argv) try {
         if (!pause_completed || paused_ticks < 100) return 1;
     }
     if(game->campaign_active()) {
+        if(authored_shape && campaign_pack->route->authored_boss_meter) {
+            std::cerr<<"authored-meter checks="<<authored_meter_checks<<" maximum="<<authored_meter_max<<'\n';
+            if(require_clear && !authored_meter_checks) return 1;
+        }
         for(std::size_t i=0;i<mission_checks.size();++i) {
             const auto& check=mission_checks[i];
             std::cerr<<"route-mission index="<<i<<" alive="<<check.alive<<" independent="<<check.independent

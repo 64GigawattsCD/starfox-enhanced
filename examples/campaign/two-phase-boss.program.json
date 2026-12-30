@@ -81,5 +81,6 @@
       "target": "fast-telegraph"
     }
   ],
-  "defeat_signal": true
+  "defeat_signal": true,
+  "boss_meter": 120
 }

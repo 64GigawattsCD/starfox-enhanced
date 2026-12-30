@@ -18,7 +18,8 @@ def encode(project, image, manifest, symbols=None):
     if not routed:
         require(mission['exits']=={'clear':None},'exits','route execution requires native-route')
     base = project["base"]
-    output = bytearray(b"SFECPK04")
+    metered=any('boss_meter' in p for p in project.get('programs',[]))
+    output = bytearray(b"SFECPK05" if metered else b"SFECPK04")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     output.extend(struct.pack("<I",sum(1 << (count-1) for count in project["players"])))
@@ -77,6 +78,8 @@ def encode(project, image, manifest, symbols=None):
             output.extend(struct.pack('<I',len(m['exits'])))
             for name,target in sorted(m['exits'].items()):
                 text(name);output.extend(struct.pack('<I',0xffffffff if target is None else indices[target]))
+    if metered:
+        output.extend(struct.pack('<I',1))  # Explicit authored meter bridge.
     require(len(output)+4 <= 1024*1024, "pack", "compiled pack exceeds 1 MiB")
     output.extend(struct.pack("<I", zlib.crc32(output)))
     return output

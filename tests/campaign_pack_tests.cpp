@@ -121,5 +121,17 @@ int main(int argc,char** argv) try {
         rejected([&]{(void)starfox::campaign::decode(version4(bad,true,false));});
     rejected([&]{(void)starfox::campaign::decode(version4(2,false,false));});
     rejected([&]{(void)starfox::campaign::decode(version4(1,false,true));});
+    const auto version5=[&](unsigned features,bool routes=true) {
+        auto data=version4(3,true,routes);data.resize(data.size()-4);data[7]='5';
+        word(data,features);word(data,starfox::assets::crc32(data));return data;
+    };
+    const auto v5=version5(1);
+    check(starfox::campaign::decode(v5).route->authored_boss_meter);
+    check(!starfox::campaign::decode(version4(3,true,true)).route->authored_boss_meter);
+    for(unsigned flags:{0U,2U,3U,0xffffffffU})
+        rejected([&]{(void)starfox::campaign::decode(version5(flags));});
+    rejected([&]{(void)starfox::campaign::decode(version5(1,false));});
+    for(std::size_t length=0;length<v5.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v5).first(length));});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

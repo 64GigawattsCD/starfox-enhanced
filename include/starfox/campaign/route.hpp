@@ -12,6 +12,7 @@ struct Mission {std::string id,start_symbol;std::vector<Exit> exits;};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
+    bool authored_boss_meter{};
     static bool valid_id(const std::string& id) {
         return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
             && std::all_of(id.begin(),id.end(),[](char c) {return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-';});

@@ -174,6 +174,7 @@ def validate(project):
         from program import validate as validate_program
         for program in programs:
             validate_program(program)
+            require('boss_meter' not in program or routed,program['id'],'boss_meter requires native-route')
             require(program['id'] not in program_ids, 'programs', 'duplicate program ID')
             program_ids.add(program['id'])
     map_programs = project.get('map_programs', [])
@@ -204,6 +205,8 @@ def validate(project):
                 paths=[p for p in programs if p['target']==command['path']]
                 require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],
                         'authored boss requires a unique path program with defeat_signal')
+                require(command['health']<=paths[0].get('boss_meter',127),command['id'],
+                        'spawn health exceeds boss meter maximum')
             if command['op']=='spawn-path':
                 require(not any(p['target']==command['path'] and p.get('defeat_signal') for p in programs),
                         command['id'],'defeat signal paths must spawn as authored bosses')

@@ -98,6 +98,12 @@ class Document:
                 changes.append((command,key,command[key],value))
         self.commit(changes)
 
+    def change_boss_meter(self, program_id, maximum):
+        program=next(p for p in self.project.get('programs',[]) if p['id']==program_id)
+        if 'boss_meter' not in program:raise ProjectError('Program has no boss meter')
+        if program['boss_meter']!=maximum:
+            self.commit([(program,'boss_meter',program['boss_meter'],maximum)])
+
     def replace_programs(self, programs, kind='programs'):
         if kind not in ('programs', 'map_programs', 'dialogue'):
             raise ProjectError('Unknown authored program category')
@@ -323,6 +329,12 @@ class Editor:
                     self.records.insert(group,'end',iid=key,text=command['id'],values=(command['op'],))
         for program in self.doc.project.get('programs',[]):
             group='@paths/'+program['id']
+            if ('boss_meter' in program and self.filter_kind.get() in ('All','Paths')
+                and self.filter_text.get().lower() in (program['id']+' boss meter')):
+                self.records.insert('','end',iid=group,text=program['id']+' ('+program['target']+')',open=True)
+                key=group+'/@meter'
+                self.lookup[key]=(None,{'id':'boss-meter','fields':[],'_meter':program})
+                self.records.insert(group,'end',iid=key,text='Boss meter',values=('maximum health',))
             for command in program['commands']:
                 fields=self.path_fields(command)
                 searchable=program['id']+' '+program['target']+' '+command['id']+' '+command['op']
@@ -358,6 +370,8 @@ class Editor:
             mission, record = self.selected
             if '_dialogue' in record:
                 record['fields']=[{'id':'text','value':record['_dialogue']['text'],'text':True}]
+            if '_meter' in record:
+                record['fields']=[{'id':'maximum','value':record['_meter']['boss_meter']}]
             if '_command' in record:
                 record['fields']=(self.path_fields if record.get('_path') else self.encounter_fields)(record['_command'])
             for row, field in enumerate(record['fields']):
@@ -384,6 +398,8 @@ class Editor:
             mission, record = self.selected
             if '_dialogue' in record:
                 self.doc.change_dialogue(record['id'],value)
+            elif '_meter' in record:
+                self.doc.change_boss_meter(record['_meter']['id'],value)
             elif record.get('_path'):
                 self.doc.change_path(record['_program']['id'],record['_command']['id'],{field:value})
             elif '_command' in record:

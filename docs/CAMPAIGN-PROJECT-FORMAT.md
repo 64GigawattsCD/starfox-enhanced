@@ -231,7 +231,7 @@ verified by launching a pack preview; the editor preview is for text review.
 ## Authored campaign routes
 
 EX projects declaring native-route execute the mission graph. Route metadata
-was introduced in SFECPK03; the current compiler emits SFECPK04. Every mission needs clear as its default outcome. Optional native-N keys
+was introduced in SFECPK03; the compiler emits SFECPK04, or SFECPK05 for authored boss meters. Every mission needs clear as its default outcome. Optional native-N keys
 select an exact native completion signal (1–7 or 11–16); null ends the campaign.
 The first completion signal selects the branch; the late native direct-stage
 handoff during results does not replace it. Death/game-over remains native.
@@ -445,5 +445,38 @@ path. Existing authored firing programs must add this initialization.
 See examples/campaign/two-phase-boss.program.json and
 authored-path-boss.encounter.json for a complete prototype pairing. This validates
 a single damageable actor, two attack phases and lethal-damage completion;
-composite weak points, custom boss meters, richer phase controls and finished
+composite weak points, aggregated meters, richer phase controls and finished
 boss art remain broader authoring work.
+
+### Authored boss meters and pack version 5
+
+A signaled path program may also declare boss_meter: 120 (maximum 1–127).
+Its set-health operations and the encounter's spawn health cannot exceed this
+maximum. It requires native-route. The native callback publishes actor health
+and maximum each update, and emits the death signal only on zero HP.
+
+Metered packs use SFECPK05: the version-4 layout followed by one little-endian
+32-bit feature word immediately before the checksum. The supported value is 1
+(authored boss meter bridge); other values and missing routes are rejected.
+Packs without this feature remain version 4. Readers retain versions 1–4. The
+full pack checksum still identifies the route and its compatible saved states.
+
+The native PATH export instruction addresses WRAM, while the existing boss HUD
+uses Super FX memory. The explicitly enabled bridge copies fresh samples after
+native strategies. The adapter reserves all of MAPVAR2/MAPVAR3 and the MAPVAR4
+signal byte: MAPVAR2 low is maximum, its high byte tracks meter ownership;
+MAPVAR3 low is current HP, its high byte is the 0xa7 sample marker. The bridge
+clears sample fields before each tick and retires an owned meter if its actor
+no longer publishes. It leaves ordinary native meters alone when it does not
+own one. Reserved adapter bytes are included in native save state.
+
+Only a single authored boss meter may own this channel at a time. Composite
+health aggregation and multiple simultaneous meters require a separate adapter.
+The ownership/sample protocol does not make actor disappearance a defeat.
+
+When boss_meter is present, the callback uses a native every-update trigger with
+an explicit zero-HP branch, rather than the death-only trigger. The editor shows
+a Boss meter row under the authored path, with validated maximum editing and
+undo/redo. Enable the optional property in the Authored paths document first.
+Authored path bosses must finish their wait-path-boss objective before any
+continuation into native map content.
