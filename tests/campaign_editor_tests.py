@@ -10,6 +10,46 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_encounter_symbol_and_objective_controls_validate_and_undo(self):
+        from campaign_mission_tests import BossObjectiveTests
+        from editor import Editor
+        doc=Document(fixture());encounter=BossObjectiveTests().boss()
+        doc.replace_programs([encounter],'map_programs')
+        original=copy.deepcopy(doc.project)
+        doc.change_encounter('encounter','boss',{'shape':'OTHER_SHIP'})
+        changed=copy.deepcopy(doc.project)
+        for step,values in [('boss',{'shape':'bad symbol'}),('boss',{'strategy':'ENEMY_ISTRAT'}),
+                            ('defeat',{'boss':'missing'}),('boss',{'id':'renamed'})]:
+            with self.assertRaises(ProjectError):doc.change_encounter('encounter',step,values)
+            self.assertEqual(doc.project,changed)
+        doc.undo();self.assertEqual(doc.project,original)
+        doc.redo();self.assertEqual(doc.project,changed)
+        commands=doc.project['map_programs'][0]['commands']
+        for command in commands:
+            self.assertEqual({f['id'] for f in Editor.encounter_fields(command)},set(command)-{'id','op'})
+        self.assertEqual(Editor.encounter_choices(doc.project,encounter,commands[-1],'boss'),(['boss'],True))
+        self.assertEqual(Editor.encounter_choices(doc.project,encounter,commands[0],'shape'),(['OTHER_SHIP'],False))
+
+    def test_radio_reference_and_channel_controls_are_transactional(self):
+        from campaign_dialogue_tests import project,line
+        from campaign_mission_tests import example
+        from editor import Editor
+        p=project();p['dialogue'].append(dict(line(),id='reply',index=2))
+        encounter=example();encounter['commands']=[{'id':'radio','op':'say','dialogue':'check','channel':1}]
+        doc=Document(p);doc.replace_programs([encounter],'map_programs')
+        original=copy.deepcopy(doc.project)
+        doc.change_encounter('encounter','radio',{'dialogue':'reply','channel':2})
+        changed=copy.deepcopy(doc.project)
+        for values in ({'dialogue':'missing'},{'channel':0},{'dialogue':'check','channel':3}):
+            with self.assertRaises(ProjectError):doc.change_encounter('encounter','radio',values)
+            self.assertEqual(doc.project,changed)
+        doc.undo();self.assertEqual(doc.project,original)
+        doc.redo();self.assertEqual(doc.project,changed)
+        command=doc.project['map_programs'][0]['commands'][0]
+        self.assertEqual({f['id'] for f in Editor.encounter_fields(command)},{'dialogue','channel'})
+        self.assertEqual(Editor.encounter_choices(doc.project,encounter,command,'dialogue'),(['check','reply'],True))
+        self.assertEqual(Editor.encounter_choices(doc.project,encounter,command,'channel'),([1,2],True))
+
     def test_authored_boss_weapon_and_signal_contract(self):
         from campaign_mission_tests import PathBossTests
         from editor import Editor
@@ -36,6 +76,11 @@ class EditorTests(unittest.TestCase):
         doc=Document(p);doc.change_boss_meter('boss-path',40)
         self.assertEqual(doc.project['programs'][0]['boss_meter'],40)
         doc.undo();self.assertEqual(doc.project,p)
+        spawn=doc.project['map_programs'][0]['commands'][0]
+        self.assertEqual(Editor.encounter_choices(doc.project,encounter,spawn,'path'),(['PATH_PATROL'],True))
+        with self.assertRaisesRegex(ProjectError,'unique path program'):
+            doc.change_encounter(encounter['id'],spawn['id'],{'path':'PATH_MISSING'})
+        self.assertEqual(doc.project,p)
         with self.assertRaisesRegex(ProjectError,'spawn health exceeds'):
             doc.change_boss_meter('boss-path',19)
         self.assertEqual(doc.project,p)
@@ -166,6 +211,8 @@ class EditorTests(unittest.TestCase):
         fields=Editor.encounter_fields(doc.project['map_programs'][0]['commands'][-1])
         self.assertEqual([f['id'] for f in fields],['field','equals','then_record'])
         self.assertEqual([f['text'] for f in fields],[True,False,True])
+        self.assertEqual(Editor.encounter_choices(doc.project,encounter,encounter['commands'][-1],'then_record'),
+                         (['record-000080','record-000090'],True))
 
     def test_finish_outcomes_validate_transactionally(self):
         from campaign_mission_tests import FinishTests
@@ -185,6 +232,7 @@ class EditorTests(unittest.TestCase):
         doc.redo();self.assertEqual(doc.project['map_programs'][0]['commands'][-1]['equals'],64)
         fields=Editor.encounter_fields(program['commands'][-1])
         self.assertEqual([f['text'] for f in fields],[True,False,False,False])
+        self.assertEqual(Editor.encounter_choices(doc.project,program,program['commands'][-1],'then_exit'),([11],True))
         del p['missions'][0]['exits']['native-12']
         with self.assertRaisesRegex(ProjectError,'explicit mission exits'):Document(p)
 

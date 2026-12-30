@@ -375,3 +375,22 @@ now uses the authored death signal instead of mistaking meter disappearance for
 defeat. Hidden editor maximum edit/undo and invalid-maximum rollback pass.
 The native compiler cannot export directly to Super FX memory; an early draft
 rejected that binding before compilation and was replaced by this explicit bridge.
+
+### Direct encounter operand controls
+
+The editor now exposes supported encounter operands previously available only
+in the JSON dialog: actor shapes/strategies/paths, dialogue IDs and channels,
+and boss-objective references. Project references use constrained selectors;
+native symbols remain editable with project suggestions and compile-time asset
+validation. Branch destinations are filtered to unique imported records in the
+continuation bank, and special exits to declared, distinct outcomes.
+
+The hidden Tk check exercised the real metered-boss and dialogue projects with
+the existing readonly asset bundle. Damage/channel changes produce different
+compiled packs; undo/redo restores exact previous bytes. Save/load preserves
+the complete project, including opaque records. A missing native shape is
+rejected during compilation. The 13 editor tests also cover transactional
+rollback for missing references and invalid native-boss strategy changes.
+Receipt: campaign-encounter-controls-receipt.json in local validation scratch.
+This change adds authoring controls only; runtime bytecode and simulation are
+unchanged. Structural command editing remains in the JSON dialog.

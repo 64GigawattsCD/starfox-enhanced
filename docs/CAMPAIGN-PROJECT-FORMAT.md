@@ -173,6 +173,20 @@ Native map jumps encode bank-relative offsets, distinct from CPU addresses.
 
 The Encounters dialog loads or edits program arrays as one undo transaction.
 Authored actors also appear in the placement tree for numeric or canvas editing.
+All supported encounter operands have direct controls: shape, strategy, path,
+health/damage, radio dialogue/channel, boss objective and branch outcomes.
+Dialogue and authored-boss paths use project selectors. Boss objectives offer
+preceding supported bosses whose completion has not already been consumed.
+Branch continuation choices are unique imported records at or after the default
+continuation in its native bank; special exits offer declared outcomes other
+than the opposite branch. Every edit remains a validated undo transaction.
+
+Shape, strategy and ordinary native path controls suggest symbols already used
+in the project and also accept typed names. Project validation checks their
+syntax and dependencies; compilation with the asset companion checks actual
+native bindings and table membership. These suggestions are not a complete asset
+catalog. Add/remove commands and change their operation through the Encounters
+JSON dialog; stable command IDs are not renamed by operand edits.
 The opening-patrol example introduces four actors, then rejoins the native
 Corneria boss. Software and GPU replays clear at tick 1752 with identical traces.
 This is bounded encounter authoring; arbitrary objectives, new boss completion,

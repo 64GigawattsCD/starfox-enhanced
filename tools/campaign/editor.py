@@ -6,6 +6,10 @@ from pathlib import Path
 from project import load, validate, compile_patches, ProjectError
 
 MISSING = object()
+ENCOUNTER_FIELDS = ('x','y','z','delay','shape','strategy','path','health','damage',
+                    'distance','boss','dialogue','channel','field','equals',
+                    'then_record','then_exit','else_exit')
+ENCOUNTER_TEXT = {'shape','strategy','path','boss','dialogue','field','then_record'}
 
 class Document:
     def __init__(self, project):
@@ -57,8 +61,8 @@ class Document:
         command=next(c for c in program['commands'] if c['id']==command_id)
         changes=[]
         for key,value in values.items():
-            if key not in ('x','y','z','delay','health','damage','distance','field','equals','then_record','then_exit','else_exit') or key not in command:
-                raise ProjectError('Unsupported encounter placement field: '+key)
+            if key not in ENCOUNTER_FIELDS or key not in command:
+                raise ProjectError('Unsupported encounter field: '+key)
             if command[key]!=value:
                 changes.append((command,key,command[key],value))
         self.commit(changes)
@@ -217,7 +221,8 @@ class Editor:
         self.fields = ttk.Frame(right, padding=8)
         self.fields.pack(fill='x')
         ttk.Label(right, text='Placement plane: X / Y. Click to place the selected actor; values snap to native precision.\n'
-                  'Delay is native travel distance, not seconds. Opaque records are preserved and cannot be edited.',
+                  'Delay is native travel distance, not seconds. Shape, strategy and native path names are checked against your assets when compiling.\n'
+                  'Opaque records are preserved and cannot be edited.',
                   wraplength=650, padding=8).pack(fill='x')
         self.window.bind('<Control-z>', lambda e:self.undo())
         self.window.bind('<Control-y>', lambda e:self.redo())
@@ -274,13 +279,55 @@ class Editor:
 
     @staticmethod
     def encounter_fields(command):
-        if command['op'] in ('branch-byte','finish-branch'):
-            return [{'id':key,'offset':0,'width':1,'signed':False,'scale':1,
-                     'value':command[key],'text':key in ('field','then_record')} for key in
-                    (('field','equals','then_record') if command['op']=='branch-byte' else ('field','equals','then_exit','else_exit'))]
         return [{'id':key,'offset':0,'width':1 if key in ('health','damage') else 2,
-                 'signed':key in ('x','y','z'),'scale':1,'value':command[key]}
-                for key in ('x','y','z','delay','health','damage','distance') if key in command]
+                 'signed':key in ('x','y','z'),'scale':1,'value':command[key],
+                 'text':key in ENCOUNTER_TEXT}
+                for key in ENCOUNTER_FIELDS if key in command]
+
+    @staticmethod
+    def encounter_choices(project, program, command, field):
+        """Return suggestions and whether a field is a closed project reference.
+
+        Native symbols remain editable: only compilation with the user's bundle
+        can check their table membership. Project IDs can be selected directly.
+        """
+        if field=='field':
+            from mission import BRANCH_FIELDS
+            return list(BRANCH_FIELDS), True
+        if field=='dialogue':
+            return [line['id'] for line in project.get('dialogue',[])], True
+        if field=='channel':
+            return [1,2], True
+        if field=='boss':
+            spawn='spawn-path-boss' if command['op']=='wait-path-boss' else 'spawn-native'
+            candidates=[];consumed=set()
+            for step in program['commands']:
+                if step['id']==command['id']:break
+                if step['op'] in ('wait-native-boss','wait-path-boss'):consumed.add(step['boss'])
+                if step['op']==spawn and (spawn=='spawn-path-boss' or step['strategy']=='BOSS7_ISTRAT'):
+                    candidates.append(step['id'])
+            return [actor for actor in candidates if actor not in consumed], True
+        if field=='path':
+            boss=command['op']=='spawn-path-boss'
+            values={p['target'] for p in project.get('programs',[]) if bool(p.get('defeat_signal'))==boss}
+            if not boss:
+                values.update(c['path'] for p in project.get('map_programs',[]) for c in p['commands'] if c['op']=='spawn-path')
+            return sorted(values), boss
+        if field in ('shape','strategy'):
+            return sorted({c[field] for p in project.get('map_programs',[]) for c in p['commands'] if field in c}), False
+        if field in ('then_exit','else_exit'):
+            mission=next(m for m in project['missions'] if m['id']==program['mission'])
+            other=command['else_exit' if field=='then_exit' else 'then_exit']
+            return [n for n in range(11,17) if 'native-'+str(n) in mission['exits'] and n!=other], True
+        if field=='then_record':
+            records=[r for m in project['missions'] for r in m['records']]
+            mission=next(m for m in project['missions'] if m['id']==program['mission'])
+            resume=next(r for r in mission['records'] if r['id']==program['resume_record'])
+            counts={r['id']:0 for r in records}
+            for record in records:counts[record['id']]+=1
+            return [r['id'] for r in records if counts[r['id']]==1 and r['id']==f"record-{r['offset']:06x}"
+                    and resume['offset']<=r['offset'] and resume['offset']//0x8000==r['offset']//0x8000], True
+        return None, False
 
     @staticmethod
     def path_fields(command):
@@ -379,13 +426,13 @@ class Editor:
                 value = self.tk.StringVar(value=str(field['value']))
                 choices=([c['id'] for c in record['_program']['commands']]
                          if field.get('text') and record.get('_path') else None)
+                strict=True
                 if record.get('_command',{}).get('op')=='weapon' and field['id']=='name':
                     from program import WEAPONS
                     choices=list(WEAPONS)
-                if record.get('_command',{}).get('op') in ('branch-byte','finish-branch') and field['id']=='field':
-                    from mission import BRANCH_FIELDS
-                    choices=list(BRANCH_FIELDS)
-                entry = (ttk.Combobox(self.fields, textvariable=value, width=24, state='readonly',values=choices)
+                if '_command' in record and not record.get('_path'):
+                    choices,strict=self.encounter_choices(self.doc.project,record['_program'],record['_command'],field['id'])
+                entry = (ttk.Combobox(self.fields, textvariable=value, width=24, state='readonly' if strict else 'normal',values=choices)
                          if choices is not None else ttk.Entry(self.fields, textvariable=value, width=48 if field.get('text') else 16))
                 entry.grid(row=row, column=1, padx=8)
                 action = lambda f=field,v=value:self.safe(lambda:self.edit(f['id'], v.get() if f.get('text') else int(v.get())))
