@@ -221,6 +221,25 @@ The original flat-floor walker model is diagnostic. Terrain/collision surfaces,
 animated articulation, walker death/respawn validation and physical-controller
 acceptance remain separate work; this does not close M3 or the SF2 campaign goal.
 
+### Walker death and checkpointed respawn
+
+The lifecycle helper now has --walker fixtures that land the exposed pilot
+while the partner keeps flying. They use normal controls and sentry attacks,
+without injecting health, position or damage. P1 goes down at tick 374 and
+returns at 434; P2 goes down at 394 and returns at 454. Each consumes one reserve,
+returns in flight with 100 HP, and leaves the partner active. Saves made five
+ticks after each death retain the disabled walker and resume to identical events,
+state and image at tick 600. P1 also matches at 120 FPS with pause/stalls.
+Final states are 7dd654c10a52ce60 (P1) and 31b7340ceffb4495 (P2).
+
+The codec regression now checks both natural walker deaths, no ghost actor or
+movement during the 60-tick delay, partner survival and exact resumed state on
+every tick. All 20 baseline suites pass. Receipts: walker-lifecycle/receipt.json,
+walker-lifecycle-build.log and walker-lifecycle-baseline.log under the C:
+validation root. Tests ran hidden and silent. Gameplay code was unchanged;
+the existing full build was reused. GPU walker respawn, terrain, animation and
+physical handling remain open.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

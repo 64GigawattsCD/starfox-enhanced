@@ -87,6 +87,28 @@ int main() try {
         "two ground pilots did not defeat sentry");
     check(walkers.state().flight.pilots[0].vehicle==ArenaVehicle::walker && walkers.state().flight.pilots[1].vehicle==ArenaVehicle::walker,
         "walker combat reset vehicle identity");
+    for(unsigned exposed=0;exposed<2;++exposed) {
+        ArenaCombat life;
+        std::array<AllRangeControls,2> input{};
+        input[exposed].transform=true;input[exposed].brake=true;input[1-exposed].yaw=exposed?-1:1;
+        life.tick(input,{},trig);input[exposed].transform=false;
+        while(life.state().flight.ticks<800 && !life.state().respawn[exposed])life.tick(input,{},trig);
+        check(life.state().respawn[exposed]==60 && life.state().reserves[exposed]==1,"walker did not enter natural respawn");
+        check(life.state().flight.pilots[exposed].vehicle==ArenaVehicle::walker && !life.state().flight.pilots[exposed].active,
+            "walker death changed mode or left a ghost actor");
+        check(life.state().health[1-exposed] && life.state().flight.pilots[1-exposed].active,"walker death removed partner");
+        const auto dead=life.state().flight.pilots[exposed];
+        ArenaCombat resumed_life;
+        resumed_life.restore(std::get<ArenaCombatState>(decode_arena_save(encode_arena_save(life.state(),manifest),manifest,true)));
+        for(unsigned tick=0;tick<60;++tick) {
+            life.tick(input,{},trig);resumed_life.tick(input,{},trig);
+            check(life.state()==resumed_life.state(),"walker respawn checkpoint diverged");
+            if(tick<59)check(life.state().flight.pilots[exposed]==dead,"dead walker moved before respawn");
+        }
+        check(life.state().health[exposed]==100 && life.state().reserves[exposed]==1
+            && life.state().flight.pilots[exposed].vehicle==ArenaVehicle::flight && life.state().flight.pilots[exposed].active,
+            "walker respawn did not return the same slot to flight");
+    }
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

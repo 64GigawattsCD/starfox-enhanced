@@ -14,6 +14,7 @@ def main():
     for name in ('exe', 'assets', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--gpu', action='store_true', help='Use GPU geometry with readback composition')
+    parser.add_argument('--walker', action='store_true', help='Land the exposed pilot; verify walker death and checkpointed return to flight')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file() or output.exists():
@@ -35,7 +36,8 @@ def main():
         replay.write_text(f'SFE_COOP_INPUT_V1 ALL_RANGE_BOSS_V1 {manifest}\n' +
                           ''.join(f'{tick} {p1} {p2}\n' for tick, (p1, p2) in enumerate(rows)), encoding='ascii')
         command = [str(exe), '--arena', str(assets), '--boss', '--hidden', '--replay', str(replay),
-                   '--fps', str(fps), '--capture', str(folder / 'final.bmp'), *(['--gpu'] if args.gpu else []), *extra]
+                   '--fps', str(fps), '--capture', str(folder / 'final.bmp'), '--save', str(folder / 'final.sfe'),
+                   *(['--gpu'] if args.gpu else []), *extra]
         with (folder / 'runtime.log').open('w') as log:
             completed = subprocess.run(command, cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT,
                 timeout=180, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -64,6 +66,9 @@ def main():
             ('p1-respawn-stalls', 1, 120, ['--stalls', '--pause-at-frame', '13', '--pause-frames', '9']),
             ('p2-respawn', 2, 60, [])):
             rows = [(16384, 256) if player == 1 else (512, 16384)] * 600
+            if args.walker:
+                rows[0] = (rows[0][0] | (128 if player == 1 else 0),
+                           rows[0][1] | (128 if player == 2 else 0))
             directory = output / name / 'lifecycle'
             result, _ = run(name, rows, fps, [*extra, '--require-respawn', str(player), '--lifecycle-captures', str(directory)])
             deaths = [event for event in result['events'] if event['player'] == player and event['event'] == 'down']
@@ -77,18 +82,37 @@ def main():
                 if data[:2] != b'BM' or struct.unpack_from('<ii', data, 18) != (448, 192):
                     raise RuntimeError(f'{name}: missing complete split-view lifecycle capture')
             lifecycle_results.append(result)
+            if args.walker and name in ('p1-respawn', 'p2-respawn'):
+                saved_tick = deaths[0]['tick'] + 5
+                prefix_name = name + '-checkpoint'
+                run(prefix_name, rows[:saved_tick])
+                saved = output / prefix_name / 'final.sfe'
+                data = saved.read_bytes()
+                # Version 2's two (vehicle, held-transform) records precede combat.
+                if struct.unpack_from('<H', data, 8)[0] != 2 or data[80 + (player-1)*2] != 2:
+                    raise RuntimeError('Checkpoint did not preserve the disabled walker.')
+                health = [struct.unpack_from('<H', data, 84 + p*21)[0] for p in range(2)]
+                if health[player-1] != 0 or health[2-player] == 0:
+                    raise RuntimeError('Walker checkpoint lost the live partner or death state.')
+                resumed, _ = run(name + '-resumed', rows, 120, ['--load', str(saved), '--stalls', '--require-respawn', str(player)])
+                expected_events = [event for event in result['events'] if event['tick'] > saved_tick]
+                if (resumed['events'], resumed['checksum'], resumed['capture_sha256']) != (
+                        expected_events, result['checksum'], result['capture_sha256']):
+                    raise RuntimeError('Walker respawn checkpoint continuation diverged.')
         if (lifecycle_results[0]['events'], lifecycle_results[0]['checksum'], lifecycle_results[0]['capture_sha256']) != (
                 lifecycle_results[1]['events'], lifecycle_results[1]['checksum'], lifecycle_results[1]['capture_sha256']):
             raise RuntimeError('Pause/stalls/FPS changed lifecycle event ticks or final state/frame')
-        clear_inputs = [(32768 | 16384, 32768)] * 120
-        fresh, _ = run('fresh-clear', clear_inputs, extra=['--require-clear'])
-        retried, log = run('retry-clear', clear_inputs, extra=['--require-clear', '--retry-on-clear'])
-        if 'arena_retry count=1 health=100,100 reserves=2,2 boss=240' not in log:
-            raise RuntimeError('Retry did not reset health, reserves and boss')
-        if fresh['checksum'] != retried['checksum'] or fresh['capture_sha256'] != retried['capture_sha256']:
-            raise RuntimeError('Retried encounter differs from a fresh encounter')
+        if not args.walker:
+            clear_inputs = [(32768 | 16384, 32768)] * 120
+            fresh, _ = run('fresh-clear', clear_inputs, extra=['--require-clear'])
+            retried, log = run('retry-clear', clear_inputs, extra=['--require-clear', '--retry-on-clear'])
+            if 'arena_retry count=1 health=100,100 reserves=2,2 boss=240' not in log:
+                raise RuntimeError('Retry did not reset health, reserves and boss')
+            if fresh['checksum'] != retried['checksum'] or fresh['capture_sha256'] != retried['capture_sha256']:
+                raise RuntimeError('Retried encounter differs from a fresh encounter')
         receipt = {'passed': True, 'results': results, 'geometry': 'gpu-readback' if args.gpu else 'software',
-                   'scope': 'Natural input-only deaths, rendered respawns, deterministic lifecycle and clear/retry; selected geometry only.'}
+                   'scope': 'Natural input-only deaths, rendered respawns and deterministic lifecycle; ' +
+                            ('walker checkpoint continuation.' if args.walker else 'flight clear/retry.')}
     except Exception as error:
         receipt = {'passed': False, 'results': results, 'error': str(error)}
     (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')

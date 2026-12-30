@@ -133,8 +133,10 @@ combat ownership. Version-2 arena saves retain vehicle mode and transform edges.
 Two ground pilots defeat the sentry with matching software/GPU and
 30/60/120/240-FPS replays, pause/stalls and mid-fight resume. The mixed campaign
 also clears through both desktop backends. Flat-floor geometry and diagnostic
-walker art remain prototype limitations; terrain, animation, walker lifecycle
-coverage and physical handling acceptance remain open.
+walker art remain prototype limitations. Natural walker deaths now preserve the
+live partner and return either slot to flight after 60 ticks, with identical
+checkpoint continuation and software captures. Terrain, animation, GPU walker
+respawn and physical handling acceptance remain open.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless

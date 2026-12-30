@@ -176,6 +176,17 @@ vehicle mode and held-transform history through the version-2 extension.
 and return to flight. It uses hidden windows and dummy audio. Walker integration
 does not close the full M3 mechanics, terrain, controller or campaign-content gates.
 
+`tools/fork-arena-lifecycle.py --walker --exe EXE --assets BIN --output NEW_DIRECTORY`
+lands one pilot while the partner keeps flying. Input-only sentry attacks kill
+P1 at tick 374 or P2 at 394; each returns in flight exactly 60 ticks later with
+100 HP and one remaining reserve. The other pilot stays active. Version-2 saves
+at ticks 379/399 preserve the disabled walker and live partner, and resume to
+identical final events, state and image at tick 600. P1 also matches at 120 FPS
+with pause/stalls. Core tests verify no disabled-pilot movement during the whole
+death delay and exact restored continuation for either slot. These receipts
+cover software rendering; GPU walker respawn and physical handling are separate
+acceptance checks.
+
 ## Sentry combat prototype
 
 `starfox_pc --arena ASSETS.BIN --boss` starts both pilots approaching an original
