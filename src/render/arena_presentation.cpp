@@ -4,6 +4,37 @@
 #include <stdexcept>
 namespace starfox::render {
 namespace {
+std::optional<std::array<std::int32_t,3>> path_position(
+    const simulation::AllRangePilot& old,const simulation::AllRangePilot& now,
+    const simulation::ArenaMotion& motion,const simulation::AllRangeState& state,double alpha) {
+    using Point=std::array<std::int32_t,3>;
+    std::array<double,4> lengths{};double total{};auto from=old.position;
+    for(unsigned s=0;s<motion.path_size;++s) {
+        for(unsigned a=0;a<3;++a)lengths[s]=std::max(lengths[s],std::abs(double(motion.path[s][a])-from[a]));
+        total+=lengths[s];from=motion.path[s];
+    }
+    if(!total)return now.position;
+    auto travel=alpha*total;from=old.position;
+    for(unsigned s=0;s<motion.path_size;++s) {
+        if(travel>lengths[s] && s+1<motion.path_size) {travel-=lengths[s];from=motion.path[s];continue;}
+        const auto fraction=lengths[s]?std::clamp(travel/lengths[s],0.,1.):0.;
+        std::array<double,3> exact{};
+        for(unsigned a=0;a<3;++a)exact[a]=from[a]+(double(motion.path[s][a])-from[a])*fraction;
+        // Adjacent Q8 candidates avoid rounding the visible body into corners.
+        // Check the whole approach, including any terrain-height adjustment.
+        for(unsigned mask=0;mask<8;++mask) {
+            Point point{};
+            for(unsigned a=0;a<3;++a)point[a]=static_cast<int>((mask&(1U<<a))?std::ceil(exact[a]):std::floor(exact[a]));
+            const auto floor=state.terrain.surface_y(point[0],point[2])-24*256;
+            if(old.vehicle==simulation::ArenaVehicle::walker && now.vehicle==simulation::ArenaVehicle::walker)point[1]=floor;
+            else point[1]=std::min(point[1],floor);
+            if(!state.interior.sweep(from,point,simulation::AllRangeFlight::body_half_extent,
+                simulation::ArenaContactMode::enter))return point;
+        }
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
 bool continuous_vehicle_change(const simulation::AllRangePilot& a,
     const simulation::AllRangePilot& b,const simulation::ArenaTerrain& terrain) {
     using V=simulation::ArenaVehicle;
@@ -25,13 +56,28 @@ bool continuous_vehicle_change(const simulation::AllRangePilot& a,
 }
 
 void ArenaPresentation::observe(const simulation::AllRangeState& flight,
-    const simulation::ArenaCombatState* combat,std::uint64_t scene,bool snap) {
+    const simulation::ArenaCombatState* combat,std::uint64_t scene,bool snap,
+    const std::array<simulation::ArenaMotion,2>* motions) {
     const std::optional<simulation::ArenaCombatState> next=combat?std::optional{*combat}:std::nullopt;
     if(!snap && current_ && scene==scene_ && flight==*current_ && next==combat_)return;
     const bool adjacent=!snap && current_ && scene==scene_ && flight.ticks>current_->ticks
         && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && flight.interior==current_->interior && bool(next)==bool(combat_);
     previous_=adjacent?current_:std::nullopt;
     previous_combat_=adjacent?combat_:std::nullopt;
+    motions_={};
+    if(adjacent && motions && !flight.interior.solids.empty())for(unsigned p=0;p<2;++p) {
+        const auto& path=(*motions)[p];auto from=current_->pilots[p].position;
+        bool valid=path.path_size>0 && path.path_size<=path.path.size()
+            && path.position==flight.pilots[p].position;
+        if(valid)valid=path.path[path.path_size-1]==path.position;
+        try {
+            for(unsigned s=0;valid && s<path.path_size;++s) {
+                valid=!flight.interior.sweep(from,path.path[s],simulation::AllRangeFlight::body_half_extent,
+                    simulation::ArenaContactMode::enter);from=path.path[s];
+            }
+        } catch(const std::invalid_argument&) {valid=false;}
+        if(valid)motions_[p]=path;
+    }
     current_=flight;combat_=next;scene_=scene;
 }
 ArenaVisualState ArenaPresentation::sample(double alpha) const {
@@ -51,8 +97,14 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
         bool teleport=false;
         for(unsigned axis=0;axis<3;++axis)teleport|=std::abs(std::int64_t{b.position[axis]}-a.position[axis])>128*256;
         if(teleport)continue;
-        auto& pose=result.flight.pilots[p];result.blend_pilot[p]=true;
-        for(unsigned axis=0;axis<3;++axis)pose.position[axis]=blend(a.position[axis],b.position[axis]);
+        auto& pose=result.flight.pilots[p];
+        if(!current_->interior.solids.empty()) {
+            if(!motions_[p])continue;
+            const auto position=path_position(a,b,*motions_[p],*current_,result.alpha);
+            if(!position)continue;
+            pose.position=*position;
+        } else for(unsigned axis=0;axis<3;++axis)pose.position[axis]=blend(a.position[axis],b.position[axis]);
+        result.blend_pilot[p]=true;
         int turn=static_cast<std::uint16_t>(b.yaw-a.yaw);if(turn>=32768)turn-=65536;
         pose.yaw=static_cast<std::uint16_t>(a.yaw+std::lround(turn*result.alpha));
         pose.pitch=static_cast<std::int16_t>(blend(a.pitch,b.pitch));

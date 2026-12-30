@@ -146,7 +146,7 @@ void ArenaCombat::restore(const ArenaCombatState& next) {
             && next.flight.interior.sweep(shot.position,shot.position,{},ArenaContactMode::enter))
             throw std::invalid_argument("active arena shot embedded in interior");
     }
-    flight_=replacement;state_=next;state_.flight=flight_.state();
+    flight_=replacement;state_=next;state_.flight=flight_.state();motions_=flight_.motions();
 }
 void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     const std::array<bool,2>& firing,const TrigTables& trig,bool paused) {
@@ -156,7 +156,7 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     const bool terrain=!previous.terrain.flat();
     flight_.tick(controls,trig);state_.flight=flight_.state();
     auto motions=flight_.motions();
-    if(state_.clear_tick || state_.lost) return;
+    if(state_.clear_tick || state_.lost) {motions_=motions;return;}
     for(unsigned p=0;p<2;++p) {
         if(state_.invulnerability[p]) --state_.invulnerability[p];
         if(state_.fire_delay[p]) --state_.fire_delay[p];
@@ -251,6 +251,6 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     state_.lost=!state_.clear_tick && !state_.health[0] && !state_.health[1]
         && !state_.respawn[0] && !state_.respawn[1];
     if(state_.lost) for(auto& shot:state_.shots) shot.life=0;
-    flight_.restore(state_.flight);
+    flight_.restore(state_.flight);motions_=motions;
 }
 } // namespace starfox::simulation

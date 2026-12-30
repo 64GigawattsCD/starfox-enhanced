@@ -30,9 +30,11 @@ public:
               const std::array<bool,2>& firing, const TrigTables& trig, bool paused=false);
     [[nodiscard]] const ArenaCombatState& state() const noexcept { return state_; }
     void restore(const ArenaCombatState& state);
+    [[nodiscard]] const std::array<ArenaMotion,2>& motions() const noexcept { return motions_; }
 private:
     AllRangeFlight flight_;
     ArenaCombatState state_;
+    std::array<ArenaMotion,2> motions_{}; // transient; reset by restore, never saved
     void hurt(unsigned player, unsigned damage);
     bool spawn(ArenaShot shot);
 };

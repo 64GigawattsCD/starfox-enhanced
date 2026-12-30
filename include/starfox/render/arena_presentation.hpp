@@ -14,11 +14,13 @@ struct ArenaVisualState {
 class ArenaPresentation {
 public:
     void observe(const simulation::AllRangeState&,const simulation::ArenaCombatState* = nullptr,
-                 std::uint64_t scene=0,bool snap=false);
+                 std::uint64_t scene=0,bool snap=false,
+                 const std::array<simulation::ArenaMotion,2>* motions=nullptr);
     [[nodiscard]] ArenaVisualState sample(double alpha) const;
 private:
     std::optional<simulation::AllRangeState> current_,previous_;
     std::optional<simulation::ArenaCombatState> combat_,previous_combat_;
     std::uint64_t scene_{};
+    std::array<std::optional<simulation::ArenaMotion>,2> motions_{};
 };
 }

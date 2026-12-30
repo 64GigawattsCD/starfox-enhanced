@@ -1482,3 +1482,21 @@ correctness for every overlapping object. Campaign/editor support remains open.
 Full desktop compilation passes in interior-surfaces-runtime-build.log. The
 hidden/silent interior-surfaces-regression/receipt.json retains three existing
 save/image pairs byte-for-byte and checks both v4 preview guards.
+
+Interior presentation now receives the actual transient motion paths from
+standalone flight/combat and campaign adapters. It validates each path, blends
+along its segments and checks rounded/terrain-corrected positions against body
+clearance. Missing or invalid paths snap that pilot without affecting its partner.
+Combat preserves paths after state synchronization, resets them on restore and
+retains them during pause. Checkpoint bytes are unchanged; retry keeps the layout.
+
+All 21 suites pass in interior-paths-baseline-final.log. Real combat slides,
+independent pilots, dense position/camera samples, invalid metadata, pause/restore,
+transformation boundaries and sloped-ground walking are covered. An initial
+view-test link dependency and an assertion that incorrectly rewound boost energy
+were corrected; the final log supersedes those failures. Desktop preview remains
+guarded pending actual room gameplay and software/GPU readability validation.
+
+The full desktop build passes in interior-paths-runtime-build.log. Hidden/silent
+interior-paths-regression/receipt.json preserves three old final save/image pairs
+and software/GPU midpoint save/images exactly, with v4 preview guards intact.

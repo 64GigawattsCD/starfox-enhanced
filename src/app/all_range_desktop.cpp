@@ -275,7 +275,7 @@ int run_all_range_desktop(int argc,char** argv) try {
     std::array<bool,4> pending_capture{},captured{};
     const bool live_retry=options.boss && !options.ticks && replay.empty() && !recording.is_open();
     render::ArenaPresentation presentation;
-    presentation.observe(current(),options.boss?&combat.state():nullptr);
+    presentation.observe(current(),options.boss?&combat.state():nullptr,0,false,options.boss?&combat.motions():&flight.motions());
     auto previous=SDL_GetTicksNS();
     while(running) {
         const auto started=SDL_GetTicksNS();
@@ -301,7 +301,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             else paused=!paused;
         }
         if(retry_requested) {
-            combat=simulation::ArenaCombat{combat.state().flight.terrain};clock.reset();paused=false;
+            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior};clock.reset();paused=false;
             downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }
@@ -346,12 +346,13 @@ int run_all_range_desktop(int argc,char** argv) try {
                     }
                 }
                 else flight.tick(controls,trig);
-                presentation.observe(current(),options.boss?&combat.state():nullptr,retries);
+                presentation.observe(current(),options.boss?&combat.state():nullptr,retries,false,options.boss?&combat.motions():&flight.motions());
             }
         }
         if((paused || scheduled_pause) && (current()!=before_pause || combat.state()!=combat_before_pause))
             throw std::runtime_error("arena pause changed simulation state");
-        presentation.observe(current(),options.boss?&combat.state():nullptr,retries,paused || scheduled_pause);
+        presentation.observe(current(),options.boss?&combat.state():nullptr,retries,paused || scheduled_pause,
+            options.boss?&combat.motions():&flight.motions());
         if(options.ticks && current().ticks>=options.ticks)render_alpha=options.capture_alpha/1000.;
         const auto visual=presentation.sample(render_alpha);
         scene.draw(current(),options.boss?&combat.state():nullptr,trig,split,paused || scheduled_pause,

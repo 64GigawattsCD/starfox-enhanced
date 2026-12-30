@@ -218,6 +218,85 @@ void terrain_checks(const simulation::TrigTables& trig,const char* capture=nullp
         render::write_bmp(image,capture);
     }
 }
+void interior_path_checks(const simulation::TrigTables& trig) {
+    simulation::ArenaInterior corner{{{1,{300,-800,-1000},{316,0,-300}}}};
+    simulation::ArenaCombat combat({},corner);auto setup=combat.state();
+    setup.flight.pilots[0].position={260*256,-256*256,-700*256};
+    setup.flight.pilots[0].yaw=8192;setup.flight.pilots[0].speed=40*256;combat.restore(setup);
+    const auto before=combat.state();std::array<simulation::AllRangeControls,2> input{};input[0].boost=true;
+    combat.tick(input,{},trig);const auto after=combat.state();const auto paths=combat.motions();
+    require(paths[0].path_size>1,"combat discarded wall-slide waypoints");
+    render::ArenaPresentation view;view.observe(before.flight,&before);
+    view.observe(after.flight,&after,0,false,&paths);
+    const auto half=view.sample(.5);
+    require(half.blend_pilot[0] && half.blend_pilot[1],"interior path did not blend independently");
+    require(half.flight.pilots[0].position[0]>(before.flight.pilots[0].position[0]+after.flight.pilots[0].position[0])/2+4*256,
+        "interior pose used endpoint chord instead of actual wall slide");
+    for(unsigned step=0;step<=100;++step) {
+        const auto sample=view.sample(step/100.);
+        for(unsigned p=0;p<2;++p) {
+            const auto point=sample.flight.pilots[p].position;
+            require(!corner.sweep(point,point,simulation::AllRangeFlight::body_half_extent,simulation::ArenaContactMode::enter),
+                "interpolated body entered wall");
+            static_cast<void>(render::prepare_all_range_view(sample.flight.pilots[p],{},trig,&sample.flight.terrain,&corner));
+        }
+        require(sample.combat->flight==sample.flight,"path interpolation lost combat visual state");
+    }
+    require(view.sample(0).flight.pilots[0].position==before.flight.pilots[0].position
+        && view.sample(0).flight.pilots[1].position==before.flight.pilots[1].position && view.sample(1).flight==after.flight,
+        "interior path lost exact endpoints");
+    view.observe(after.flight,&after,0,false,&paths);
+    require(view.sample(.5).flight==half.flight,"repeated presentation discarded valid path");
+    for(unsigned kind=0;kind<4;++kind) {
+        auto bad=paths;
+        if(kind==0)bad[0].path_size=5;
+        if(kind==1)bad[0].position[0]+=256;
+        if(kind==2)bad[0].path[0]={310*256,-256*256,-700*256};
+        if(kind==3)bad[0].path[0]={20000*256,-256*256,-700*256};
+        view.observe(before.flight,&before,0,true);view.observe(after.flight,&after,0,false,&bad);
+        require(!view.sample(.5).blend_pilot[0] && view.sample(.5).blend_pilot[1],
+            "invalid path blended or discarded partner history");
+    }
+    view.observe(before.flight,&before,0,true);view.observe(after.flight,&after);
+    require(view.sample(.5).flight==after.flight,"missing interior path used unsafe chord");
+    const auto paused_paths=combat.motions();combat.tick(input,{},trig,true);
+    require(combat.state()==after && combat.motions()==paused_paths,"paused combat changed retained paths");
+    combat.restore(after);
+    for(unsigned p=0;p<2;++p)require(combat.motions()[p].path_size==1
+        && combat.motions()[p].path[0]==after.flight.pilots[p].position,"restore retained stale combat paths");
+    simulation::AllRangeFlight transitioning(2,{}, {},corner);unsigned boundaries{};
+    for(unsigned tick=0;tick<25;++tick) {
+        const auto old=transitioning.state();std::array<simulation::AllRangeControls,2> controls{};
+        controls[0].transform=tick==0 || tick==12;transitioning.tick(controls,trig);
+        const auto& next=transitioning.state();
+        view.observe(old,nullptr,0,true);view.observe(next,nullptr,0,false,&transitioning.motions());
+        if(old.pilots[0].vehicle!=next.pilots[0].vehicle) {
+            ++boundaries;require(view.sample(.5).blend_pilot[0],"interior transformation boundary snapped");
+            require(view.sample(0).flight.pilots[0].position==old.pilots[0].position
+                && view.sample(1).flight==next,"interior transformation endpoints changed");
+        }
+    }
+    require(boundaries==4,"interior fixture missed a transformation boundary");
+    simulation::ArenaTerrain hills;
+    for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x)hills.elevations[z*9+x]=static_cast<std::uint16_t>(x*20+z*10);
+    simulation::AllRangeFlight walkers(2,{},hills,corner);auto ground=walkers.state();
+    ground.pilots[0].position={270*256,0,-700*256};
+    ground.pilots[0].position[1]=hills.surface_y(ground.pilots[0].position[0],ground.pilots[0].position[2])-24*256;
+    ground.pilots[0].vehicle=simulation::ArenaVehicle::walker;ground.pilots[0].speed=16*256;ground.pilots[0].yaw=8192;
+    walkers.restore(ground);input[0].pitch=-1;
+    for(unsigned tick=0;tick<40;++tick) {
+        const auto old=walkers.state();walkers.tick(input,trig);
+        view.observe(old,nullptr,0,true);view.observe(walkers.state(),nullptr,0,false,&walkers.motions());
+        for(unsigned step=0;step<=16;++step) {
+            const auto visual=view.sample(step/16.);const auto& pose=visual.flight.pilots[0];
+            require(pose.position[1]==hills.surface_y(pose.position[0],pose.position[2])-24*256,
+                "interpolated walker lost terrain contact");
+            require(!corner.sweep(pose.position,pose.position,simulation::AllRangeFlight::body_half_extent,simulation::ArenaContactMode::enter),
+                "terrain-corrected interpolation entered wall");
+        }
+    }
+}
+
 void presentation_checks(const simulation::TrigTables& trig) {
     render::ArenaPresentation view;
     auto before=simulation::AllRangeFlight{}.state();
@@ -324,6 +403,7 @@ void presentation_checks(const simulation::TrigTables& trig) {
 }
 void checks(const simulation::TrigTables& trig,const char* terrain_capture=nullptr) {
     presentation_checks(trig);
+    interior_path_checks(trig);
     terrain_checks(trig,terrain_capture);
     auto shape=marker();
     simulation::AllRangeFlight flight;

@@ -12507,7 +12507,7 @@ int main(int argc, char** argv) {
                 }
                 const auto& arena=game.campaign_arena()->state();
                 const bool snap_arena=game.paused() || exit_confirmation || state_slot_window;
-                campaign_arena_presentation.observe(arena.flight,&arena,game.scene_revision(),snap_arena);
+                campaign_arena_presentation.observe(arena.flight,&arena,game.scene_revision(),snap_arena,&game.campaign_arena()->motions());
                 const auto arena_alpha=(snap_arena || coop_replay_finished)?1.:game.logic_interpolation_alpha(raster_batch.phase_fraction);
                 const auto arena_visual=campaign_arena_presentation.sample(arena_alpha);
                 campaign_arena_scene->draw(arena.flight,&arena,trigonometry,campaign_arena_frame,game.paused(),

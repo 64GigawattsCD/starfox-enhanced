@@ -223,3 +223,35 @@ interior-surfaces-capture.log and interior-surfaces-diagnostic-final.bmp
 Full desktop compilation passes in interior-surfaces-runtime-build.log. The
 hidden/silent interior-surfaces-regression/receipt.json retains three existing
 save/image pairs byte-for-byte and checks both v4 preview guards.
+
+## Collision-path presentation
+
+ArenaCombat now retains the latest resolved paths after synchronizing its flight
+state, exposes them through motions(), preserves them during pause and resets
+them to stationary paths on restore. They remain transient and never enter
+checkpoint bytes or gameplay hashes. Standalone flight/combat and campaign
+presentation pass paths alongside their observed state. Retry retains the layout.
+
+For adjacent interior ticks, ArenaPresentation validates path count, endpoint
+and every body-clearance segment before retaining a pilot's path. Invalid or
+missing paths snap only that pilot to its current valid state. Interior motion
+uses the same largest-axis segment lengths as combat to parameterize progress.
+Each interpolated Q8 point checks adjacent rounding candidates and the full
+approach after terrain correction. If none is safe, that sample uses the current
+pose. Walkers stay on terrain; flight/transform poses retain ground clearance.
+Empty layouts keep their previous interpolation. Resource meters remain current
+state even at alpha zero; only presentation pose fields interpolate.
+
+All 21 suites pass in interior-paths-baseline-final.log. Tests drive actual
+combat wall slides, both pilots, 101 position/camera samples, malformed/missing
+paths, pause/restore, all four transformation boundaries and 40 sloped-ground
+walking ticks. They distinguish path motion from the old endpoint chord and
+check exact position endpoints without requiring gameplay meters to rewind.
+The initial build log records a missing combat link dependency in the view-test
+target; the initial test log records an overly broad endpoint assertion. Both
+are corrected in the final receipts. The playable interior and rendered/GPU
+readability gates remain open.
+
+The full desktop build passes in interior-paths-runtime-build.log. Hidden/silent
+interior-paths-regression/receipt.json preserves three old final save/image pairs
+and software/GPU midpoint save/images exactly, with v4 preview guards intact.
