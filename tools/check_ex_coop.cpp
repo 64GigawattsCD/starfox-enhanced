@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -40,7 +40,9 @@ int main(int argc, char** argv) try {
     unsigned bomb_pickup_player{};
     std::string bomb_outcome="collect";
     bool bomb_alternate_ship{};
-    std::optional<unsigned long> bomb_p2_knockout_at;
+    std::vector<unsigned long> bomb_p2_knockout_ticks;
+    bool bomb_p2_expect_removed{},bomb_p2_removed{},bomb_p2_slot_reused{};
+    unsigned bomb_p2_knockouts{},bomb_p2_deaths{},bomb_p2_revivals{},bomb_p2_lives_before{};
     bool bomb_p2_dead_seen{},bomb_p2_revived{};
     bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
     std::uint32_t previous_map_cursor{};
@@ -50,12 +52,14 @@ int main(int argc, char** argv) try {
         const std::string option = argv[index];
         if (option == "--require-clear") require_clear = true;
         else if(option=="--bomb-alternate-ship") bomb_alternate_ship=true;
+        else if(option=="--bomb-p2-removed") bomb_p2_expect_removed=true;
         else if(option=="--bomb-p2-knockout-at" && index+1<argc) {
             const std::string value=argv[++index];
             if(value.empty() || value.find_first_not_of("0123456789")!=std::string::npos)
                 throw std::runtime_error("P2 knockout tick must be an unsigned integer");
-            bomb_p2_knockout_at=std::stoul(value);
-            if(*bomb_p2_knockout_at>=max_ticks) throw std::runtime_error("P2 knockout tick exceeds run limit");
+            const auto tick=std::stoul(value);
+            bomb_p2_knockout_ticks.push_back(tick);
+            if(tick>=max_ticks) throw std::runtime_error("P2 knockout tick exceeds run limit");
         }
         else if(option=="--bomb-outcome" && index+1<argc) {
             bomb_outcome=argv[++index];
@@ -98,8 +102,13 @@ int main(int argc, char** argv) try {
         throw std::runtime_error("Bomb outcome requires a pickup player");
     if(bomb_alternate_ship && !bomb_pickup_player)
         throw std::runtime_error("Alternate-ship pickup check requires a pickup player");
-    if(bomb_p2_knockout_at && bomb_pickup_player!=1)
+    if(!bomb_p2_knockout_ticks.empty() && bomb_pickup_player!=1)
         throw std::runtime_error("P2 knockout pickup check requires P1 as collector");
+    if(bomb_p2_knockout_ticks.size()>16 || !std::is_sorted(bomb_p2_knockout_ticks.begin(),bomb_p2_knockout_ticks.end())
+        || std::adjacent_find(bomb_p2_knockout_ticks.begin(),bomb_p2_knockout_ticks.end())!=bomb_p2_knockout_ticks.end())
+        throw std::runtime_error("Use up to 16 distinct ascending P2 knockout ticks");
+    if(bomb_p2_expect_removed && bomb_p2_knockout_ticks.empty())
+        throw std::runtime_error("Removed-P2 check requires a knockout schedule");
     if(expected_component_groups!=1 && observed_component_shapes.empty())
         throw std::runtime_error("Component group count requires component observation");
     if(!campaign_path.empty()) {
@@ -161,6 +170,16 @@ int main(int argc, char** argv) try {
             ? static_cast<starfox::simulation::ObjectHandle>(handle) : 0;
     };
     starfox::timing::RasterPhaseClock clock;
+    starfox::simulation::ObjectHandle tracked_p2{};
+    std::uint64_t tracked_p2_generation{};
+    const auto second_player=[&]() -> starfox::simulation::ObjectHandle {
+        const auto handle=object_handle(word("PLAYPTTWO"));
+        // Native PLAYPTTWO may retain a pointer after removal. In this fault
+        // fixture a recycled slot is never evidence of P2 survival or revival.
+        if(tracked_p2 && (handle!=tracked_p2 || !game->objects().is_active(handle)
+            || game->objects().generation(handle)!=tracked_p2_generation)) return 0;
+        return handle;
+    };
     std::array<starfox::input::ButtonMask, 2> previous{};
     const auto first_player = game->player();
     const std::array<std::array<const char*, 13>, 2> target_names{{
@@ -251,7 +270,7 @@ int main(int argc, char** argv) try {
                 if (ticks >= 340 && ticks < 360) held[1] |= starfox::input::left;
             }
             if (ticks >= 400) {
-                const std::array handles{first_player, object_handle(word("PLAYPTTWO"))};
+                const std::array handles{first_player, second_player()};
                 for (unsigned player = 0; player < 2; ++player) {
                     if (!game->objects().is_active(handles[player])) continue;
                     const auto& ship = game->objects().at(handles[player]);
@@ -328,10 +347,14 @@ int main(int argc, char** argv) try {
             }
             if(replay_path.empty() && game->campaign_active() && game->stage_results_state().active)
                 held[0]=ticks%20==0?starfox::input::start:0;
-            if(bomb_p2_knockout_at && ticks==*bomb_p2_knockout_at) {
-                const auto p2=object_handle(word("PLAYPTTWO"));
+            if(std::find(bomb_p2_knockout_ticks.begin(),bomb_p2_knockout_ticks.end(),ticks)!=bomb_p2_knockout_ticks.end()) {
+                const auto p2=second_player();
                 if(!game->objects().is_active(p2) || !game->objects().at(p2).health)
                     throw std::runtime_error("P2 knockout requires a living native player");
+                tracked_p2=p2;tracked_p2_generation=game->objects().generation(p2);
+                bomb_p2_lives_before=byte("LIVESTWO");
+                if(!bomb_p2_lives_before) throw std::runtime_error("P2 knockout requires a remaining life");
+                ++bomb_p2_knockouts;bomb_p2_dead_seen=false;bomb_p2_revived=false;
                 // Explicit test fault: let the native zero-HP death handler
                 // own lives, delay, respawn and resources. Never write those.
                 game->objects().at(p2).health=0;
@@ -353,7 +376,7 @@ int main(int argc, char** argv) try {
                         pickup_step_z=std::abs(static_cast<std::int16_t>(item.world_z-previous_pickup_z));
                     previous_pickup_handle=handle;previous_pickup_generation=pickup_generation;previous_pickup_z=item.world_z;
                     if(!pickup_before_restored) pickup_initial_bombs=bombs_before;
-                    const std::array ships{first_player,object_handle(word("PLAYPTTWO"))};
+                    const std::array ships{first_player,second_player()};
                     for(unsigned player=0;player<2;++player) {
                         if(!game->objects().is_active(ships[player])) continue;
                         const auto& ship=game->objects().at(ships[player]);
@@ -394,7 +417,7 @@ int main(int argc, char** argv) try {
             if(bomb_pickup_player) for(const auto& press:timed_inputs) if(press.tick==ticks)
                 held[press.player-1]=static_cast<starfox::input::ButtonMask>(press.buttons);
             if (recording.is_open()) recording << ticks << ' ' << held[0] << ' ' << held[1] << '\n';
-            const std::array before_handles{first_player, object_handle(word("PLAYPTTWO"))};
+            const std::array before_handles{first_player, second_player()};
             std::array<starfox::simulation::GameObject, 2> before_objects{};
             std::array<std::uint64_t, 2> before_generations{};
             for (unsigned player = 0; player < 2; ++player) {
@@ -411,14 +434,30 @@ int main(int argc, char** argv) try {
             game->set_secondary_inputs(secondary);
             const bool was_paused = game->paused();
             static_cast<void>(game->tick(input(0)));
-            if(bomb_p2_knockout_at && ticks>=*bomb_p2_knockout_at) {
-                const auto p2=object_handle(word("PLAYPTTWO"));
+            if(bomb_p2_knockouts) {
+                const auto p2=second_player();
                 const bool dead=game->objects().is_active(p2) && !game->objects().at(p2).health && byte("PTWODEAD");
-                if(dead && !bomb_p2_dead_seen) std::cerr<<"p2-native-dead tick="<<ticks+1<<'\n';
-                bomb_p2_dead_seen|=dead;
+                const bool removed=!game->objects().is_active(tracked_p2)
+                    || game->objects().generation(tracked_p2)!=tracked_p2_generation;
+                if(!p2 && !removed) throw std::runtime_error("P2 pointer changed while its original object remained active");
+                if((dead || removed) && !bomb_p2_dead_seen) {
+                    if(byte("LIVESTWO")+1U!=bomb_p2_lives_before)
+                        throw std::runtime_error("Native P2 death did not consume exactly one life");
+                    bomb_p2_dead_seen=true;++bomb_p2_deaths;
+                    std::cerr<<"p2-native-dead tick="<<ticks+1<<" lives="<<unsigned(byte("LIVESTWO"))<<'\n';
+                }
+                if(removed && !bomb_p2_removed) {
+                    if(byte("LIVESTWO")) throw std::runtime_error("P2 disappeared with lives remaining");
+                    bomb_p2_removed=true;std::cerr<<"p2-native-removed tick="<<ticks+1<<" lives=0 generation-retired=1\n";
+                }
+                if(bomb_p2_removed && !bomb_p2_slot_reused && game->objects().is_active(tracked_p2)) {
+                    bomb_p2_slot_reused=true;
+                    std::cerr<<"p2-retired-slot-reused tick="<<ticks+1<<" shape="<<std::hex
+                        <<game->objects().at(tracked_p2).shape<<std::dec<<" counted-as-player=0\n";
+                }
                 if(bomb_p2_dead_seen && !bomb_p2_revived && game->objects().is_active(p2)
                     && game->objects().at(p2).health>0 && !byte("PTWODEAD")) {
-                    bomb_p2_revived=true;std::cerr<<"p2-native-revived tick="<<ticks+1<<'\n';
+                    bomb_p2_revived=true;++bomb_p2_revivals;std::cerr<<"p2-native-revived tick="<<ticks+1<<'\n';
                 }
             }
             if(bomb_pickup_player && pickup_handle) {
@@ -430,6 +469,9 @@ int main(int argc, char** argv) try {
                     && game->objects().generation(pickup_handle)==pickup_generation
                     && game->objects().at(pickup_handle).strategy_address==address("FLASHPLAYER_STRAT");
                 const bool shared_reward=bombs_after[0]==bombs_before[0]+1 && bombs_after[1]==bombs_before[1]+1;
+                if(item_changed && bomb_p2_expect_removed)
+                    std::cerr<<"removed-p2-pickup-transition tick="<<ticks+1<<" counts="<<bombs_before[0]<<','<<bombs_before[1]
+                        <<"->"<<bombs_after[0]<<','<<bombs_after[1]<<" p2-activated="<<unsigned(byte("PLAYERTWOACTIVATED"))<<'\n';
                 const bool capped_reward=(bombs_before[0]==5 || bombs_before[1]==5)
                     && bombs_after[0]==std::min(5u,bombs_before[0]+1)
                     && bombs_after[1]==std::min(5u,bombs_before[1]+1);
@@ -460,8 +502,12 @@ int main(int argc, char** argv) try {
                     }
                     if(!pickup_near[bomb_pickup_player-1] || pickup_near[2-bomb_pickup_player])
                         throw std::runtime_error("Bomb reward without isolated intended collector contact");
-                    if(bomb_p2_knockout_at) {
-                        const auto p2=object_handle(word("PLAYPTTWO"));
+                    if(bomb_p2_expect_removed) {
+                        if(!bomb_p2_removed || second_player() || byte("LIVESTWO"))
+                            throw std::runtime_error("Pickup occurred before native P2 exhaustion and removal");
+                        std::cerr<<"pickup-p2-removed lives=0 generation-retired=1 tick="<<ticks+1<<'\n';
+                    } else if(bomb_p2_knockouts) {
+                        const auto p2=second_player();
                         if(!bomb_p2_dead_seen || bomb_p2_revived || !byte("PTWODEAD")
                             || !game->objects().is_active(p2) || game->objects().at(p2).health)
                             throw std::runtime_error("Knockout pickup did not occur during native P2 death delay");
@@ -517,7 +563,7 @@ int main(int argc, char** argv) try {
             }
             ++ticks;
             const auto p1 = first_player;
-            const auto p2 = object_handle(word("PLAYPTTWO"));
+            const auto p2 = second_player();
             const bool active1 = game->objects().is_active(p1);
             const bool active2 = (byte("PLAYERTWOACTIVATED") & 1U)
                 && game->objects().is_active(p2);
@@ -697,8 +743,11 @@ int main(int argc, char** argv) try {
     }
     if(require_clear && bomb_pickup_player && !bomb_verified)
         throw std::runtime_error("Expected bomb outcome was not observed: "+bomb_outcome);
-    if(require_clear && bomb_p2_knockout_at && (!bomb_p2_dead_seen || !bomb_p2_revived))
-        throw std::runtime_error("Expected native P2 death and revival were not observed");
+    if(require_clear && !bomb_p2_knockout_ticks.empty()
+        && (bomb_p2_knockouts!=bomb_p2_knockout_ticks.size() || bomb_p2_deaths!=bomb_p2_knockouts
+            || (bomb_p2_expect_removed?(!bomb_p2_removed || bomb_p2_revivals+1!=bomb_p2_knockouts)
+                :bomb_p2_revivals!=bomb_p2_knockouts)))
+        throw std::runtime_error("Expected native P2 death/revival/removal sequence was not observed");
     if(game->campaign_active()) {
         if(component_shapes[0]) {
             std::cerr<<"component-meter checks="<<component_meter_checks<<" maximum="<<component_meter_max

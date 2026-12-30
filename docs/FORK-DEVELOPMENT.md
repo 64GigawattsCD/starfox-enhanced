@@ -746,3 +746,20 @@ requires both zero HP and the native dead flag; setup failure cannot silently pa
 These are native-only scenarios, and replay requires their setup flags again.
 See the pickup audit for receipts and the distinction from ordinary controller
 tests. Exhausted/removed P2 and other pickup types remain open.
+
+### Removed-player pickup coverage
+
+The knockout fixture now supports a bounded schedule and verifies one life
+consumed per native death. Four faults exhaust P2's four lives, with three native
+revivals and then actual object removal. P1 collects after removal and clears
+the boss alone; the 120-FPS/stalled replay matches b317c8c37450f999. The retired
+P2 slot is later reused and correctly excluded from player observations using
+its generation. A three-knockout case rejects the false removal claim after a
+valid isolated collection; the prior temporary-death replay remains identical.
+
+Native EX leaves P2's activation flag set, so the removed player's unused bomb
+counter still increments. The pickup audit records that distinction from usable
+supply, reproduction commands and receipts. Tests were hidden, silent and
+explicitly fault-injected; runtime and pack bytes remain unchanged. The reviewed
+bomb matrix now supports typed supply-option work. Other pickup policies and
+whole-campaign resource balance remain open.

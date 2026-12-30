@@ -112,13 +112,13 @@ remain open, alongside the P2 repair.
 
 ## Implementation gate
 
-Start with the directly bound bomb pickup. Use authored placement and ordinary
-controller inputs to collect it with P1 and P2 separately; observe both resource
-counts before/after, native caps, missed pickups and object removal. Collection
-must be evidenced by the resource effect, not disappearance alone. Record and
-replay the successful two-player stage with software/GPU agreement and a saved
-state around collection. Then establish laser/wireframe policies before adding
-typed pickup choices, independent options and resource-budget constraints.
+The directly bound bomb pickup now has the coverage recorded below: isolated
+P1/P2 collection with resource effects, caps, misses, lifecycle cases, state
+restoration and replay. The ordinary two-player collection also matches across
+software/GPU rendering. Disappearance alone never proves collection. The next implementation is
+typed bomb supply placement/choices and opportunity budgets for the reviewed
+EX configuration. Laser/wireframe policies still need separate validation before
+those types can join the choices. This is not approval of arbitrary native items.
 
 ## Opt-in EX bomb collector repair
 
@@ -159,7 +159,8 @@ The 948-byte recipe 6 output reproduces the tested pack exactly:
 Receipts: bomb-repair-player-{1,2}.log, bomb-repair-replay.log,
 bomb-repair-desktop/receipt.json and bomb-repair-baseline.log. Tests ran hidden
 and silent. The extensions below add cap/miss, alternate-ship and temporary-death
-coverage. Exhausted/removed-P2 coverage and the pickup randomizer remain open.
+coverage. The removal section completes the current bomb fixture's lifecycle
+matrix; typed pickup randomization remains to be implemented.
 
 ## Caps, misses and resource policy
 
@@ -207,8 +208,8 @@ player receiving a bomb, and a fully capped team still consumes the pickup.
 Authoring budgets should count placed supply opportunities, while difficulty
 estimates account for zero to two actual inventory increments and missed items.
 Do not assume guaranteed supply from a placement or make collector-owned rewards
-the default. The lifecycle checks below extend this policy; a permanently removed
-P2 remains an implementation gate.
+the default. The lifecycle checks below extend this policy to a temporarily dead
+or permanently removed P2.
 
 ## Alternate ship and temporary native death
 
@@ -245,6 +246,51 @@ and injected knockout were tested natively, not through a desktop replay.
 The pinned source also contains a left+A+Start P2 death shortcut, but one-tick
 and three-tick attempts did not trigger death in this runtime. Those diagnostic
 runs are not death coverage. No conclusion about the shortcut's cause is claimed.
-Exhausting P2's lives/removing its object, other selectable EX ship models, and
-wireframe/laser pickup policies remain separate work. These tests do not enable
+The removal case below extends this coverage. Other selectable EX ship models
+and wireframe/laser pickup policies remain separate work. These tests do not enable
 pickup randomization or close whole-campaign acceptance.
+
+## Exhausted and removed P2
+
+The knockout option is repeatable, with up to 16 distinct ascending ticks.
+`--bomb-p2-removed` requires native life exhaustion and retirement of the actual
+P2 object generation before the pickup. Each injected zero-HP fault must consume
+exactly one native life. The check counts every native death and revival, requires
+the whole schedule to execute, and rejects a changed player pointer while the
+original object remains alive. It never writes life counts or removes the object.
+P2 identity in this fixture includes its generation, so a reused slot cannot
+become a player merely because PLAYPTTWO still points there.
+
+Use the repaired bomb fixture, P1 as collector, `--input-at 450:1:128`, and:
+
+```text
+--bomb-p2-removed --bomb-p2-knockout-at 200 --bomb-p2-knockout-at 300 --bomb-p2-knockout-at 400 --bomb-p2-knockout-at 500
+```
+
+EX consumes lives 4 to 3 to 2 to 1 to 0 at ticks 201, 301, 401 and 501.
+The first three deaths revive at 262, 362 and 462; the last removes P2 at 501.
+P1 collects at 560 and finishes the boss/stage at 701. There are 315 both-active
+and 135 both-alive ticks before removal, with 136 independent-input ticks.
+The recorded-input replay at 120 FPS with stalls matches b317c8c37450f999.
+At 579 the retired slot is reused by shape 0x8fc8, correctly excluded from
+player movement, health, collection proximity and revival evidence.
+
+The native collection block leaves PLAYERTWOACTIVATED set after this removal.
+Consequently the pickup changes bomb counters from 4,0 to 5,1, even though P2
+has no lives or live object. This does not revive P2. Supply estimates must not
+treat that unused counter increment as an award to a living teammate. The
+opt-in adapter retains this native reward behavior; it repairs lookup only.
+
+Omitting the last knockout leaves P2 alive with one life. A fresh capped-outcome
+run still reaches a valid isolated P1 collection, then correctly rejects the
+claimed removal with `Pickup occurred before native P2 exhaustion and removal`.
+The prior temporary-death recording also passes the strengthened per-death
+life checks and retains its exact final state.
+
+Receipts: bomb-removal-exhausted.log/.inputs, bomb-removal-replay.log,
+bomb-removal-missing-final-death.log and bomb-removal-temporary-replay.log.
+The native probe rebuilt successfully. These are hidden, silent, explicitly
+fault-injected lifecycle tests; no new desktop renderer claim is made and no
+runtime or campaign-pack bytes changed. The tested bomb matrix now supports
+implementing its typed supply option; it does not establish policies for other
+pickup types, ship models or whole campaign resource balance.
