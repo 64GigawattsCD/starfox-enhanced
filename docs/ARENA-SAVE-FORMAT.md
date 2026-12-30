@@ -75,10 +75,10 @@ Transient last-tick collision waypoints are not saved; the next simulation tick
 reconstructs them. Empty-interior states keep canonical version-1/2/3 bytes.
 Combat restoration additionally rejects walls overlapping either fixed entry
 site, either respawn site, the sentry clearance volume, or an active projectile.
-Desktop loads still reject interior states until wall rendering and camera
-integration are available; version-4 flight/combat are currently tested through
-the simulation/codec APIs. Campaign restores reject nonempty interiors until
-mission layout records are supported.
+Desktop loads now accept version-4 interior flight/combat checkpoints. The
+training-room prototype exercises rendered movement, combat and checkpoint
+continuation. Campaign restores still reject nonempty interiors until mission
+layout records are supported.
 
 Combat appends two 21-byte pilot records: health, invulnerability, respawn
 countdown and fire cooldown (four u16); reserves (u8); damage dealt, damage

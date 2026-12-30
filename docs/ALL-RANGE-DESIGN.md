@@ -438,3 +438,36 @@ software/GPU images, pause/stalls, checkpoint continuation at touchdown and an
 unchanged final flight save/image. The solid animated-frame regression test
 checks actual rendered silhouette reduction. Final logs are
 walker-boundary-runtime-build-final.log and walker-boundary-baseline-verified.log.
+
+## Standalone walker interior
+
+Launch the original two-entrance sentry room with:
+
+```powershell
+starfox_pc.exe --arena "E:\NativePorts\StarFoxSNES\game\Starfox-Assets.BIN" --boss --interior-room
+```
+
+This preset requires flat ground and a fresh boss session. To resume an interior
+checkpoint, use --boss --load FILE without --interior-room; the save owns its
+layout. Add --gpu to use GPU geometry with the existing readback composition.
+Original/native campaigns are unaffected. Campaign packs do not yet author rooms.
+
+P1 transforms with V and walks with Up/Down; P2 transforms with F and walks with
+W/S. Both pilots begin lined up with separate low entrances. Land, walk through
+and farther into the tall chamber, then hold brake while aiming upward and fire.
+P1 uses X to brake/aim and C to fire; P2 uses left Ctrl and Space. Controller
+A/B remain transform/fire, with the existing arena controls for movement.
+The low lintels stop flight bodies and prevent takeoff under the entrance roof.
+The sentry remains the existing original two-phase encounter. Respawn returns
+the same pilot to a validated flight position on the apron.
+
+Walls and terrain retract each chase camera. If its arm falls below 200 units,
+only that camera's own shell/chassis is hidden to prevent a close-up ship from
+blocking the view; the partner and gameplay state remain intact. Human handling
+and full editor/campaign integration remain open acceptance items.
+
+The reusable hidden/silent batch is tools/fork-interior-runtime.py --exe EXE
+--assets BIN --output NEW_DIRECTORY. It checks the room clear at four cadences,
+software/GPU doorway and fight samples, checkpoint continuation and retry.
+Natural death/respawn with a live partner is covered by
+tools/fork-arena-lifecycle.py --interior with the same three path arguments.

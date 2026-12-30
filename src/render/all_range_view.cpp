@@ -47,7 +47,8 @@ AllRangeInstance all_range_pilot_instance(const assets::Shape& shape,
 
 AllRangeView prepare_all_range_view(const simulation::AllRangePilot& pilot,
     std::span<const AllRangeInstance> actors, const simulation::TrigTables& trig,
-    const simulation::ArenaTerrain* terrain,const simulation::ArenaInterior* interior) {
+    const simulation::ArenaTerrain* terrain,const simulation::ArenaInterior* interior,std::uint32_t camera_pilot_id) {
+    if(camera_pilot_id>2)throw std::invalid_argument("invalid chase camera pilot ID");
     if (actors.size() > 1024)
         throw std::invalid_argument("all-range view actor limit exceeded");
     AllRangeView view;
@@ -102,12 +103,18 @@ AllRangeView prepare_all_range_view(const simulation::AllRangePilot& pilot,
         }
         for(unsigned axis=0;axis<3;++axis)view.camera[axis]=safe[axis]/256.0;
     }
+    double arm_squared{};
+    for(unsigned axis=0;axis<3;++axis) {
+        const auto distance=view.camera[axis]-pilot.position[axis]/256.;arm_squared+=distance*distance;
+    }
+    const bool hide_own=camera_pilot_id && interior && !interior->solids.empty() && arm_squared<200.*200.;
     std::unordered_set<std::uint32_t> ids;
     view.draws.reserve(actors.size());
     for (const auto& actor : actors) {
         if (!actor.shape || !ids.insert(actor.id).second || !std::isfinite(actor.scale)
             || actor.scale <= 0 || actor.scale > 16)
             throw std::invalid_argument("invalid all-range actor shape, identity or scale");
+        if(hide_own && (actor.id==camera_pilot_id || actor.id==camera_pilot_id+999))continue;
         Vector relative{};
         for (unsigned axis=0; axis<3; ++axis)
             relative[axis] = actor.position[axis]/256.0 - view.camera[axis];

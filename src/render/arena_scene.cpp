@@ -106,7 +106,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 camera.vehicle=simulation::ArenaVehicle::flight;
                 camera.pitch=static_cast<std::int16_t>(std::lround(from+(to-from)*visual->alpha));
             }
-            const auto prepared=render::prepare_all_range_view(camera,actors,trig,&flight.terrain,&flight.interior);
+            const auto prepared=render::prepare_all_range_view(camera,actors,trig,&flight.terrain,&flight.interior,p+1);
             if(draw_view) draw_view(prepared,view,p);else draw_all_range_view(prepared,view);
             const auto mode=flight.pilots[p].vehicle;
             const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":

@@ -1,8 +1,9 @@
 # Walker interior integration
 
 This implements the existing M3 requirement for one co-op walker interior. The
-current checkpoint includes solid collision, pilot movement, sentry combat and
-versioned flight/combat checkpoints, but it is not yet a playable rendered room.
+standalone prototype now includes a playable original two-entrance sentry room,
+solid collision, camera clearance and versioned flight/combat checkpoints.
+Campaign/editor authoring and human handling acceptance remain open.
 Original and existing empty-interior arena behavior must remain unchanged.
 
 ## Geometry contract
@@ -255,3 +256,39 @@ readability gates remain open.
 The full desktop build passes in interior-paths-runtime-build.log. Hidden/silent
 interior-paths-regression/receipt.json preserves three old final save/image pairs
 and software/GPU midpoint save/images exactly, with v4 preview guards intact.
+
+## Standalone training room
+
+--boss --interior-room starts the original flat-ground room defined by
+training_interior() in simulation/arena_room.hpp. Nine solids form separate
+80-unit entrances centered at X -48/+48, with 70-unit-high openings, a tall
+chamber and an unobstructed sentry volume. Flight bodies stop outside; both
+walkers enter along independently timed controls. New v4 loads are rendered
+without the old desktop guard. The campaign guard remains until authored
+mission layout records can validate ownership.
+
+The tested route lands both pilots, walks them well beyond the doorway so the
+chase cameras can see the boss, then aims upward and fires. Clear occurs at
+tick 213 with damage 130/110 and HP 76/76. The 240-tick final state is
+4e2d740a68d541aa. Four software cadences (30/60/120/240), pause/stalls, GPU
+geometry, doorway/fight midpoint samples and checkpoint continuation agree.
+Doorway, fight and clear captures were inspected. This is the existing original
+sentry in a new room, not a new configurable boss-authoring system.
+
+Natural room lifecycle checks record P1 down/return at 470/530 and P2 at
+490/550 while the partner remains alive. Death-countdown checkpoint resumes
+preserve final saves exactly. Retry recreates the same layout and initial rules.
+A lifecycle capture exposed an overlarge own ship when a wall retracted the
+camera. For nonempty interiors only, camera arms shorter than 200 units now
+hide that camera's own ship/chassis; partner actors remain visible. The tests
+cover both identities and unchanged empty-room visibility.
+
+Primary receipts are interior-room/receipt.json, interior-room/retry-receipt.json
+and interior-room-lifecycle/receipt.json. The close-camera captures from those
+initial lifecycle runs are superseded by the corrected-camera validation.
+Human play, authored campaign/editor round trips and broader room designs remain
+open. Existing painter ordering still does not provide general per-pixel depth.
+
+interior-room-final/receipt.json verifies the corrected build with short saved
+resumes: both pilots' respawns and the room clear have byte-identical software/GPU
+images and unchanged gameplay saves. This is the final renderer evidence.

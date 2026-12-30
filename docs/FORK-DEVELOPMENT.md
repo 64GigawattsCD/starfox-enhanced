@@ -1500,3 +1500,36 @@ guarded pending actual room gameplay and software/GPU readability validation.
 The full desktop build passes in interior-paths-runtime-build.log. Hidden/silent
 interior-paths-regression/receipt.json preserves three old final save/image pairs
 and software/GPU midpoint save/images exactly, with v4 preview guards intact.
+
+The standalone --boss --interior-room preset now opens an original two-door
+walker/sentry room. Nine collision/render solids preserve separate low entrances,
+flight-height rejection, a tall chamber and validated spawn sites. The desktop
+v4 preview guard is removed; campaign checkpoints still reject unauthored layouts.
+See ALL-RANGE-DESIGN.md for controls and fresh/load commands.
+
+The source build and all 21 suites pass (interior-room-camera-runtime-build.log,
+interior-room-baseline-final.log). The input-only room route clears at tick 213
+with damage 130/110 and HP 76/76; state 4e2d740a68d541aa at tick 240.
+interior-room/receipt.json records identical four-cadence software results,
+GPU results, doorway/fight midpoint samples and saved continuation. Doorway,
+fight and clear captures were inspected. interior-room/retry-receipt.json
+confirms a fresh retry preserves the layout and matches the initial encounter.
+
+interior-room-lifecycle/receipt.json covers P1 death/respawn at 470/530 and P2
+at 490/550, a live partner, exact saved continuation and pause/stall equivalence.
+An inspected respawn capture exposed an excessively close own ship when the
+camera retracted behind a wall. The scene now hides only that camera's own
+shell/chassis below a 200-unit arm length; partner actors remain visible, and
+empty-interior visibility is unchanged. Corrected respawn views were inspected.
+The older lifecycle captures are superseded for that close-camera behavior.
+
+The room helpers are tools/fork-interior-runtime.py and the --interior option
+on tools/fork-arena-lifecycle.py. Invalid fresh-room combinations reject before
+window creation (interior-room-options.json). Legacy save/image regressions
+remain byte-identical in interior-room-legacy-final/receipt.json. Human handling,
+authored campaign/editor round trips and general painter-depth limitations
+remain open; this is a standalone prototype, not closure of the full M3 gate.
+
+interior-room-final/receipt.json verifies the corrected build with short saved
+resumes: both pilots' respawns and the room clear have byte-identical software/GPU
+images and unchanged gameplay saves. This is the final renderer evidence.

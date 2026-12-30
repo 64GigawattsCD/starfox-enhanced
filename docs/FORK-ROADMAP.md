@@ -165,8 +165,10 @@ combat now clips shots at walls/terrain, validates entry/respawn sites and
 preserves version-4 combat checkpoints. The shared scene now prepares solid
 surfaces and retracts obstructed chase cameras, with diagnostic views inspected.
 Pilot interpolation now follows validated collision paths, including ground
-clearance and transformation boundaries. Rendered gameplay/GPU validation,
-campaign/editor integration and a playable room are pending.
+clearance and transformation boundaries. A standalone two-entrance walker room
+now clears with both players, matching software/GPU and saved continuation.
+Natural death/respawn and retry preserve player slots and layout. Authored
+campaign/editor integration and human handling acceptance remain pending.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless

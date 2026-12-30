@@ -39,11 +39,13 @@ struct AllRangeView {
 // left to the existing shape renderer, including objects crossing the camera.
 // Nonempty interiors retract the chase arm with an eight-unit clearance box,
 // preserving a verified unobstructed segment to the pilot. Empty layouts retain
-// the original camera calculation exactly.
+// the original camera calculation exactly. When supplied as 1 or 2, the camera
+// pilot ID hides only its own shell/chassis if an interior arm retracts below
+// 200 units, avoiding a ship filling the view. Other actors remain visible.
 [[nodiscard]] AllRangeView prepare_all_range_view(
     const simulation::AllRangePilot& pilot, std::span<const AllRangeInstance> actors,
     const simulation::TrigTables& trig, const simulation::ArenaTerrain* terrain = nullptr,
-    const simulation::ArenaInterior* interior = nullptr);
+    const simulation::ArenaInterior* interior = nullptr, std::uint32_t camera_pilot_id = 0);
 
 // Each caller-owned target is one 224x192 pilot view. Keeping the surfaces
 // separate prevents one pilot's clipping, draw order or HUD affecting the other.

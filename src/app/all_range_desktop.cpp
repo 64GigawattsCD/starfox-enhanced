@@ -14,6 +14,7 @@
 #include "starfox/timing/fixed_step.hpp"
 #include "starfox/simulation/arena_combat.hpp"
 #include "starfox/simulation/arena_save.hpp"
+#include "starfox/simulation/arena_room.hpp"
 #include <SDL3/SDL.h>
 
 #include <charconv>
@@ -28,7 +29,7 @@ namespace {
 struct Options {
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
-    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, sample_capture{};
+    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, sample_capture{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -40,7 +41,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -50,6 +51,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--boss") options.boss=true;
         else if (option=="--gpu") options.gpu=true;
         else if (option=="--terrain-hills") options.terrain=true;
+        else if (option=="--interior-room") options.interior_room=true;
         else if (option=="--require-clear") options.require_clear=true;
         else if (option=="--retry-on-clear") options.retry_on_clear=true;
         else {
@@ -76,6 +78,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("loaded arena sessions cannot record or run automatic retry checks");
     if(options.terrain && !options.load.empty())
         throw std::invalid_argument("terrain-hills starts a fresh arena; terrain saves carry their own grid");
+    if(options.interior_room && (!options.boss || options.terrain || !options.load.empty()))
+        throw std::invalid_argument("interior-room requires a fresh flat --boss session; saved interiors load their own layout");
     if(options.require_clear && !options.boss) throw std::invalid_argument("arena clear check requires --boss");
     if((options.require_respawn || !options.lifecycle_captures.empty() || options.retry_on_clear)
         && (!options.boss || (!options.ticks && options.replay.empty())))
@@ -214,7 +218,7 @@ int run_all_range_desktop(int argc,char** argv) try {
     }
     simulation::AllRangeFlight flight{2,{},terrain};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
-    simulation::ArenaCombat combat{terrain};
+    simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{}};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
@@ -225,7 +229,6 @@ int run_all_range_desktop(int argc,char** argv) try {
         const auto restored=simulation::decode_arena_save(saved_bytes,manifest,options.boss);
         if(options.boss) combat.restore(std::get<simulation::ArenaCombatState>(restored));
         else flight.restore(std::get<simulation::AllRangeState>(restored));
-        if(!current().interior.solids.empty())throw std::invalid_argument("interior desktop rendering is not yet supported");
         if(options.ticks && current().ticks>=options.ticks)
             throw std::invalid_argument("arena end tick must follow loaded tick");
         std::cout<<"arena_loaded tick="<<current().ticks<<'\n';

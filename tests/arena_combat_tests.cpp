@@ -1,4 +1,5 @@
 #include "starfox/simulation/arena_combat.hpp"
+#include "starfox/simulation/arena_room.hpp"
 #include "starfox/timing/fixed_step.hpp"
 #include <cmath>
 #include <iostream>
@@ -129,6 +130,32 @@ void interior_collision(const TrigTables& trig) {
     }
 }
 
+void training_room(const TrigTables& trig) {
+    const auto room=training_interior();ArenaCombat game({},room);
+    std::array<bool,2> entered{};
+    for(unsigned tick=0;tick<240;++tick) {
+        std::array<AllRangeControls,2> input{};std::array<bool,2> firing{};
+        for(unsigned p=0;p<2;++p) {
+            const unsigned start=15+p*4,stop=145+p*4;
+            input[p].transform=tick==0;
+            input[p].pitch=tick>=start && tick<stop+16?-1:0;
+            input[p].brake=tick>=stop;firing[p]=tick>=stop+16;
+        }
+        game.tick(input,firing,trig);
+        for(unsigned p=0;p<2;++p)if(game.state().flight.pilots[p].position[2]>-960*256) {
+            entered[p]=true;check(game.state().flight.pilots[p].vehicle==ArenaVehicle::walker,"entrance did not require walker");
+        }
+    }
+    check(entered[0] && entered[1] && game.state().clear_tick && game.state().damage_dealt[0]
+        && game.state().damage_dealt[1] && game.state().health[0] && game.state().health[1],
+        "two independent walkers did not enter and clear training room");
+    ArenaCombat flight({},room);
+    for(unsigned tick=0;tick<40;++tick)flight.tick({}, {},trig);
+    for(const auto& pilot:flight.state().flight.pilots)check(pilot.position[2]<=-1024*256,"flight body passed low entrance");
+    std::cout<<"training room clear_tick="<<game.state().clear_tick<<" damage="
+        <<game.state().damage_dealt[0]<<','<<game.state().damage_dealt[1]<<'\n';
+}
+
 void terrain_collision(const TrigTables& trig) {
     ArenaTerrain ridge;for(unsigned x=0;x<9;++x)ridge.elevations[4*9+x]=512;
     const std::array<int,3> from{0,-500*256,-64*256},to{0,-500*256,64*256};
@@ -218,6 +245,7 @@ int main() try {
     const auto trig=trig_fixture();
     terrain_collision(trig);
     interior_collision(trig);
+    training_room(trig);
     ArenaCombat game;
     for(unsigned tick=0;tick<30;++tick) fight(game,trig);
     check(game.state().damage_dealt[0]>0 && game.state().damage_dealt[1]>0,"both pilots must damage boss");

@@ -62,6 +62,15 @@ void interior_camera_checks(const simulation::TrigTables& trig,const char* captu
     auto partner=pilot;partner.yaw=32768;
     const auto other=render::prepare_all_range_view(partner,{},trig,nullptr,&wall);
     require(other.camera[2]>419,"blocked P1 camera affected P2 chase arm");
+    const auto shape=marker();
+    const std::array nearby{render::AllRangeInstance{&shape,1,pilot.position},
+        render::AllRangeInstance{&shape,2,partner.position},render::AllRangeInstance{&shape,1000,pilot.position}};
+    const auto close_view=render::prepare_all_range_view(pilot,nearby,trig,nullptr,&wall,1);
+    require(close_view.draws.size()==1 && close_view.draws[0].id==2,"close camera hid partner or retained own shell/chassis");
+    require(render::prepare_all_range_view(partner,nearby,trig,nullptr,&wall,2).draws.size()==3,
+        "unobstructed partner camera lost actors");
+    require(render::prepare_all_range_view(pilot,nearby,trig,nullptr,&empty,1).draws.size()==3,
+        "empty room changed pilot visibility");
     simulation::ArenaInterior roof{{{2,{-1000,-170,-1000},{1000,-160,1000}}}};
     const auto under=render::prepare_all_range_view(pilot,{},trig,nullptr,&roof);
     require(under.camera[1]>=-152 && under.camera[1]<-151.9,"ceiling camera clearance failed");
