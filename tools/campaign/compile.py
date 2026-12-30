@@ -55,6 +55,10 @@ def encode(project, image, manifest, symbols=None):
         authored,span,metadata=dialogue_patches(line,image,symbols)
         add_program(line,authored,span)
         dialogue.append(metadata)
+    if 'ex-bomb-collector' in project['required_mechanics']:
+        from pickups import patches as pickup_patches
+        authored,span=pickup_patches(project,image,symbols)
+        add_program({'id':'ex-bomb-collector'},authored,span)
     patches.sort(key=lambda p:p['offset'])
     output.extend(struct.pack("<I", len(patches)))
     for patch in patches:

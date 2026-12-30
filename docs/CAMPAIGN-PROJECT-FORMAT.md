@@ -44,7 +44,7 @@ Required root fields (unknown keys are rejected):
 | id | Stable lowercase campaign ID, 1–64 characters; letters, digits, underscore and hyphen |
 | title, revision | Display title, positive 32-bit content revision |
 | base | experience (original/ex), manifest, crc32 and size of the selected base image |
-| required_mechanics | Implemented dependencies: native-map, native-path, native-path-program; EX additionally supports ex-two-player |
+| required_mechanics | Implemented dependencies: native-map, native-path, native-path-program, native-map-program; EX additionally supports ex-two-player, native-dialogue, native-route and ex-bomb-collector |
 | players | Unique supported player counts, 1 and/or 2; 2 requires ex-two-player |
 | entry | Existing mission ID |
 | missions | Up to 256 missions; stable IDs, start_symbol, exits and records |

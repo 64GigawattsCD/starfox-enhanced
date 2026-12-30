@@ -1,8 +1,9 @@
 # Native pickup adapter audit
 
 This audit narrows G06 pickup work using the existing local companion and the
-previously pinned EX source. The bomb fixture below establishes P1 collection
-and exposes a P2 collection failure. No pickup randomizer option is enabled.
+previously pinned EX source. The bomb fixture establishes P1 collection and
+exposes a P2 collection failure in unmodified EX; the opt-in repair below now
+passes both collectors. No pickup randomizer option is enabled.
 
 ## Checked inputs
 
@@ -118,3 +119,45 @@ must be evidenced by the resource effect, not disappearance alone. Record and
 replay the successful two-player stage with software/GPU agreement and a saved
 state around collection. Then establish laser/wireframe policies before adding
 typed pickup choices, independent options and resource-budget constraints.
+
+## Opt-in EX bomb collector repair
+
+Projects can declare `ex-bomb-collector` in required_mechanics. This replaces
+only the 50-byte non-multitap P2 lookup in ITEM5_STRAT, within the selected pack.
+It first searches for the normal P2 ship; on failure it resets the list cursor
+and searches for the alternate P2 ship. Either result proceeds to the existing
+native distance checks. Missing both still branches to the native no-item path.
+Native resource caps, shared rewards, god-mode handling, sound and flash remain
+in control. This applies to all native bomb pickups in that pack, not just the
+authored example. Original and packs without the option receive no repair.
+
+The adapter checks the pinned manifest/CRC, exported routine and list bindings,
+both shape bindings and all original instruction bytes. It preserves instruction
+span length and restores A8 at the joined result check. Conflicting authored
+edits and unsupported layouts fail compilation. It does not require a new pack
+format or a runtime executable change.
+
+```text
+python tools/campaign/example.py PATH/TO/Starfox-Assets.BIN NEW-DIRECTORY --id ex-bomb-collector-repair --bomb-pickup --repair-bomb-collector
+```
+
+Use the probe command above with this pack and `--bomb-pickup-player 2`.
+The 948-byte recipe 6 output reproduces the tested pack exactly:
+
+- P2 collects at 559: counts 4,4 to 5,5, exact state restoration, then boss/stage
+  clear at 648. Both players remain alive for 463 ticks, with 255 independent-input
+  ticks. Native final state c4f3578d1b2e38bb also matches a 120-FPS/stalled replay.
+- P1 still collects at 560 and clears at 647, with exact state restoration;
+  native final state 51c60c3362405b7b.
+- P2 software/GPU runs match seven checkpoints and clear at 648, final state
+  8014b1b75077d366, without checkpoint or path-dispatch errors.
+- All 16 baseline tests pass, including rejection of unsupported Original use,
+  missing companion compilation, changed instructions and bad symbol bindings.
+  A real-companion check rejects an overlapping field edit. Default and
+  unrepaired recipe outputs remain byte-identical to their prior fixtures.
+
+Receipts: bomb-repair-player-{1,2}.log, bomb-repair-replay.log,
+bomb-repair-desktop/receipt.json and bomb-repair-baseline.log. Tests ran hidden
+and silent. The alternate ship, capped inventories, deliberate misses, absent
+P2 and restoration-before-collection still need gameplay coverage. The passing
+ordinary P2 case does not close those acceptance checks or the pickup randomizer.

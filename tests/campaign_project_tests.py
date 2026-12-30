@@ -74,6 +74,50 @@ class CampaignProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(project.ProjectError, "two players require"):
             project.validate(p)
 
+    def test_bomb_adapter_requires_ex_and_companion_compilation(self):
+        p=fixture()
+        p['required_mechanics'].append('ex-bomb-collector')
+        project.validate(p)
+        with self.assertRaisesRegex(project.ProjectError,'existing asset companion'):
+            project.compile_patches(p)
+        p['base']['experience']='original'
+        p['players']=[1]
+        p['required_mechanics'].remove('ex-two-player')
+        with self.assertRaisesRegex(project.ProjectError,'adapter unavailable: ex-bomb-collector'):
+            project.validate(p)
+
+    def test_bomb_adapter_rejects_unreviewed_code_and_bindings(self):
+        import pickups
+        from native import offset
+        image=bytearray(0xa0000)
+        at=offset(pickups.START,len(image))
+        image[at:at+len(pickups.EXPECTED)]=pickups.EXPECTED
+        p=fixture()
+        p['base'].update(manifest=pickups.MANIFEST,crc32=pickups.CRC32)
+        symbols={'ITEM5_STRAT':[0x13bdfb],'FIND_OBJECT_L':[0x0fea47],
+                 'ALLST':[0x152a],'FOBJ':[0x17b9],
+                 'PLAYERTWO1':[0xb3c4],'PLAYER2SHPARWING':[0xcbc0]}
+        before=bytes(image)
+        patches,span=pickups.patches(p,image,symbols)
+        self.assertEqual(bytes(image),before)
+        self.assertEqual(span,(at,at+50))
+        self.assertEqual(len(bytes.fromhex(patches[0]['replacement'])),50)
+        image[at+20]^=1
+        with self.assertRaisesRegex(project.ProjectError,'instructions differ'):
+            pickups.patches(p,image,symbols)
+        for name in symbols:
+            bad=copy.deepcopy(symbols)
+            bad[name]=[]
+            with self.subTest(symbol=name),self.assertRaises(project.ProjectError):
+                pickups.patches(p,before,bad)
+        bad=copy.deepcopy(symbols)
+        bad['FOBJ'].append(1)
+        with self.assertRaisesRegex(project.ProjectError,'unexpected FOBJ'):
+            pickups.patches(p,before,bad)
+        p['base']['crc32']^=1
+        with self.assertRaisesRegex(project.ProjectError,'unsupported EX layout'):
+            pickups.patches(p,before,symbols)
+
     def test_field_bounds_alignment_overlap_and_types(self):
         for changes in [{"value": 513}, {"value": -516}, {"value": 3}, {"value": True},
                         {"width": 4}, {"offset": 6, "width": 2}, {"scale": 0}, {"signed": 1}]:

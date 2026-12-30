@@ -704,3 +704,21 @@ search as the next repair candidate, reproduction commands, and remaining cap,
 miss and dead-player cases. No runtime pickup behavior was changed. Receipts:
 bomb-contact-player-{1,2}.log and bomb-desktop-player-1/receipt.json. Tests ran
 hidden and silent. Pickup randomization remains gated on the P2 repair.
+
+### Opt-in P2 bomb repair
+
+The compiled native routine confirms the consecutive-shape lookup. The new
+ex-bomb-collector mechanic emits a checked, fixed-size repair for the pinned EX
+layout: accept the normal P2 shape, otherwise restart the search for the alternate.
+Native distance/reward/cap/flash behavior remains in control. This changes all bomb
+lookups in an opted-in pack only. Recipe 6 exposes --repair-bomb-collector separately
+from --bomb-pickup; default and unrepaired packs remain byte-identical.
+
+Both collectors now pass the isolated fixture and post-collection restoration.
+P2 collects at 559 and clears the boss/stage at 648; native final state
+c4f3578d1b2e38bb matches 120-FPS replay with stalls. Software/GPU match all seven
+checkpoints, final 8014b1b75077d366. P1 collects at 560 and clears at 647.
+All 16 baseline tests pass, including adapter rejection checks; a real-companion
+overlap check also rejects conflicting edits. See the pickup audit for receipts
+and the remaining capped/missed/absent-P2/alternate-ship coverage. Tests were
+hidden and silent. This is not full pickup-randomizer acceptance.

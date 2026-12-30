@@ -8,14 +8,15 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=5
+RECIPE_VERSION=6
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
 BASE_CRC32=3852125214
 TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 
-def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=False, bomb_pickup=False):
+def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=False, bomb_pickup=False,
+          repair_bomb_collector=False):
     require(boss in ('single','paired','paired-series'),'boss','choose single, paired or paired-series')
     image,symbols,manifest=read_bundle(bundle,'ex')
     import zlib
@@ -72,12 +73,14 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
         at=next(i for i,c in enumerate(commands) if c['id']=='approach-boss')
         commands.insert(at,dict(id='supply-item',op='spawn-native',shape='ITEM_5',strategy='ITEM5_ISTRAT',
                                x=0,y=-150,z=1600,delay=0))
+    if repair_bomb_collector:project['required_mechanics'].append('ex-bomb-collector')
     if enemy_pools:project['enemy_pools']=template('enemy-pools.json')
     project['dialogue']=[{'id':'formation-check','table':'MESSAGES','index':1,'text':'STAY TOGETHER!'}]
     require(project['missions'][0]['records']==source_records,'example','imported records changed')
     require(not compile_patches(project,allow_programs=True),'example','unexpected imported-field edits')
     packed=encode(project,image,manifest,symbols)
     report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,'boss':boss,
+            'bomb_pickup':bomb_pickup,'repair_bomb_collector':repair_bomb_collector,
             'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
             'pack_bytes':len(packed),'pack_sha256':hashlib.sha256(packed).hexdigest(),
             'imported_records':len(source_records),'imported_field_patches':0,
@@ -93,11 +96,12 @@ def main():
     parser.add_argument('--id',default='ex-authoring-stage')
     parser.add_argument('--boss',choices=('single','paired','paired-series'),default='single')
     parser.add_argument('--enemy-pools',action='store_true',help='Include explicit interceptor and patrol choices for seeded variation')
-    parser.add_argument('--bomb-pickup',action='store_true',help='Insert the bomb collection regression fixture; P2 collection is not yet validated')
+    parser.add_argument('--bomb-pickup',action='store_true',help='Insert the bomb collection regression fixture')
+    parser.add_argument('--repair-bomb-collector',action='store_true',help='Opt into the pinned EX P2 bomb lookup repair')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
-        project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup)
+        project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup,args.repair_bomb_collector)
         args.output.mkdir(parents=True,exist_ok=False)
         (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
         (args.output/'campaign.sfcp').write_bytes(packed)
