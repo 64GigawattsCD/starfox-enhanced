@@ -84,8 +84,11 @@ conditional special exits now select different next-mission nodes in the same
 pack and both routes clear in native and software/GPU replay. A custom single-actor
 path boss now has tested attack phases, native damage/death signaling and a serial
 objective and native HUD health meter, with software/GPU agreement and mid-fight
-state restoration. Enhanced Original content, composite boss weak points and
-aggregated meters, arbitrary native boss completion and full authoring coverage remain open.
+state restoration. A paired-component adapter now adds two independently
+damageable actors, a shared aggregate meter and a both-dead objective, with
+software/GPU agreement and restoration after one component is removed. Enhanced
+Original content, parented boss weak points, arbitrary native boss completion
+and full authoring coverage remain open.
 Typed step drafts now add, reorder, delete and rename path/encounter commands
 with reference updates and atomic undo. A boss edited through these controls
 clears in native and software/GPU co-op replay. Program creation and metadata

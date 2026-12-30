@@ -21,16 +21,33 @@ def validate(program):
     ids=set()
     bosses={}
     completed=set()
+    components=[]
     for index,command in enumerate(program['commands']):
-        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','spawn-path-boss','wait-distance','wait-native-boss','wait-path-boss','say','branch-byte','finish-branch'),
+        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','spawn-path-boss','spawn-boss-component','wait-boss-components','wait-distance','wait-native-boss','wait-path-boss','say','branch-byte','finish-branch'),
                 program['id'],'unsupported encounter operation')
         op=command['op']
-        keys=('id op field equals then_exit else_exit' if op=='finish-branch' else 'id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op in ('wait-native-boss','wait-path-boss') else 'id op distance' if op=='wait-distance'
-              else COMMON+(' strategy' if op=='spawn-native' else ' path health damage'))
+        keys=('id op left right' if op=='wait-boss-components' else 'id op field equals then_exit else_exit' if op=='finish-branch' else 'id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op in ('wait-native-boss','wait-path-boss') else 'id op distance' if op=='wait-distance'
+              else COMMON+(' strategy' if op=='spawn-native' else ' path health damage slot' if op=='spawn-boss-component' else ' path health damage'))
         obj(command,keys,program['id'])
         ident(command['id'],program['id']+'.actor/step')
         require(command['id'] not in ids,program['id'],'duplicate actor/step ID')
         ids.add(command['id'])
+        if op=='spawn-boss-component':
+            integer(command['slot'],0,1,command['id']+'.slot')
+            require(command['delay']==0,command['id'],'component pair must spawn without a delay')
+            if command['slot']==0:
+                require(not components and len(bosses)==len(completed),command['id'],'component groups must be sequential')
+                require(index+1<len(program['commands']) and program['commands'][index+1].get('op')=='spawn-boss-component'
+                        and program['commands'][index+1].get('slot')==1,command['id'],'slot 1 must immediately follow slot 0')
+            else:
+                require(len(components)==1 and index>0 and program['commands'][index-1]['id']==components[0],
+                        command['id'],'slot 1 must immediately follow slot 0')
+            components.append(command['id']);bosses[command['id']]=command
+        if op=='wait-boss-components':
+            for key in ('left','right'):ident(command[key],command['id']+'.'+key)
+            require(components==[command['left'],command['right']],command['id'],'objective must match pending component slots 0 and 1')
+            completed.update(components);components=[]
+            continue
         if op in ('branch-byte','finish-branch'):
             require(index==len(program['commands'])-1,command['id'],'branch must be the final encounter command')
             require(type(command['field']) is str and command['field'] in BRANCH_FIELDS,command['id'],'unsupported branch field')
@@ -50,13 +67,14 @@ def validate(program):
         if op in ('wait-native-boss','wait-path-boss'):
             ident(command['boss'],command['id']+'.boss')
             require(command['boss'] in bosses,command['id'],'objective must follow a supported native boss spawn')
-            require((bosses[command['boss']]['op']=='spawn-path-boss')==(op=='wait-path-boss'),
+            require(bosses[command['boss']]['op']==('spawn-path-boss' if op=='wait-path-boss' else 'spawn-native'),
                     command['id'],'objective type must match its boss spawn')
             require(command['boss'] not in completed,command['id'],'boss completion is consumed only once')
             require(len(bosses)-len(completed)==1,command['id'],'native boss objectives must be sequential')
             completed.add(command['boss'])
             continue
         if op=='spawn-native' and command['strategy']=='BOSS7_ISTRAT':
+            require(not components,command['id'],'native boss cannot overlap a component group')
             bosses[command['id']]=command
         if op=='spawn-path-boss':
             require(len(bosses)==len(completed),command['id'],'authored boss objectives must be sequential')
@@ -70,11 +88,11 @@ def validate(program):
         for name in ('shape', 'strategy' if op=='spawn-native' else 'path'):
             require(type(command[name]) is str and SYMBOL.fullmatch(command[name]), command['id'],
                     'invalid '+name+' symbol')
-        if op in ('spawn-path','spawn-path-boss'):
+        if op in ('spawn-path','spawn-path-boss','spawn-boss-component'):
             require(command['path'].startswith('PATH_'),command['id'],'path must name an exported PATH_ entry')
-            integer(command['health'],1,127 if op=='spawn-path-boss' else 255,command['id']+'.health')
+            integer(command['health'],1,255 if op=='spawn-path' else 127,command['id']+'.health')
             integer(command['damage'],0,255,command['id']+'.damage')
-    require(all(actor in completed for actor,spawn in bosses.items() if spawn['op']=='spawn-path-boss'),
+    require(all(actor in completed for actor,spawn in bosses.items() if spawn['op'] in ('spawn-path-boss','spawn-boss-component')),
             program['id'],'authored bosses must complete their objective before native continuation')
     return program
 
@@ -104,12 +122,21 @@ def assemble(program, project, image, symbols):
     shapes={int.from_bytes(image[shapes_at+i*2:shapes_at+i*2+2],'little') for i in range(256)}
     strategies={int.from_bytes(image[strategies_at+i*4:strategies_at+i*4+3],'little') for i in range(256)}
     code=bytearray()
+    component_pack=any('boss_component' in p for p in project.get('programs',[]))
     def emit(value,width=1,signed=False):
         integer(value,-(1<<(width*8-1)) if signed else 0,(1<<(width*8-int(signed)))-1,'native operand')
         code.extend(value.to_bytes(width,'little',signed=signed))
     def map_pointer(at):
         return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
+        if command['op']=='wait-boss-components':
+            marker=symbol('MAPVAR4')
+            require(0<=marker<0x1fff,command['id'],'component signals must bind native low WRAM')
+            at=start+len(code)
+            for slot in range(2):
+                emit(128);emit(marker+slot,3);emit(1);emit((at+14*(slot+1))%0x8000,2)
+                emit(18);emit(1,2);emit(46);emit(map_pointer(at),3)
+            continue
         if command['op']=='finish-branch':
             require('native-route' in project.get('required_mechanics',[]),command['id'],'finish requires native-route')
             exits=missions[program['mission']]['exits']
@@ -171,22 +198,31 @@ def assemble(program, project, image, symbols):
         require(shape in shapes,command['id'],'shape is not in the supported native map table')
         strategy=symbol(command['strategy'] if command['op']=='spawn-native' else 'PATH_ISTRAT')
         require(strategy in strategies,command['id'],'strategy is not in the native initializer table')
-        if command['op']=='spawn-path-boss':
+        if command['op'] in ('spawn-path-boss','spawn-boss-component'):
             paths=[p for p in project.get('programs',[]) if p['target']==command['path']]
             require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],
                     'authored boss requires a unique path program with defeat_signal')
             require(command['health']<=paths[0].get('boss_meter',127),command['id'],
                     'spawn health exceeds boss meter maximum')
+            require((paths[0].get('boss_component')==command['slot']) if command['op']=='spawn-boss-component'
+                    else 'boss_component' not in paths[0],command['id'],'component path must match its spawn type and slot')
             marker=symbol('MAPVAR4')
             require(0<=marker<0x2000,command['id'],'boss signal must bind native low WRAM')
-            emit(92);emit(0);emit(marker,3)
+            if component_pack and (command['op']=='spawn-path-boss' or command['slot']==0):
+                for name in ('MAPVAR2','MAPVAR3','MAPVAR4'):
+                    address=symbol(name);require(0<=address<0x1fff,command['id'],'component state must bind native low WRAM')
+                    emit(94);emit(0,2);emit(address,3)
+                control=symbol('MAPVAR1');require(0<=control<0x1fff,command['id'],'component control must bind native low WRAM')
+                emit(94);emit(0xc02b if command['op']=='spawn-boss-component' else 0x5101,2);emit(control,3)
+            elif not component_pack:
+                emit(92);emit(0);emit(marker,3)
         # Zero-delay spawn ensures all path/health operands are installed before
         # the native strategy runs; the requested delay follows initialization.
         emit(134);emit(0,2)
         for axis in ('x','y','z'):
             emit(command[axis],2,True)
         emit(shape,2);emit(strategy,3)
-        if command['op'] in ('spawn-path','spawn-path-boss'):
+        if command['op'] in ('spawn-path','spawn-path-boss','spawn-boss-component'):
             path=symbol(command['path'])
             integer(path,0,65535,command['id']+'.path')
             emit(140);emit(path,2)

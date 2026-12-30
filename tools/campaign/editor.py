@@ -8,8 +8,8 @@ from project import load, validate, compile_patches, ProjectError
 MISSING = object()
 ENCOUNTER_FIELDS = ('x','y','z','delay','shape','strategy','path','health','damage',
                     'distance','boss','dialogue','channel','field','equals',
-                    'then_record','then_exit','else_exit')
-ENCOUNTER_TEXT = {'shape','strategy','path','boss','dialogue','field','then_record'}
+                    'then_record','then_exit','else_exit','slot','left','right')
+ENCOUNTER_TEXT = {'shape','strategy','path','boss','dialogue','field','then_record','left','right'}
 
 class Document:
     def __init__(self, project):
@@ -308,6 +308,14 @@ class Editor:
             return [line['id'] for line in project.get('dialogue',[])], True
         if field=='channel':
             return [1,2], True
+        if field=='slot':return [0,1], True
+        if field in ('left','right'):
+            candidates=[];consumed=set();slot=0 if field=='left' else 1
+            for step in program['commands']:
+                if step['id']==command['id']:break
+                if step['op']=='wait-boss-components':consumed.update((step['left'],step['right']))
+                if step['op']=='spawn-boss-component' and step['slot']==slot:candidates.append(step['id'])
+            return [actor for actor in candidates if actor not in consumed],True
         if field=='boss':
             spawn='spawn-path-boss' if command['op']=='wait-path-boss' else 'spawn-native'
             candidates=[];consumed=set()
@@ -318,8 +326,9 @@ class Editor:
                     candidates.append(step['id'])
             return [actor for actor in candidates if actor not in consumed], True
         if field=='path':
-            boss=command['op']=='spawn-path-boss'
-            values={p['target'] for p in project.get('programs',[]) if bool(p.get('defeat_signal'))==boss}
+            boss=command['op'] in ('spawn-path-boss','spawn-boss-component')
+            values={p['target'] for p in project.get('programs',[]) if bool(p.get('defeat_signal'))==boss
+                    and (p.get('boss_component')==command.get('slot'))}
             if not boss:
                 values.update(c['path'] for p in project.get('map_programs',[]) for c in p['commands'] if c['op']=='spawn-path')
             return sorted(values), boss

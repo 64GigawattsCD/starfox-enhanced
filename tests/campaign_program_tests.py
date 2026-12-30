@@ -21,6 +21,26 @@ SYMBOLS={'LEVEL1_1':[0x8000],'PATHS':[0x8000], 'PATH_TEST':[16], 'PATH_NEXT':[32
 IMAGE=bytes(0x8000)
 
 class ProgramTests(unittest.TestCase):
+    def test_component_samples_and_independent_death_bytes(self):
+        for slot,current,marker in [(0,0x1102,0x1a29),(1,0x1100,0x1a2a)]:
+            p=authored();p.update(defeat_signal=True,boss_meter=100,boss_component=slot)
+            symbols=dict(SYMBOLS,PATH_NEXT=[80],P_ALWAYS=[96],TRIGGER_ALWAYS=[0],AL_HP=[42],
+                         AL_SBYTE1=[34],MAPVAR4=[0x1a29],P_SETB=[16],P_EXPORTB=[128],P_RETURN=[88],
+                         P_IFZEROB=[152],MAPVAR3=[0x1100],MAPVAR2=[0x1102])
+            _,code=program.assemble(p,IMAGE,symbols)
+            self.assertEqual(code[11:],bytes([128,42])+current.to_bytes(2,'little')+
+                bytes([16,228,34,128,34])+(current+1).to_bytes(2,'little')+
+                bytes([152,42,43,0,88,16,1,34,128,34])+marker.to_bytes(2,'little')+bytes([88]))
+            q=fixture();q['base'].update(size=len(IMAGE),crc32=zlib.crc32(IMAGE));q['missions'][0]['records']=[]
+            q['programs']=[p];q['required_mechanics']+=['native-path-program','native-route']
+            packed=encode(q,IMAGE,123,symbols)
+            self.assertEqual(packed[:8],b'SFECPK06');self.assertEqual(int.from_bytes(packed[-8:-4],'little'),3)
+        p=authored();p['boss_component']=0
+        with self.assertRaisesRegex(ProjectError,'requires boss_meter'):program.validate(p)
+        for bad in (-1,2,True):
+            p=authored();p.update(defeat_signal=True,boss_meter=100,boss_component=bad)
+            with self.assertRaises(ProjectError):program.validate(p)
+
     def test_meter_callback_exports_health_and_branches_to_death_cleanup(self):
         p=authored();p.update(defeat_signal=True,boss_meter=100)
         symbols=dict(SYMBOLS,PATH_NEXT=[80],P_ALWAYS=[96],TRIGGER_ALWAYS=[0],AL_HP=[42],

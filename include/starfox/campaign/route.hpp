@@ -13,6 +13,7 @@ struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
     bool authored_boss_meter{};
+    bool authored_component_meter{};
     static bool valid_id(const std::string& id) {
         return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
             && std::all_of(id.begin(),id.end(),[](char c) {return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-';});
@@ -25,6 +26,7 @@ struct Route {
     }
     void validate() const {
         const auto fail=[] {throw std::runtime_error("Invalid authored campaign route");};
+        if(authored_component_meter && !authored_boss_meter) fail();
         if(missions.empty() || missions.size()>256 || entry>=missions.size()) fail();
         std::vector<bool> reached(missions.size()),finishes(missions.size());
         for(std::size_t i=0;i<missions.size();++i) {

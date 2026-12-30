@@ -885,10 +885,13 @@ private:
     void advance_retail_stage_tally();
     void finish_stage_results();
     void advance_campaign_mission();
+    void update_authored_boss_meter();
     std::shared_ptr<const campaign::Route> campaign_route_;
     std::uint32_t campaign_mission_{}, campaign_clears_{};
     std::uint64_t campaign_score_{};
     bool campaign_complete_{};
+    std::uint8_t campaign_boss_meter_mode_{};
+    std::array<std::uint8_t,2> campaign_component_maxima_{};
     void begin_special_exit(bool fade_to_white);
     void update_special_exit();
     void begin_planet_briefing();

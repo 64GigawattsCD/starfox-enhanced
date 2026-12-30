@@ -2901,10 +2901,63 @@ void GameSimulation::configure_campaign_route(campaign::Route route) {
     if(!starfox_ex_cartridge_) throw std::runtime_error("Authored routes currently require EX");
     campaign_mission_=route.entry;campaign_clears_=0;campaign_score_=0;campaign_complete_=false;
     campaign_route_=std::make_shared<const campaign::Route>(std::move(route));
+    campaign_boss_meter_mode_=0;campaign_component_maxima_={};
+    if(campaign_route_->authored_component_meter) map_.write_native_word(ram_symbol("MAPVAR1"),0);
     if(campaign_route_->authored_boss_meter) {
         map_.write_native_word(ram_symbol("MAPVAR2"),0);
         map_.write_native_word(ram_symbol("MAPVAR3"),0);
     }
+}
+
+void GameSimulation::update_authored_boss_meter() {
+    if(!campaign_route_ || !campaign_route_->authored_boss_meter) return;
+    const auto maximum_address=ram_symbol("MAPVAR2");
+    const auto current_address=ram_symbol("MAPVAR3");
+    if(campaign_route_->authored_component_meter) {
+        const auto control=ram_symbol("MAPVAR1");
+        const auto command=map_.read_native_word(control);
+        if(command==0xc02bU || command==0x5101U) {
+            campaign_boss_meter_mode_=command==0xc02bU?2:1;
+            campaign_component_maxima_={};map_.write_native_word(control,0);
+        }
+        if(campaign_boss_meter_mode_==0) return;
+        if(campaign_boss_meter_mode_==2) {
+            const auto signals=ram_symbol("MAPVAR4");
+            unsigned current{},maximum{};bool complete=true,missing=false;
+            const std::array addresses{maximum_address,current_address};
+            for(unsigned slot=0;slot<2;++slot) {
+                const auto tag=map_.read_native_byte(addresses[slot]+1);
+                const bool sampled=(tag&0x80U)!=0;
+                const auto hp=sampled?map_.read_native_byte(addresses[slot]):0U;
+                const bool dead=map_.read_native_byte(signals+slot)==1U;
+                if(sampled) {
+                    const auto limit=tag&0x7fU;
+                    if(!limit || hp>limit || (dead && hp)
+                        || (campaign_component_maxima_[slot] && campaign_component_maxima_[slot]!=limit))
+                        throw std::runtime_error("Invalid authored boss component sample");
+                    campaign_component_maxima_[slot]=static_cast<std::uint8_t>(limit);
+                }
+                missing|=(!sampled && !dead) || !campaign_component_maxima_[slot];
+                complete&=dead;current+=hp;maximum+=campaign_component_maxima_[slot];
+            }
+            if(complete || missing) current=maximum=0;
+            map_.write_native_word(boss_health_,static_cast<std::uint16_t>(current));
+            map_.write_native_word(boss_max_health_,static_cast<std::uint16_t>(maximum));
+            if(complete) {campaign_boss_meter_mode_=0;campaign_component_maxima_={};}
+            return;
+        }
+    }
+    const bool sampled=map_.read_native_byte(current_address+1)==0xa7U;
+    const auto maximum=sampled?map_.read_native_byte(maximum_address):0U;
+    const auto current=sampled?map_.read_native_byte(current_address):0U;
+    if(maximum>127U || current>maximum) throw std::runtime_error("Invalid authored boss meter sample");
+    if(campaign_route_->authored_component_meter || sampled || map_.read_native_byte(maximum_address+1)==1U) {
+        map_.write_native_word(boss_health_,static_cast<std::uint16_t>(current));
+        map_.write_native_word(boss_max_health_,static_cast<std::uint16_t>(maximum));
+    }
+    if(campaign_route_->authored_component_meter) {
+        if(map_.read_native_byte(ram_symbol("MAPVAR4"))==1U) campaign_boss_meter_mode_=0;
+    } else map_.write_native_byte(maximum_address+1,maximum?1U:0U);
 }
 
 void GameSimulation::advance_campaign_mission() {
@@ -3106,6 +3159,10 @@ void GameSimulation::reset_scene_transition_state() {
 }
 
 void GameSimulation::initialize_native_map(std::uint32_t address) {
+    if(campaign_route_ && campaign_route_->authored_component_meter) {
+        campaign_boss_meter_mode_=0;campaign_component_maxima_={};
+        map_.write_native_word(ram_symbol("MAPVAR1"),0);
+    }
     reset_scene_transition_state();
     map_.write_native_word(ram_symbol("MAPPTR"),
         static_cast<std::uint16_t>(address & 0x7fffU));
@@ -6124,7 +6181,8 @@ GameTickResult GameSimulation::tick(const input::TickInput& input) {
     if(campaign_route_ && campaign_route_->authored_boss_meter) {
         // Authored native paths publish a fresh sample during strategies.
         // Keep the prior ownership byte so removal can retire only our meter.
-        map_.write_native_byte(ram_symbol("MAPVAR2"),0);
+        if(campaign_route_->authored_component_meter) map_.write_native_word(ram_symbol("MAPVAR2"),0);
+        else map_.write_native_byte(ram_symbol("MAPVAR2"),0);
         map_.write_native_word(ram_symbol("MAPVAR3"),0);
     }
     map_.write_native_byte(previous_video_frame_count_,
@@ -6755,20 +6813,7 @@ GameTickResult GameSimulation::tick(const input::TickInput& input) {
             });
     }
     map_.upload_oam(ram_symbol("SPRITEBLK"), 544U);
-    if(campaign_route_ && campaign_route_->authored_boss_meter) {
-        const auto maximum_address=ram_symbol("MAPVAR2");
-        const auto current_address=ram_symbol("MAPVAR3");
-        const bool sampled=map_.read_native_byte(current_address+1)==0xa7U;
-        const auto maximum=sampled?map_.read_native_byte(maximum_address):0U;
-        const auto current=sampled?map_.read_native_byte(current_address):0U;
-        if(maximum>127U || current>maximum)
-            throw std::runtime_error("Invalid authored boss meter sample");
-        if(sampled || map_.read_native_byte(maximum_address+1)==1U) {
-            map_.write_native_word(boss_health_,static_cast<std::uint16_t>(current));
-            map_.write_native_word(boss_max_health_,static_cast<std::uint16_t>(maximum));
-        }
-        map_.write_native_byte(maximum_address+1,maximum?1U:0U);
-    }
+    update_authored_boss_meter();
     calculate_meters();
 
     // TRANS.ASM builds collisions from the post-strategy object positions,

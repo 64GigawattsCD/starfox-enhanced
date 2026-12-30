@@ -168,6 +168,39 @@ class PathBossTests(unittest.TestCase):
         p,_,_=self.fixture();p['commands'].pop()
         with self.assertRaisesRegex(ProjectError,'before native continuation'):mission.validate(p)
 
+class ComponentTests(unittest.TestCase):
+    def fixture(self):
+        import copy
+        p=example();left=dict(p['commands'][0],op='spawn-boss-component',slot=0,delay=0,id='left')
+        right=dict(left,slot=1,id='right',path='PATH_SECOND',x=100)
+        p['commands']=[left,right,{'id':'defeat','op':'wait-boss-components','left':'left','right':'right'}]
+        project=copy.deepcopy(PROJECT)
+        project['programs']=[{'target':'PATH_PATROL','defeat_signal':True,'boss_meter':80,'boss_component':0},
+                             {'target':'PATH_SECOND','defeat_signal':True,'boss_meter':120,'boss_component':1}]
+        symbols=dict(SYMBOLS,PATH_SECOND=[40],MAPVAR1=[0x1a23],MAPVAR2=[0x1a25],MAPVAR3=[0x1a27],MAPVAR4=[0x1a29])
+        return p,project,symbols
+
+    def test_pair_initialization_and_both_death_waits(self):
+        p,project,symbols=self.fixture();_,code=mission.assemble(p,project,IMAGE,symbols)
+        self.assertEqual(len(code),106)
+        self.assertEqual(code[:24],bytes([94,0,0,0x25,0x1a,0,94,0,0,0x27,0x1a,0,94,0,0,0x29,0x1a,0,94,0x2b,0xc0,0x23,0x1a,0]))
+        self.assertEqual(code[74:102],bytes([128,0x29,0x1a,0,1,88,0,18,1,0,46,74,0,0,
+                                           128,0x2a,0x1a,0,1,102,0,18,1,0,46,74,0,0]))
+
+    def test_incomplete_delayed_or_mismatched_groups_are_rejected(self):
+        import copy
+        p,project,symbols=self.fixture()
+        cases=[]
+        bad=copy.deepcopy(p);bad['commands'][0]['delay']=1;cases.append(bad)
+        bad=copy.deepcopy(p);bad['commands'][1]['slot']=0;cases.append(bad)
+        bad=copy.deepcopy(p);bad['commands'].pop();cases.append(bad)
+        bad=copy.deepcopy(p);bad['commands'][-1]['left']='right';cases.append(bad)
+        bad=copy.deepcopy(p);bad['commands'].insert(1,{'id':'gap','op':'wait-distance','distance':1});cases.append(bad)
+        for bad in cases:
+            with self.assertRaises(ProjectError):mission.validate(bad)
+        project['programs'][1]['boss_component']=0
+        with self.assertRaisesRegex(ProjectError,'component path'):mission.assemble(p,project,IMAGE,symbols)
+
 class FinishTests(unittest.TestCase):
     def fixture(self):
         p,project,symbols=BranchTests().fixture()

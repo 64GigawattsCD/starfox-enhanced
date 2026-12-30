@@ -310,6 +310,32 @@ class RouteDraftTests(unittest.TestCase):
         self.assertEqual(doc.project,before)
 
 class CommandDraftTests(unittest.TestCase):
+    def test_component_slot_controls_and_objective_rename(self):
+        from campaign_mission_tests import ComponentTests
+        from campaign_program_tests import authored
+        from step_editor import CommandDraft
+        from editor import Editor
+        encounter,part_project,_=ComponentTests().fixture()
+        p=fixture();p['base']['size']=256
+        p['required_mechanics']+=['native-path-program','native-map-program','native-route']
+        p['programs']=[]
+        for slot,part in enumerate(part_project['programs']):
+            path=authored();path.update(part,id='component-'+str(slot));p['programs'].append(path)
+        p['map_programs']=[encounter];doc=Document(p)
+        spawn=encounter['commands'][0];wait=encounter['commands'][-1]
+        self.assertEqual(Editor.encounter_choices(p,encounter,spawn,'path'),(['PATH_PATROL'],True))
+        self.assertEqual(Editor.encounter_choices(p,encounter,wait,'left'),(['left'],True))
+        self.assertEqual({f['id'] for f in Editor.encounter_fields(wait)},{'left','right'})
+        draft=CommandDraft(doc,'map_programs','encounter')
+        draft.update(0,dict(draft.commands[0],id='port-core'));draft.apply()
+        self.assertEqual(doc.project['map_programs'][0]['commands'][-1]['left'],'port-core')
+        doc.undo();self.assertEqual(doc.project,p)
+        with self.assertRaises(ProjectError):doc.change_encounter('encounter','left',{'slot':1})
+        self.assertEqual(doc.project,p)
+        draft=CommandDraft(doc,'programs','component-0');draft.metadata({'boss_component':1})
+        with self.assertRaisesRegex(ProjectError,'component path'):draft.apply()
+        self.assertEqual(doc.project,p)
+
     def test_new_program_adds_dependency_and_undo_restores_absence(self):
         from step_editor import CommandDraft
         doc=Document(fixture());before=copy.deepcopy(doc.project)

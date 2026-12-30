@@ -8,14 +8,15 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=1
+RECIPE_VERSION=2
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
 BASE_CRC32=3852125214
 TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 
-def build(bundle, campaign_id='ex-authoring-stage'):
+def build(bundle, campaign_id='ex-authoring-stage', boss='single'):
+    require(boss in ('single','paired'),'boss','choose single or paired')
     image,symbols,manifest=read_bundle(bundle,'ex')
     import zlib
     require(manifest==BASE_MANIFEST and zlib.crc32(image)==BASE_CRC32,
@@ -31,6 +32,28 @@ def build(bundle, campaign_id='ex-authoring-stage'):
     project['missions'][0]['exits']={'clear':None,'native-11':None,'native-12':None}
     project['programs']=[template('two-phase-boss.program.json')]
     encounter=template('authored-path-boss.encounter.json')
+    if boss=='paired':
+        base=project['programs'][0]
+        project['programs']=[]
+        for slot,maximum,target in [(0,80,'PATH_MINICASTANETLR'),(1,120,'PATH_MINICASTANET')]:
+            path=copy.deepcopy(base)
+            path.update(id='left-core' if slot==0 else 'right-core',target=target,
+                        boss_component=slot,boss_meter=maximum)
+            next(c for c in path['commands'] if c['op']=='set-health')['value']=maximum
+            next(c for c in path['commands'] if c['op']=='if-health-at-most')['value']=maximum-40
+            project['programs'].append(path)
+        commands=encounter['commands']
+        at=next(i for i,c in enumerate(commands) if c['op']=='spawn-path-boss')
+        spawn=commands[at]
+        group=[]
+        for slot,x,maximum in [(0,-350,80),(1,350,120)]:
+            actor=copy.deepcopy(spawn)
+            actor.update(id='left-core' if slot==0 else 'right-core',op='spawn-boss-component',
+                         slot=slot,x=x,health=maximum,delay=0,path=project['programs'][slot]['target'])
+            group.append(actor)
+        group += [{'id':'boss-approach','op':'wait-distance','distance':1000},
+                  {'id':'defeat-cores','op':'wait-boss-components','left':'left-core','right':'right-core'}]
+        commands[at:at+2]=group
     # Give the line time to appear before the first authored wave. Native
     # portrait/chatter remain selected by the user's original radio slot.
     encounter['commands'][:0]=[
@@ -41,7 +64,7 @@ def build(bundle, campaign_id='ex-authoring-stage'):
     require(project['missions'][0]['records']==source_records,'example','imported records changed')
     require(not compile_patches(project,allow_programs=True),'example','unexpected imported-field edits')
     packed=encode(project,image,manifest,symbols)
-    report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,
+    report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,'boss':boss,
             'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
             'pack_bytes':len(packed),'pack_sha256':hashlib.sha256(packed).hexdigest(),
             'imported_records':len(source_records),'imported_field_patches':0,
@@ -55,10 +78,11 @@ def main():
     parser.add_argument('bundle',type=Path,help='Existing Starfox-Assets.BIN; read only')
     parser.add_argument('output',type=Path,help='New local directory for project.json, campaign.sfcp and report.json')
     parser.add_argument('--id',default='ex-authoring-stage')
+    parser.add_argument('--boss',choices=('single','paired'),default='single')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
-        project,packed,report=build(args.bundle,args.id)
+        project,packed,report=build(args.bundle,args.id,args.boss)
         args.output.mkdir(parents=True,exist_ok=False)
         (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
         (args.output/'campaign.sfcp').write_bytes(packed)

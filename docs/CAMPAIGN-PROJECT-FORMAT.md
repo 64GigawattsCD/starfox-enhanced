@@ -529,8 +529,8 @@ path. Existing authored firing programs must add this initialization.
 See examples/campaign/two-phase-boss.program.json and
 authored-path-boss.encounter.json for a complete prototype pairing. This validates
 a single damageable actor, two attack phases and lethal-damage completion;
-composite weak points, aggregated meters, richer phase controls and finished
-boss art remain broader authoring work.
+parented weak points, richer phase controls and finished boss art remain broader
+authoring work. The paired-component adapter below adds aggregate health.
 
 ### Authored boss meters and pack version 5
 
@@ -554,8 +554,8 @@ clears sample fields before each tick and retires an owned meter if its actor
 no longer publishes. It leaves ordinary native meters alone when it does not
 own one. Reserved adapter bytes are included in native save state.
 
-Only a single authored boss meter may own this channel at a time. Composite
-health aggregation and multiple simultaneous meters require a separate adapter.
+Only a single authored boss meter may own this version-5 channel at a time.
+Version 6 below adds a separate paired-component adapter.
 The ownership/sample protocol does not make actor disappearance a defeat.
 
 When boss_meter is present, the callback uses a native every-update trigger with
@@ -564,3 +564,48 @@ a Boss meter row under the authored path, with validated maximum editing and
 undo/redo. Enable the optional property in the Authored paths document first.
 Authored path bosses must finish their wait-path-boss objective before any
 continuation into native map content.
+
+### Paired boss components and pack version 6
+
+A metered, signaled path may declare `boss_component: 0` or `1`. Spawn it with
+`spawn-boss-component`, the usual path-boss operands and a matching `slot`.
+Both spawns must have delay zero, with slot 1 immediately following slot 0.
+Each path requires its own bounded native slot and a maximum of 1–127 HP.
+The group owns the boss channel until its objective is consumed:
+
+```json
+{"id":"defeat-cores","op":"wait-boss-components","left":"left-core","right":"right-core"}
+```
+
+The references are stable actor IDs in slot order. Neither a single authored
+boss nor a native boss objective may overlap a pending pair. Both native death
+signals are required; disappearance alive leaves the objective incomplete.
+As with single path bosses, the wait requires forward map travel. The editor
+offers matching path choices, component slots and both objective references;
+renaming an actor updates the references atomically.
+
+Packs containing component paths use `SFECPK06`: version-4 body, then a 32-bit
+feature word of **3**, then CRC32. It requires a route and enables both the
+single and paired bridges. Versions 1–5 remain readable and their encoding and
+save layouts remain unchanged. The recipe's default single-boss pack stays v5.
+
+Version 6 additionally reserves MAPVAR1 as control: `0xc02b` begins a pair,
+`0x5101` begins a single authored boss. The compiler clears MAPVAR2–4 before the
+new objective; the host consumes control and resets its cached component maxima.
+For a pair, MAPVAR2 and MAPVAR3 respectively carry slot 0/1 samples: low byte HP,
+high byte `0x80 | maximum`. MAPVAR4 low/high are the respective death flags.
+Only native zero HP publishes death. Each update clears sample words before
+native strategies, so an absent actor cannot leave stale HP on the meter.
+
+The host sums fresh health and caches each maximum until both components die.
+Thus losing a defeated actor does not shrink the denominator. An alive component
+with no sample hides the meter without completing the objective. The mode and
+cached maxima are included in v6 route saves; invalid saved ranges are rejected.
+Single authored bosses in v6 use their existing callback with explicit control
+ownership. Ordinary native meters retain control outside authored objectives.
+
+These four MAPVAR words must not be reused by native content while this adapter
+owns them. Audit all callers when replacing exported path slots. The tested
+recipe is one simultaneous pair with separate damage/attacks, aggregate HUD and
+save restoration after one dead component is removed. It does not attach parts
+to a parent, implement invulnerable cores, or provide arbitrary component counts.

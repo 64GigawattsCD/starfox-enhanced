@@ -512,3 +512,41 @@ All windows were hidden and audio silent.
 This closes the M2 single editable-level prototype item together with the pinned
 SFView source audit. It does not establish SFView export support, complete G05,
 multipart weak points, a finished campaign or human whole-route acceptance.
+
+### Paired authored boss components
+
+The version-6 adapter adds two zero-delay component spawns, slot-bound path
+callbacks and a both-dead objective. Its shared HUD sums fresh native HP and
+retains both maxima after one defeated actor is removed. Mode and maxima are
+saved with the route; missing alive actors cannot complete the objective.
+The typed editor supports slot metadata, matching path choices and paired
+references, including reference-aware renames and invalid-draft rollback.
+
+Recipe version 2 adds --boss paired. Its single variant stays byte-identical to
+recipe 1. The paired fixture uses 80/120 HP actors in PATH_MINICASTANETLR and
+PATH_MINICASTANET, each occupying 63 bytes. Its 1044-byte test pack clears at
+tick 707: 522 both-alive ticks, 296 independent-input ticks, native component
+deaths at 665 and 701, and 135 aggregate-meter checks with maximum 200.
+State restoration at 678 occurs after the first defeated actor is removed;
+the final native state remains fb91bccf8334f437. Wrong-pack rejection passes.
+Receipts: components-paired-native.log and components-persist-native.log.
+
+Removing the right component alive leaves its signal unset and the encounter
+incomplete at 2500 ticks, even after the left component dies. This negative run
+returns 1 under --require-clear as expected (components-removed-native.log).
+The v5 single-boss replay retains its exact prior b3ff992b457772e6 checksum;
+a v6 pack executing a single boss also clears at 647 with 75 meter checks.
+The full source-only baseline passes 15/15, including expanded path/encounter,
+editor and pack-format coverage. The hidden editor check passes slot controls,
+reference rename/undo, invalid metadata rollback and exact compilation.
+
+Desktop software and GPU runs agree at all eight checkpoints through 707,
+final state 3a38a0d79204b782, with no checkpoint or path-dispatch errors.
+The frame-2050 capture shows the shared enemy meter with both player HUDs.
+Receipts: components-desktop/receipt.json and its renderer logs/captures.
+The bounded 180-frame Original capture remains pixel-identical to the prior
+reference (components-original-check/receipt.json). Tests were hidden and silent.
+
+This implements one paired encounter, not a parented model, protected core,
+arbitrary component graph, finished boss art or full campaign. The four reserved
+MAPVAR words and exported path callers require per-content audit.

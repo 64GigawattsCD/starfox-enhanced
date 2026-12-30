@@ -35,12 +35,15 @@ OPS = {
 }
 
 def validate(program):
-    obj(program, 'format_version id target commands'+''.join(' '+key for key in ('defeat_signal','boss_meter') if type(program) is dict and key in program), 'program')
+    obj(program, 'format_version id target commands'+''.join(' '+key for key in ('defeat_signal','boss_meter','boss_component') if type(program) is dict and key in program), 'program')
     if 'defeat_signal' in program:
         require(program['defeat_signal'] is True,program['id'],'defeat_signal must be true when present')
     if 'boss_meter' in program:
         integer(program['boss_meter'],1,127,program['id']+'.boss_meter')
         require(program.get('defeat_signal') is True,program['id'],'boss_meter requires defeat_signal')
+    if 'boss_component' in program:
+        integer(program['boss_component'],0,1,program['id']+'.boss_component')
+        require('boss_meter' in program,program['id'],'boss_component requires boss_meter')
     require(type(program['format_version']) is int and program['format_version']==1,
             'program', 'unsupported path program version')
     ident(program['id'], 'program.id')
@@ -137,13 +140,14 @@ def assemble(program, image, symbols):
     # MAPVAR4 is reserved by the serial authored-boss encounter adapter.
     signaled=program.get('defeat_signal',False)
     metered='boss_meter' in program
+    component=program.get('boss_component')
     labels, length={}, 4 if signaled else 0
     for command in program['commands']:
         labels[command['id']]=start+length
         length += 1+sum(width for _,width,_ in OPS[command['op']][1])
     handler=start+length
     if signaled:
-        length+=35 if metered else 8
+        length+=24 if component is not None else 35 if metered else 8
     require(length<=limit-start and base+start+length<=len(image), program['id'],
             f'program requires {length} bytes; native slot allows {limit-start}')
     code=bytearray()
@@ -168,8 +172,17 @@ def assemble(program, image, symbols):
             code.extend(value.to_bytes(width,'little',signed=signed))
     if signaled:
         scratch=integer(symbol('AL_SBYTE1'),0,255,'AL_SBYTE1')
-        marker=integer(symbol('MAPVAR4'),0,0x1fff,'MAPVAR4')
-        if metered:
+        marker=integer(symbol('MAPVAR4'),0,0x1ffe if component is not None else 0x1fff,'MAPVAR4')+(component or 0)
+        if component is not None:
+            hp=integer(symbol('AL_HP'),0,255,'AL_HP')
+            current=integer(symbol('MAPVAR2' if component==0 else 'MAPVAR3'),0,0x1ffe,'component sample')
+            export=integer(symbol('P_EXPORTB'),0,255,'P_EXPORTB')
+            ret=integer(symbol('P_RETURN'),0,255,'P_RETURN')
+            code.extend(bytes([export,hp])+current.to_bytes(2,'little'))
+            code.extend(bytes([integer(symbol('P_SETB'),0,255,'P_SETB'),0x80|program['boss_meter'],scratch,
+                               export,scratch])+(current+1).to_bytes(2,'little'))
+            code.extend(bytes([integer(symbol('P_IFZEROB'),0,255,'P_IFZEROB'),hp])+(handler+16).to_bytes(2,'little')+bytes([ret]))
+        elif metered:
             hp=integer(symbol('AL_HP'),0,255,'AL_HP')
             current=integer(symbol('MAPVAR3'),0,0x1ffe,'MAPVAR3')
             maximum=integer(symbol('MAPVAR2'),0,0x1ffe,'MAPVAR2')

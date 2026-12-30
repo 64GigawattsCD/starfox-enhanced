@@ -91,6 +91,8 @@ std::vector<std::uint8_t> GameSimulation::save_state() const {
     a(motion_blur_);
     a(invincibility_);
     if(campaign_route_) a(campaign_route_->identity,campaign_mission_,campaign_clears_,campaign_score_,campaign_complete_);
+    if(campaign_route_ && campaign_route_->authored_component_meter)
+        a(campaign_boss_meter_mode_,campaign_component_maxima_);
     return state::pack(0x47414d01U, assets::crc32(rom_->bytes()), a.bytes());
 }
 
@@ -166,6 +168,13 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
         if(identity!=campaign_route_->identity || result->campaign_mission_>=campaign_route_->missions.size()
             || (result->campaign_complete_ && result->flow_state_!=GameFlowState::finished))
             throw std::runtime_error("Saved campaign route does not match this pack");
+        if(campaign_route_->authored_component_meter) {
+            a(result->campaign_boss_meter_mode_,result->campaign_component_maxima_);
+            if(result->campaign_boss_meter_mode_>2 || result->campaign_component_maxima_[0]>127
+                || result->campaign_component_maxima_[1]>127
+                || (result->campaign_boss_meter_mode_!=2 && (result->campaign_component_maxima_[0] || result->campaign_component_maxima_[1])))
+                throw std::runtime_error("Invalid saved component boss meter");
+        }
     }
     a.finish();
     if(legacy_stereo_menu && result->pregame_page_==PregamePage::stereo && result->pregame_selection_>=3U)

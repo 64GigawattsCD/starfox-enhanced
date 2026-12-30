@@ -6,12 +6,14 @@ MAP_OPERANDS = {
     'spawn-native': 'x y z delay shape strategy',
     'spawn-path': 'x y z delay shape path health damage',
     'spawn-path-boss': 'x y z delay shape path health damage',
+    'spawn-boss-component': 'x y z delay shape path health damage slot',
+    'wait-boss-components': 'left right',
     'wait-distance': 'distance', 'wait-native-boss': 'boss',
     'wait-path-boss': 'boss', 'say': 'dialogue channel',
     'branch-byte': 'field equals then_record',
     'finish-branch': 'field equals then_exit else_exit',
 }
-TEXT_FIELDS = {'shape','strategy','path','boss','dialogue','field','then_record','target','name'}
+TEXT_FIELDS = {'shape','strategy','path','boss','dialogue','field','then_record','target','name','left','right'}
 
 def operations(kind):
     if kind=='programs':
@@ -32,6 +34,7 @@ def new_command(kind, operation, command_id, previous=None):
               'boss':'boss','dialogue':'radio','field':'players','then_record':'record-000000',
               'target':'step','name':'relslowelaser','health':1,'distance':1,'ticks':1,
               'channel':1,'then_exit':11,'else_exit':12}
+    defaults.update(left='left-component',right='right-component')
     if operation in ('set-health','if-health-at-most'):defaults['value']=1
     old=previous or {}
     return dict(id=command_id,op=operation,**{key:old.get(key,defaults.get(key,0))
@@ -66,7 +69,7 @@ class CommandDraft:
         return [r['id'] for r in mission['records'] if r['id']==f"record-{r['offset']:06x}"]
 
     def metadata(self, values):
-        allowed={'id','target','defeat_signal','boss_meter'} if self.kind=='programs' else {'id','target','mission','resume_record'}
+        allowed={'id','target','defeat_signal','boss_meter','boss_component'} if self.kind=='programs' else {'id','target','mission','resume_record'}
         if set(values)-allowed:raise ProjectError('Unsupported program metadata')
         for key,value in values.items():
             if value is None:self.program.pop(key,None)
@@ -96,9 +99,9 @@ class CommandDraft:
         old=self.commands[index]['id']
         self.commands[index]=copy.deepcopy(command)
         if command['id']!=old:
-            reference='target' if self.kind=='programs' else 'boss'
             for step in self.commands:
-                if step.get(reference)==old:step[reference]=command['id']
+                for reference in (('target',) if self.kind=='programs' else ('boss','left','right')):
+                    if step.get(reference)==old:step[reference]=command['id']
 
     def remove(self, index):
         # Dangling references remain visible until the author repairs the draft.
@@ -126,7 +129,7 @@ class CommandDraft:
             encounters=copy.deepcopy(self.original_encounters)
             for program in encounters:
                 for command in program['commands']:
-                    if command['op'] in ('spawn-path','spawn-path-boss') and command['path']==self.original_target:
+                    if command['op'] in ('spawn-path','spawn-path-boss','spawn-boss-component') and command['path']==self.original_target:
                         command['path']=self.program['target']
             if encounters!=self.original_encounters:
                 changes.append((project,'map_programs',project['map_programs'],encounters))
@@ -294,7 +297,7 @@ class MetadataEditor:
         self.window.transient(steps.window)
         self.window.protocol('WM_DELETE_WINDOW',self.close)
         form=ttk.Frame(self.window,padding=12);form.pack(fill='both',expand=True)
-        keys=['id','target']+(['defeat_signal','boss_meter'] if steps.draft.kind=='programs' else ['mission','resume_record'])
+        keys=['id','target']+(['defeat_signal','boss_meter','boss_component'] if steps.draft.kind=='programs' else ['mission','resume_record'])
         self.widgets={}
         for row,key in enumerate(keys):
             ttk.Label(form,text=key).grid(row=row,column=0,sticky='w',pady=5)
@@ -311,7 +314,8 @@ class MetadataEditor:
             self.widgets['mission'].bind('<<ComboboxSelected>>',lambda event:self.continuations())
             self.continuations()
         help_text=('Target is an exported PATH_ slot. A changed slot retargets authored actor references when the draft is applied. '
-                   'Boss meter is optional: leave blank to disable, or use 1–127 with defeat signal and a routed campaign.'
+                   'Boss meter is optional: leave blank to disable, or use 1–127 with defeat signal and a routed campaign. '
+                   'For paired components, set boss_component to slot 0 or 1; leave blank for a single actor.'
                    if steps.draft.kind=='programs' else
                    'Target is the native map prefix to replace. Choose its mission and an imported continuation after the prefix. '
                    'Compilation checks the native bank and available space.')
@@ -332,6 +336,7 @@ class MetadataEditor:
         if 'defeat_signal' in values:
             values['defeat_signal']=True if values['defeat_signal'] else None
             values['boss_meter']=int(values['boss_meter']) if values['boss_meter'] else None
+            values['boss_component']=int(values['boss_component']) if values['boss_component'] else None
         self.steps.draft.metadata(values)
         self.steps.window.title('Edit steps — '+self.steps.draft.program['id'])
         self.steps.message.set('Metadata stored in draft. Validate and apply to update the project.')
