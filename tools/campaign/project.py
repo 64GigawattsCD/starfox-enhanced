@@ -202,6 +202,11 @@ def validate(project):
         for command in program['commands']:
             if command['op']=='say':
                 require(command['dialogue'] in line_ids,command['id'],'unknown dialogue ID')
+            if command['op']=='finish-branch':
+                require(routed,command['id'],'finish requires native-route')
+                exits=next(m['exits'] for m in missions if m['id']==program['mission'])
+                require(all('native-'+str(command[key]) in exits for key in ('then_exit','else_exit')),
+                        command['id'],'finish outcomes must have explicit mission exits')
             if command['op']=='branch-byte':
                 matches=[r for m in missions for r in m['records'] if r['id']==command['then_record']]
                 require(len(matches)==1,command['id'],'unknown or ambiguous branch continuation record')

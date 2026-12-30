@@ -1,4 +1,4 @@
-"""Compile bounded, straight-line native encounter maps with checked continuation."""
+"""Compile bounded native encounters with checked continuations and outcomes."""
 from project import require, obj, array, ident, integer, SYMBOL
 from native import offset
 
@@ -22,20 +22,26 @@ def validate(program):
     bosses={}
     completed=set()
     for index,command in enumerate(program['commands']):
-        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss','say','branch-byte'),
+        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss','say','branch-byte','finish-branch'),
                 program['id'],'unsupported encounter operation')
         op=command['op']
-        keys=('id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
+        keys=('id op field equals then_exit else_exit' if op=='finish-branch' else 'id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
               else COMMON+(' strategy' if op=='spawn-native' else ' path health damage'))
         obj(command,keys,program['id'])
         ident(command['id'],program['id']+'.actor/step')
         require(command['id'] not in ids,program['id'],'duplicate actor/step ID')
         ids.add(command['id'])
-        if op=='branch-byte':
+        if op in ('branch-byte','finish-branch'):
             require(index==len(program['commands'])-1,command['id'],'branch must be the final encounter command')
             require(type(command['field']) is str and command['field'] in BRANCH_FIELDS,command['id'],'unsupported branch field')
             integer(command['equals'],0,255,command['id']+'.equals')
-            ident(command['then_record'],command['id']+'.then_record')
+            if op=='branch-byte':
+                ident(command['then_record'],command['id']+'.then_record')
+            else:
+                require(set(bosses)==completed,command['id'],'finish cannot bypass an unresolved native boss objective')
+                for key in ('then_exit','else_exit'):
+                    integer(command[key],11,16,command['id']+'.'+key)
+                require(command['then_exit']!=command['else_exit'],command['id'],'branch outcomes must differ')
             continue
         if op=='say':
             ident(command['dialogue'],command['id']+'.dialogue')
@@ -97,6 +103,21 @@ def assemble(program, project, image, symbols):
     def map_pointer(at):
         return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
+        if command['op']=='finish-branch':
+            require('native-route' in project.get('required_mechanics',[]),command['id'],'finish requires native-route')
+            exits=missions[program['mission']]['exits']
+            require(all('native-'+str(command[key]) in exits for key in ('then_exit','else_exit')),
+                    command['id'],'finish outcomes must have explicit mission exits')
+            address=symbol(BRANCH_FIELDS[command['field']])
+            finished=symbol('LEVELFINISHED')
+            require(0<=address<0x2000 and 0<=finished<0x1fff,command['id'],'finish fields must bind native low WRAM')
+            # False block is seven bytes. Both outcomes use the existing native
+            # transition service; this command does not change actor health.
+            at=start+len(code)
+            emit(128);emit(address,3);emit(command['equals']);emit((at+14)%0x8000,2)
+            for key in ('else_exit','then_exit'):
+                emit(94);emit(command[key],2);emit(finished,3);emit(2)
+            continue
         if command['op']=='branch-byte':
             require(command['then_record'] in branch_records,command['id'],'unknown branch continuation record')
             matches=branch_records[command['then_record']]
@@ -152,8 +173,9 @@ def assemble(program, project, image, symbols):
     # Native mapgoto stores a bank-relative 15-bit offset (no 0x8000 bit).
     # A full CPU address is accepted by the host inspector but not WORLD.ASM.
     # Continuing at an existing checked record retains authored boss/outro
-    # behavior. This first adapter does not fabricate completion or rewrite music.
-    emit(46);emit(((end//0x8000)<<16)|(end%0x8000),3)
+    # behavior. Explicit finish-branch outcomes end above without this continuation.
+    if program['commands'][-1]['op']!='finish-branch':
+        emit(46);emit(((end//0x8000)<<16)|(end%0x8000),3)
     require(len(code)<=end-start,program['id'],f'encounter needs {len(code)} bytes; available prefix is {end-start}')
     return start,bytes(code)
 

@@ -140,5 +140,38 @@ class BranchTests(unittest.TestCase):
         p['commands'][-1]['then_record']='named-record'
         with self.assertRaisesRegex(ProjectError,'imported native map'):mission.assemble(p,project,IMAGE,symbols)
 
+class FinishTests(unittest.TestCase):
+    def fixture(self):
+        p,project,symbols=BranchTests().fixture()
+        p['commands'][-1]={'id':'route-choice','op':'finish-branch','field':'falco-health',
+                          'equals':0,'then_exit':11,'else_exit':12}
+        project['required_mechanics']=['native-route']
+        project['missions'][0]['exits']={'clear':None,'native-11':None,'native-12':None}
+        symbols['LEVELFINISHED']=[0x1000]
+        return p,project,symbols
+
+    def test_native_outcome_blocks_set_word_then_stop(self):
+        p,project,symbols=self.fixture()
+        _,code=mission.assemble(p,project,IMAGE,symbols)
+        at=len(code)-21
+        self.assertEqual(code[at:at+7],bytes([128,0x34,0x12,0,0,at+14,0]))
+        self.assertEqual(code[-14:],bytes([94,12,0,0,0x10,0,2,94,11,0,0,0x10,0,2]))
+
+    def test_finish_requires_explicit_route_and_both_outcomes(self):
+        p,project,symbols=self.fixture();project['required_mechanics']=[]
+        with self.assertRaisesRegex(ProjectError,'requires native-route'):
+            mission.assemble(p,project,IMAGE,symbols)
+        p,project,symbols=self.fixture();del project['missions'][0]['exits']['native-12']
+        with self.assertRaisesRegex(ProjectError,'explicit mission exits'):
+            mission.assemble(p,project,IMAGE,symbols)
+
+    def test_reserved_equal_and_unresolved_boss_outcomes_rejected(self):
+        for value in (0,1,7,8,9,10,17,12):
+            p,_,_=self.fixture();p['commands'][-1]['then_exit']=value
+            with self.assertRaises(ProjectError):mission.validate(p)
+        p,_,_=self.fixture();p['commands'].insert(0,BossObjectiveTests().boss()['commands'][0])
+        with self.assertRaisesRegex(ProjectError,'unresolved native boss'):
+            mission.validate(p)
+
 if __name__=='__main__':
     unittest.main()

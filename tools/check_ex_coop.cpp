@@ -371,7 +371,8 @@ int main(int argc, char** argv) try {
         << " stage_results=" << results_seen << " state_checksum=" << std::hex
         << state_checksum() << std::dec << '\n';
     // Default mode remains observational. --require-clear additionally checks
-    // independent controls/movement, living players, boss defeat and results.
+    // independent controls/movement, living players, boss defeat and a native
+    // clear. Authored routes may end through a special fade without a tally.
     if (recording.is_open()) {
         recording.flush();
         if (!recording) throw std::runtime_error("Input recording write failed");
@@ -387,12 +388,13 @@ int main(int argc, char** argv) try {
             const auto& check=mission_checks[i];
             std::cerr<<"route-mission index="<<i<<" alive="<<check.alive<<" independent="<<check.independent
                 <<" boss="<<check.boss<<" defeated="<<check.defeated<<" results="<<check.results<<'\n';
-            if(check.results && (!check.alive || !check.independent || !check.defeated)) return 1;
+            if((check.results || check.boss || check.alive) && (!check.alive || !check.independent || !check.defeated)) return 1;
         }
         if(require_clear && (!route_state_checked || !game->campaign_complete())) return 1;
     }
     if (require_clear) return both_alive_ticks && independent_input_ticks
-        && movement_ticks[0] && movement_ticks[1] && boss_defeated && results_seen && (!game->campaign_active() || game->campaign_complete()) ? 0 : 1;
+        && movement_ticks[0] && movement_ticks[1] && boss_defeated
+        && (game->campaign_active()?game->campaign_complete():results_seen) ? 0 : 1;
     return both_active_ticks ? 0 : 1;
 } catch (const std::exception& error) {
     std::cerr << "EX co-op check: " << error.what() << '\n';

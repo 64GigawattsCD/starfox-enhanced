@@ -137,6 +137,27 @@ class EditorTests(unittest.TestCase):
         self.assertEqual([f['id'] for f in fields],['field','equals','then_record'])
         self.assertEqual([f['text'] for f in fields],[True,False,True])
 
+    def test_finish_outcomes_validate_transactionally(self):
+        from campaign_mission_tests import FinishTests
+        from editor import Editor
+        p=fixture();p['base']['size']=256
+        p['required_mechanics']+=['native-map-program','native-route']
+        p['missions'][0]['exits'].update({'native-11':None,'native-12':None})
+        p['missions'][0]['records'].append({'id':'record-000080','offset':128,'source':'02','fields':[]})
+        program,_,_=FinishTests().fixture()
+        p['map_programs']=[program]
+        doc=Document(p)
+        for values in ({'then_exit':1},{'then_exit':13},{'else_exit':11}):
+            with self.assertRaises(ProjectError):doc.change_encounter('encounter','route-choice',values)
+            self.assertEqual(doc.project,p)
+        doc.change_encounter('encounter','route-choice',{'equals':64})
+        doc.undo();self.assertEqual(doc.project,p)
+        doc.redo();self.assertEqual(doc.project['map_programs'][0]['commands'][-1]['equals'],64)
+        fields=Editor.encounter_fields(program['commands'][-1])
+        self.assertEqual([f['text'] for f in fields],[True,False,False,False])
+        del p['missions'][0]['exits']['native-12']
+        with self.assertRaisesRegex(ProjectError,'explicit mission exits'):Document(p)
+
     def test_save_load_retains_opaque_records_and_recovery_file(self):
         doc = Document(fixture())
         doc.change('stage', 'actor-1', 'x', 20)

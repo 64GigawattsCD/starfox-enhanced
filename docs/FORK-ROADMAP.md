@@ -79,9 +79,10 @@ the production launch path and editor; a two-visit boss route is validated;
 the desktop campaign library now selects built-ins/packs with New/Continue,
 player modes and isolated data. Original launch parity and native EX checkpoint
 resume are verified. A distinct LEVEL1_1/LEVEL2_1 route now clears with two players on software/GPU;
-input-selected native boss continuations also clear in native probes. Forks to
-different next-mission nodes, Enhanced Original content, arbitrary boss completion
-and full authoring coverage remain open.
+input-selected native boss continuations also clear on software/GPU. Authored
+conditional special exits now select different next-mission nodes in the same
+pack and both routes clear in native and software/GPU replay. Enhanced Original content, arbitrary
+boss completion and full authoring coverage remain open.
 
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission previews and a two-visit native route are verified; broader host-encounter adapters remain in the tasks below.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.

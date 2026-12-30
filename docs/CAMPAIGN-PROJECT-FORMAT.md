@@ -383,3 +383,29 @@ finish a mission, synthesize a native exit, or select a route-graph node. The
 chosen native content still controls completion; the route graph consumes its
 existing native-N outcome. A timed player choice needs an authored cue and
 approach interval. Required mechanics and compiled pack version remain unchanged.
+
+### Conditional mission outcomes
+
+A terminal finish-branch command completes an authored encounter and selects
+one of two explicit native-route exits:
+
+```json
+{"id":"choose-next-mission","op":"finish-branch","field":"falco-health","equals":0,"then_exit":11,"else_exit":12}
+```
+
+The current mission must declare both native-11 and native-12 (or the selected
+values) in its exits object, in addition to clear. Each may target a different
+mission ID or null for a campaign ending. The pack must require native-route.
+The condition uses the same byte aliases and equality as branch-byte. The editor
+exposes its condition and numeric outcomes with transactional validation/undo.
+
+Allowed values are 11 through 16: native special-exit fades, with white fade for
+16. Ordinary tally exits 1 through 7 require the native outro and are deliberately
+rejected here; continue to an imported outro with branch-byte for that behavior.
+The resume_record still bounds available prefix space but is not executed by
+finish-branch. The command writes LEVELFINISHED using native map bytecode and
+stops that map; the existing runtime advances the route and carries co-op state.
+It does not clear enemies or alter boss health. A supported spawned native boss
+must have its wait-native-boss objective consumed before this command. Other
+encounter goals remain the author's responsibility; this is not a general
+arbitrary-boss objective detector.

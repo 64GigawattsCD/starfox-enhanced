@@ -57,7 +57,7 @@ class Document:
         command=next(c for c in program['commands'] if c['id']==command_id)
         changes=[]
         for key,value in values.items():
-            if key not in ('x','y','z','delay','health','damage','distance','field','equals','then_record') or key not in command:
+            if key not in ('x','y','z','delay','health','damage','distance','field','equals','then_record','then_exit','else_exit') or key not in command:
                 raise ProjectError('Unsupported encounter placement field: '+key)
             if command[key]!=value:
                 changes.append((command,key,command[key],value))
@@ -268,9 +268,10 @@ class Editor:
 
     @staticmethod
     def encounter_fields(command):
-        if command['op']=='branch-byte':
+        if command['op'] in ('branch-byte','finish-branch'):
             return [{'id':key,'offset':0,'width':1,'signed':False,'scale':1,
-                     'value':command[key],'text':key!='equals'} for key in ('field','equals','then_record')]
+                     'value':command[key],'text':key in ('field','then_record')} for key in
+                    (('field','equals','then_record') if command['op']=='branch-byte' else ('field','equals','then_exit','else_exit'))]
         return [{'id':key,'offset':0,'width':1 if key in ('health','damage') else 2,
                  'signed':key in ('x','y','z'),'scale':1,'value':command[key]}
                 for key in ('x','y','z','delay','health','damage','distance') if key in command]
@@ -364,7 +365,7 @@ class Editor:
                 value = self.tk.StringVar(value=str(field['value']))
                 choices=([c['id'] for c in record['_program']['commands']]
                          if field.get('text') and record.get('_path') else None)
-                if record.get('_command',{}).get('op')=='branch-byte' and field['id']=='field':
+                if record.get('_command',{}).get('op') in ('branch-byte','finish-branch') and field['id']=='field':
                     from mission import BRANCH_FIELDS
                     choices=list(BRANCH_FIELDS)
                 entry = (ttk.Combobox(self.fields, textvariable=value, width=24, state='readonly',values=choices)

@@ -261,9 +261,9 @@ source tick of an autonomous recording. Players are 1/2. Exact replay rejects
 these overrides. The branch fixture uses 2082:1:512 (P1 Left) at the authored
 decision; its recorded inputs subsequently replay without any override.
 
-The encounter branch does not yet prove a fork to different next-mission nodes.
-That route-outcome gate, arbitrary boss objectives, complete authoring coverage
-and a produced Enhanced Original campaign remain open.
+The branch-byte encounter test covers native continuations within a mission.
+The next section adds explicit next-mission outcomes. Arbitrary boss objectives,
+complete authoring coverage and a produced Enhanced Original campaign remain open.
 
 Both same-pack recordings also passed the real desktop library launch on software
 and Vulkan GPU with identical gameplay traces: BOSS7 at tick 2757, 28 checkpoints
@@ -274,3 +274,36 @@ campaign-player-branch-desktop-taken/receipt.json and
 campaign-player-branch-desktop-fallback/receipt.json in local scratch.
 The 15-test baseline, hidden branch-editor edit/undo check and invalid timed-input
 checks passed. All desktop runs were hidden with dummy audio.
+
+### Authored next-mission outcomes
+
+finish-branch emits native special-exit bytecode after the encounter objective.
+The same ex-mission-outcome pack was exercised with two ordinary-input recordings:
+
+- Default input selects native-11 and LEVEL2_1; clear at tick 2606, native state
+  c60e256ea7280f41, 1741 both-alive ticks and 1443 distinct-input ticks.
+- P1 Left at source tick 1058 selects native-12 and the city-return node
+  (LEVEL1_1); clear at tick 2132, native state cfc91b0ad6612dd1, 1762 both-alive
+  ticks and 1379 distinct-input ticks. Both visited missions defeat their bosses.
+
+Both recordings passed exact native replay, including route save-state round-trip
+and wrong-pack rejection. The probe now accepts completed routed special fades
+without requiring a tally, while checking boss defeat and independent controls
+for visited boss missions. Unrouted stage checks still require native results.
+The 15-test baseline and hidden editor condition/edit/undo check passed.
+
+An initial experiment with direct ordinary exits stalled in results because
+the native outro had not run. That behavior is rejected by validation: this
+command permits only 11–16. Existing imported-outro continuations remain the
+ordinary-clear path. The failed observation is retained locally as
+campaign-outcome-probe; successful fade recordings use campaign-outcome-fade
+and campaign-outcome-alternate. Arbitrary boss objectives and produced full
+campaigns remain separate open work.
+
+Both mission-outcome recordings passed hidden/silent software and Vulkan GPU
+library launches. The LEVEL2_1 route matches all 27 checkpoints through 2606
+(state a61d83dc5342e563); city-return matches all 22 through 2132
+(state bce72382bd8c2169). Both save the selected mission checkpoint at tick 1064
+and a completed checkpoint at the ending. There are no checkpoint/path dispatch
+errors; selector captures contain 308 title pixels. Local receipts:
+campaign-outcome-desktop-{fade,alternate}/receipt.json.
