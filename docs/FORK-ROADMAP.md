@@ -160,8 +160,10 @@ Turn-in-place animation, walker interiors and physical handling acceptance
 remain open. The [interior integration plan](WALKER-INTERIOR-DESIGN.md) now has
 tested solid-box sweeps and bounded wall-sliding response for low entrances,
 walls and ceilings. Pilot movement and version-4 flight saves now retain the
-layout, independent sliding and vertical transformation clearance. Combat/respawn,
-rendering, campaign/editor integration and a playable room are pending.
+layout, independent sliding and vertical transformation clearance. Headless
+combat now clips shots at walls/terrain, validates entry/respawn sites and
+preserves version-4 combat checkpoints. Rendering, campaign/editor integration
+and a playable room are pending.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless

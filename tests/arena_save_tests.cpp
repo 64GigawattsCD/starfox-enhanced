@@ -188,8 +188,25 @@ int main() try {
     check(canonical==maximum && encode_arena_save(maximum,manifest)==maximum_bytes,"solid reorder changed canonical save data");
     auto duplicate=maximum_bytes;duplicate[261]=duplicate[247];duplicate[262]=duplicate[248];reseal(duplicate);
     rejects([&]{decode_arena_save(duplicate,manifest,false);});
-    auto unsupported=ArenaCombat{}.state();unsupported.flight.interior=room;
-    rejects([&]{encode_arena_save(unsupported,manifest);});
+    ArenaCombat interior_combat({},room),interior_combat_resume;
+    for(unsigned tick=0;tick<200;++tick) {
+        interior_combat.tick(controls,{true,true},trig);
+        if(tick==30) {
+            const auto bytes=encode_arena_save(interior_combat.state(),manifest);
+            check(bytes.size()==3781 && bytes[8]==4,"interior combat codec version/size wrong");
+            const auto saved=decode_arena_save(bytes,manifest,true);
+            check(std::get<ArenaCombatState>(saved)==interior_combat.state()
+                && encode_arena_save(saved,manifest)==bytes,"interior combat codec lost canonical state");
+            interior_combat_resume.restore(std::get<ArenaCombatState>(saved));
+        } else if(tick>30)interior_combat_resume.tick(controls,{true,true},trig);
+    }
+    check(interior_combat.state()==interior_combat_resume.state() && interior_combat.state().clear_tick
+        && interior_combat.state().damage_dealt[0] && interior_combat.state().damage_dealt[1],
+        "interior combat checkpoint changed two-player clear");
+    auto maximum_combat=ArenaCombat(plateau).state();maximum_combat.flight.interior=maximum.interior;
+    const auto full=encode_arena_save(maximum_combat,manifest);
+    check(full.size()==4215 && std::get<ArenaCombatState>(decode_arena_save(full,manifest,true))==maximum_combat,
+        "maximum interior combat checkpoint exceeds shared reader bound");
 
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;

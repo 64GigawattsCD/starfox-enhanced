@@ -1443,3 +1443,23 @@ flight fixture is rejected by the desktop preview guard before opening an
 unrendered interior. Interior combat is also explicitly rejected pending shot
 and spawn integration. Rendering, campaign/editor wiring and the playable-room
 gate remain open; see WALKER-INTERIOR-DESIGN.md.
+
+Interior combat now clips both teams' shots against the earliest wall or terrain
+contact, follows resolved sliding paths for pilot hits, and validates fixed
+entry/respawn sites plus the sentry volume. Version-4 combat saves round-trip
+through the shared 8192-byte reader, including the 4215-byte maximum layout.
+Either pilot can die and return safely while its partner remains active.
+All 21 suites pass in interior-combat-baseline-final.log, including sampled
+corner-path collisions and matching two-player clears at 30/60/120/240 FPS.
+The full desktop build passes in interior-combat-runtime-build.log.
+
+The hidden/silent interior-combat-regression/receipt.json retains the three
+previous save/image pairs exactly and checks that valid v4 flight and combat
+loads reach the rendering guard. Nonempty interiors remain unavailable in
+desktop previews until wall/camera rendering is integrated. Campaign checkpoints
+reject unauthored interior geometry until mission layout support is added.
+This supersedes the earlier combat rejection, not the playable-interior gate.
+The native-backed campaign probe also passes in
+interior-combat-campaign-probe.log: its injected valid standalone v4 save is
+rejected specifically at the unauthored-interior mission guard, while normal
+terrain continuation, two clears and native handoff remain valid.

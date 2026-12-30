@@ -10,7 +10,7 @@ representation. Boolean bytes must be exactly zero or one. There is no padding.
 The whole file is bounded to 8192 bytes. Version-1 flight files are 88 bytes and
 combat files are 3600 bytes. Vehicle-state version 2 adds four bytes to either.
 Version 3 adds an 81-entry terrain grid (162 bytes). Version 4 adds nonempty
-interior geometry to the flight simulation; interior combat is not supported yet.
+interior geometry to flight and sentry-combat simulation.
 
 | Offset | Bytes | Header field |
 | --- | --- | --- |
@@ -66,17 +66,19 @@ X/Y/Z (three i16). Coordinates are world units in -8192..8192, IDs are nonzero,
 and every maximum exceeds its corresponding minimum. IDs are strictly
 increasing in the file; encoding sorts them without changing collision meaning.
 Zero-count version-4 payloads, duplicate/out-of-order IDs and invalid geometry
-are rejected. Flight files are 255 + 14*count bytes (269..703 bytes).
+are rejected. Flight files are 255 + 14*count bytes (269..703 bytes);
+combat files are 3767 + 14*count bytes (3781..4215 bytes).
 
 Interior restoration also rejects active pilots intersecting expanded solids,
 insufficient ground clearance, and blocked in-progress transformation paths.
 Transient last-tick collision waypoints are not saved; the next simulation tick
 reconstructs them. Empty-interior states keep canonical version-1/2/3 bytes.
-The size bound is raised together with the codec and desktop reader for the
-planned combat extension, but nonempty interior combat states are currently
-rejected. Desktop loads also reject interior states until wall rendering and
-camera integration are available; the version-4 flight path is currently tested
-through the simulation/codec APIs.
+Combat restoration additionally rejects walls overlapping either fixed entry
+site, either respawn site, the sentry clearance volume, or an active projectile.
+Desktop loads still reject interior states until wall rendering and camera
+integration are available; version-4 flight/combat are currently tested through
+the simulation/codec APIs. Campaign restores reject nonempty interiors until
+mission layout records are supported.
 
 Combat appends two 21-byte pilot records: health, invulnerability, respawn
 countdown and fire cooldown (four u16); reserves (u8); damage dealt, damage

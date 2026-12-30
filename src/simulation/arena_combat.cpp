@@ -1,6 +1,7 @@
 #include "starfox/simulation/arena_combat.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <numeric>
 
 namespace starfox::simulation {
 namespace {
@@ -24,6 +25,45 @@ bool touches(const Point& from,const Point& to,const Point& center,int radius) {
     }
     return distance<=std::int64_t{radius*unit}*(radius*unit);
 }
+// Interior collision paths use distance along each resolved segment as their
+// within-tick time parameter. This avoids sweeping a pilot through a solid
+// corner along the straight chord between its old and new positions.
+bool touches_motion(const Point& shot_from,const Point& velocity,
+    const Point& pilot_from,const ArenaMotion& motion,std::int64_t stop_n,std::int64_t stop_d) {
+    std::array<std::int64_t,4> lengths{};std::int64_t total{};auto prior=pilot_from;
+    for(unsigned s=0;s<motion.path_size;++s) {
+        for(unsigned axis=0;axis<3;++axis)
+            lengths[s]=std::max(lengths[s],std::abs(std::int64_t{motion.path[s][axis]}-prior[axis]));
+        total+=lengths[s];prior=motion.path[s];
+    }
+    if(!total) {
+        Point from{},to{};
+        for(unsigned axis=0;axis<3;++axis) {
+            from[axis]=shot_from[axis]-pilot_from[axis];
+            to[axis]=from[axis]+static_cast<int>(std::int64_t{velocity[axis]}*stop_n/stop_d);
+        }
+        return touches(from,to,{},24);
+    }
+    std::int64_t elapsed{};prior=pilot_from;
+    for(unsigned s=0;s<motion.path_size;++s) {
+        const auto length=lengths[s];
+        if(!length) {prior=motion.path[s];continue;}
+        if(elapsed*stop_d>stop_n*total)break;
+        const auto end_n=std::min((elapsed+length)*stop_d,stop_n*total);
+        const auto end_d=total*stop_d;
+        Point from{},to{};
+        for(unsigned axis=0;axis<3;++axis) {
+            from[axis]=shot_from[axis]+static_cast<int>(std::int64_t{velocity[axis]}*elapsed/total)-prior[axis];
+            const auto pilot_end=prior[axis]+std::int64_t{motion.path[s][axis]-prior[axis]}
+                *(end_n-elapsed*stop_d)/(length*stop_d);
+            to[axis]=shot_from[axis]+static_cast<int>(std::int64_t{velocity[axis]}*end_n/end_d)
+                -static_cast<int>(pilot_end);
+        }
+        if(touches(from,to,{},24))return true;
+        elapsed+=length;prior=motion.path[s];
+    }
+    return false;
+}
 std::uint64_t square_root(std::uint64_t value) {
     std::uint64_t root{},bit=std::uint64_t{1}<<62;
     while(bit>value) bit>>=2;
@@ -41,12 +81,13 @@ Point aim(const Point& origin,const Point& target,int speed) {
 std::array<std::int32_t,3> ArenaCombat::sentry_position(const ArenaTerrain& terrain) noexcept {
     auto point=boss_position;point[1]+=terrain.surface_y(point[0],point[2]);return point;
 }
-ArenaCombat::ArenaCombat(ArenaTerrain terrain) :flight_(2,{},terrain) {
+ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior) :flight_(2,{},terrain) {
     auto initial=flight_.state();
     initial.pilots[0].position={-48*unit,-256*unit,-1400*unit};
     initial.pilots[1].position={48*unit,-256*unit,-1400*unit};
     for(auto& pilot:initial.pilots)pilot.position[1]+=terrain.surface_y(pilot.position[0],pilot.position[2]);
-    flight_.restore(initial);state_.flight=initial;
+    initial.interior=std::move(interior);
+    auto ready=state_;ready.flight=std::move(initial);restore(ready);
 }
 bool ArenaCombat::spawn(ArenaShot shot) {
     for(auto& slot:state_.shots) if(!slot.life) {slot=shot;return true;}
@@ -63,8 +104,20 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
     }
 }
 void ArenaCombat::restore(const ArenaCombatState& next) {
-    if(!next.flight.interior.solids.empty())throw std::invalid_argument("interior combat adapter is not yet supported");
     auto replacement=flight_;replacement.restore(next.flight);
+    if(!next.flight.interior.solids.empty()) {
+        // Fixed entry/respawn sites are part of this encounter contract. Reject
+        // obstructing layouts even when loading a checkpoint away from them.
+        for(const int x:{-48,48,-192,192}) {
+            Point site{x*unit,0,-1400*unit};
+            site[1]=next.flight.terrain.surface_y(site[0],site[2])-256*unit;
+            if(next.flight.interior.sweep(site,site,AllRangeFlight::body_half_extent,ArenaContactMode::enter))
+                throw std::invalid_argument("interior obstructs arena entry or respawn");
+        }
+        const auto boss=sentry_position(next.flight.terrain);
+        if(next.flight.interior.sweep(boss,boss,{120*unit,120*unit,120*unit},ArenaContactMode::enter))
+            throw std::invalid_argument("interior obstructs sentry volume");
+    }
     if(next.boss_health>240 || next.boss_delay>20 || next.boss_target>1
         || (next.boss_health==0)!=(next.clear_tick!=0) || next.clear_tick>next.flight.ticks
         || (next.lost && next.clear_tick)) throw std::invalid_argument("invalid arena boss state");
@@ -89,8 +142,11 @@ void ArenaCombat::restore(const ArenaCombatState& next) {
             if(shot.position[i]<-16384*unit || shot.position[i]>16384*unit
                 || shot.velocity[i]<-128*unit || shot.velocity[i]>128*unit)
                 throw std::invalid_argument("arena shot outside simulation bounds");
+        if(shot.life && !next.flight.interior.solids.empty()
+            && next.flight.interior.sweep(shot.position,shot.position,{},ArenaContactMode::enter))
+            throw std::invalid_argument("active arena shot embedded in interior");
     }
-    flight_=replacement;state_=next;
+    flight_=replacement;state_=next;state_.flight=flight_.state();
 }
 void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     const std::array<bool,2>& firing,const TrigTables& trig,bool paused) {
@@ -99,6 +155,7 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     const auto boss=sentry_position(previous.terrain);
     const bool terrain=!previous.terrain.flat();
     flight_.tick(controls,trig);state_.flight=flight_.state();
+    auto motions=flight_.motions();
     if(state_.clear_tick || state_.lost) return;
     for(unsigned p=0;p<2;++p) {
         if(state_.invulnerability[p]) --state_.invulnerability[p];
@@ -108,6 +165,8 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
             pilot.position={p?192*unit:-192*unit,-256*unit,-1400*unit};
             pilot.position[1]+=state_.flight.terrain.surface_y(pilot.position[0],pilot.position[2]);
             state_.health[p]=100;state_.invulnerability[p]=10;
+            motions[p]={};motions[p].position=pilot.position;
+            motions[p].path[0]=pilot.position;motions[p].path_size=1;
         }
         if(state_.health[p] && controls[p].connected && firing[p] && !state_.fire_delay[p]) {
             const auto& pilot=state_.flight.pilots[p];
@@ -138,7 +197,16 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
         const auto from=shot.position;
         for(unsigned i=0;i<3;++i) shot.position[i]+=shot.velocity[i];
         const auto ground=terrain?state_.flight.terrain.shot_contact(from,shot.position):std::nullopt;
-        if(ground)shot.position=ground->position;
+        const auto wall=state_.flight.interior.solids.empty()?std::nullopt:
+            state_.flight.interior.sweep(from,shot.position);
+        std::int64_t stop_n=1,stop_d=1;
+        if(ground) {shot.position=ground->position;stop_n=ground->numerator;stop_d=ground->denominator;}
+        if(wall && (!ground || wall->numerator*stop_d<=stop_n*wall->denominator)) {
+            shot.position=wall->position;stop_n=wall->numerator;stop_d=wall->denominator;
+        }
+        // Terrain plane fractions share a factor of at least 256. Reduce
+        // before combining them with Q8 path lengths in moving-body queries.
+        const auto divisor=std::gcd(stop_n,stop_d);stop_n/=divisor;stop_d/=divisor;
         --shot.life;
         if(shot.owner<2 && state_.boss_health && touches(from,shot.position,boss,120)) {
             const auto damage=std::min<unsigned>(10,state_.boss_health);
@@ -154,20 +222,32 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
                         ?previous.pilots[p].position[i]:state_.flight.pilots[p].position[i]);
                     const auto start=previous.pilots[p].active?previous.pilots[p].position[i]:state_.flight.pilots[p].position[i];
                     const auto finish=state_.flight.pilots[p].position[i];
-                    const auto at_contact=ground?start+std::int64_t{finish-start}*ground->numerator/ground->denominator:finish;
+                    const auto at_contact=start+std::int64_t{finish-start}*stop_n/stop_d;
                     relative_to[i]=shot.position[i]-static_cast<std::int32_t>(at_contact);
                 }
-                if(touches(relative_from,relative_to,{0,0,0},24)) {hurt(p,12);shot.life=0;break;}
+                const bool hit=state_.flight.interior.solids.empty()?touches(relative_from,relative_to,{0,0,0},24):
+                    touches_motion(from,shot.velocity,previous.pilots[p].active?previous.pilots[p].position:
+                        state_.flight.pilots[p].position,motions[p],stop_n,stop_d);
+                if(hit) {hurt(p,12);shot.life=0;break;}
             }
         }
-        if(ground)shot.life=0;
+        if(ground || wall)shot.life=0;
         for(auto& coordinate:shot.position) if(coordinate<-16384*unit || coordinate>16384*unit) {
             shot.life=0;coordinate=std::clamp(coordinate,-16384*unit,16384*unit);
         }
     }
     if(state_.clear_tick) for(auto& shot:state_.shots) shot.life=0;
-    else for(unsigned p=0;p<2;++p) if(state_.health[p]
-        && touches(previous.pilots[p].position,state_.flight.pilots[p].position,boss,144)) hurt(p,20);
+    else for(unsigned p=0;p<2;++p) if(state_.health[p]) {
+        if(state_.flight.interior.solids.empty()) {
+            if(touches(previous.pilots[p].position,state_.flight.pilots[p].position,boss,144))hurt(p,20);
+        } else {
+            auto from=previous.pilots[p].active?previous.pilots[p].position:state_.flight.pilots[p].position;
+            for(unsigned s=0;s<motions[p].path_size;++s) {
+                if(touches(from,motions[p].path[s],boss,144)) {hurt(p,20);break;}
+                from=motions[p].path[s];
+            }
+        }
+    }
     state_.lost=!state_.clear_tick && !state_.health[0] && !state_.health[1]
         && !state_.respawn[0] && !state_.respawn[1];
     if(state_.lost) for(auto& shot:state_.shots) shot.life=0;

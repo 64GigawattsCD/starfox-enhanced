@@ -101,6 +101,16 @@ int main(int argc,char** argv) try {
         for(unsigned i=0;i<30;++i)tick(*terrain_game);
         const auto snapshot=terrain_game->save_state();auto resumed_terrain=terrain_game->restored_state(snapshot);
         check(resumed_terrain->campaign_arena()->state()==terrain_game->campaign_arena()->state(),"terrain campaign save lost state");
+        // Construct a valid standalone v4 encounter inside the test-owned game
+        // to verify that the campaign boundary rejects unauthored geometry.
+        auto* injected=const_cast<simulation::ArenaCombat*>(terrain_game->campaign_arena());
+        const auto prior=injected->state();auto interior=prior;
+        interior.flight.interior.solids.push_back({1,{3500,-1000,3500},{3600,0,3600}});
+        injected->restore(interior);const auto unsupported=terrain_game->save_state();injected->restore(prior);
+        bool interior_rejected=false;
+        try {static_cast<void>(terrain_game->restored_state(unsupported));}
+        catch(const std::runtime_error& error) {interior_rejected=std::string(error.what()).find("interior is not supported")!=std::string::npos;}
+        check(interior_rejected,"campaign accepted an unauthored interior checkpoint");
         auto mismatch=make();terrain_route.missions[0].terrain.fill(64);mismatch->configure_campaign_route(terrain_route);
         bool rejected=false;try {static_cast<void>(mismatch->restored_state(snapshot));}catch(const std::runtime_error&){rejected=true;}
         check(rejected,"campaign save accepted different terrain with the same route identity");

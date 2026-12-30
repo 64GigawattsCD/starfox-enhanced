@@ -25,6 +25,110 @@ ArenaShot lethal(const AllRangePilot& pilot) {
     return {position,{0,0,-100*256},10,2};
 }
 
+
+void interior_collision(const TrigTables& trig) {
+    const auto rejects=[](auto action) {bool bad=false;try{action();}catch(const std::invalid_argument&){bad=true;}
+        check(bad,"obstructed interior combat accepted");};
+    for(int x:{-48,48,-192,192}) {
+        ArenaInterior blocked{{{1,{x-1,-300,-1401},{x+1,-200,-1399}}}};
+        rejects([&]{ArenaCombat invalid({},blocked);});
+    }
+    ArenaInterior boss_wall{{{1,{-10,-300,-10},{10,-200,10}}}};
+    rejects([&]{ArenaCombat invalid({},boss_wall);});
+    ArenaInterior wall{{{9,{-256,-512,-300},{256,0,-299}}}};
+    ArenaCombat shield({},wall);auto state=shield.state();
+    state.flight.pilots[0].position={0,-256*256,-200*256};
+    state.shots[0]={{0,-256*256,-350*256},{0,0,128*256},10,2};
+    shield.restore(state);shield.tick({}, {},trig);
+    check(shield.state().health[0]==100 && !shield.state().shots[0].life
+        && shield.state().shots[0].position[2]==-300*256,"thin wall did not shield pilot");
+    state=shield.state();state.flight.pilots[0].position={0,-256*256,-400*256};
+    state.shots[0]={{0,-256*256,-450*256},{0,0,128*256},10,2};
+    shield.restore(state);shield.tick({}, {},trig);
+    check(shield.state().health[0]==88,"wall discarded pilot hit before contact");
+    // Boss shots cannot damage the sentry through a wall; the clear lane still can.
+    state=shield.state();state.shots={};
+    state.flight.interior.solids[0].minimum[2]=-130;state.flight.interior.solids[0].maximum[2]=-129;
+    state.shots[0]={{0,-256*256,-180*256},{0,0,128*256},10,0};
+    shield.restore(state);shield.tick({}, {},trig);
+    check(shield.state().boss_health==240 && !shield.state().shots[0].life,"pilot laser crossed wall");
+    state=shield.state();state.shots[0]={{0,-256*256,-125*256},{0,0,128*256},10,1};
+    shield.restore(state);shield.tick({}, {},trig);
+    check(shield.state().boss_health==230 && shield.state().damage_dealt[1]==10,"clear shot lost damage ownership");
+    auto invalid=shield.state();invalid.shots[0]={{0,-256*256,-130*256+128},{0,0,256},10,0};
+    const auto before=shield.state();rejects([&]{shield.restore(invalid);});
+    check(shield.state()==before,"invalid interior restore mutated encounter");
+    // Terrain and wall ordering must select the earlier exact contact.
+    ArenaTerrain plateau;plateau.elevations.fill(128);
+    ArenaInterior floor{{{1,{500,-150,500},{700,-149,700}}}};
+    ArenaCombat layered(plateau,floor);state=layered.state();
+    state.shots[0]={{600*256,-200*256,600*256},{0,100*256,0},10,0};
+    layered.restore(state);layered.tick({}, {},trig);
+    check(layered.state().shots[0].position[1]==-150*256,"later ground replaced earlier wall");
+    state=layered.state();state.flight.interior.solids[0].minimum[1]=-100;
+    state.flight.interior.solids[0].maximum[1]=-99;
+    state.shots[0]={{600*256,-200*256,600*256},{0,128*256,0},10,0};
+    layered.restore(state);layered.tick({}, {},trig);
+    check(layered.state().shots[0].position[1]==-128*256,"later wall replaced earlier ground");
+    // Sample the resolved corner path independently for stationary hostile shots.
+    // A direct old/new-position chord would select different edge cases here.
+    ArenaInterior corner{{{1,{300,-512,-1000},{316,0,-300}}}};
+    ArenaCombat turn({},corner);auto turning=turn.state();
+    turning.flight.pilots[0].position={260*256,-256*256,-700*256};
+    turning.flight.pilots[0].yaw=8192;turning.flight.pilots[0].speed=40*256;
+    std::array<AllRangeControls,2> turning_input{};turning_input[0].boost=true;
+    AllRangeFlight path;path.restore(turning.flight);path.tick(turning_input,trig);
+    const auto motion=path.motions()[0];check(motion.path_size>1,"corner fixture did not slide");
+    unsigned sampled{};
+    for(int x=240;x<=296;x+=7)for(int z=-728;z<=-644;z+=7) {
+        const std::array<int,3> point{x*256,-256*256,z*256};
+        double nearest=1e30;auto from=turning.flight.pilots[0].position;
+        for(unsigned s=0;s<motion.path_size;++s) {
+            for(unsigned step=0;step<=128;++step) {
+                double distance{};for(unsigned a=0;a<3;++a) {
+                    const auto difference=from[a]+(motion.path[s][a]-from[a])*double(step)/128-point[a];
+                    distance+=difference*difference;
+                }
+                nearest=std::min(nearest,std::sqrt(distance)/256);
+            }
+            from=motion.path[s];
+        }
+        if(std::abs(nearest-24)<1)continue;
+        auto fixture=turning;fixture.shots[0]={point,{},10,2};
+        turn.restore(fixture);turn.tick(turning_input,{},trig);
+        check((turn.state().health[0]==88)==(nearest<24),"interior combat cut corner instead of following slide");
+        ++sampled;
+    }
+    check(sampled>80,"insufficient corner collision samples");
+    ArenaInterior rear_wall{{{1,{-512,-512,200},{512,0,216}}}};
+    ArenaCombat reference({},rear_wall);
+    for(unsigned tick=0;tick<200;++tick)fight(reference,trig);
+    for(unsigned fps:{30,60,120,240}) {
+        ArenaCombat replay({},rear_wall);starfox::timing::FixedStepClock clock;std::uint64_t last{};
+        for(unsigned frame=1;frame<=fps*10;++frame) {
+            const auto now=std::uint64_t{frame}*1000000000/fps;
+            const auto batch=clock.advance(std::chrono::nanoseconds{now-last});last=now;
+            for(unsigned step=0;step<batch.simulation_steps;++step)fight(replay,trig);
+        }
+        check(replay.state()==reference.state() && replay.state().clear_tick
+            && replay.state().damage_dealt[0] && replay.state().damage_dealt[1],"FPS changed interior two-player clear");
+        const auto paused=replay.state();replay.tick({}, {true,true},trig,true);
+        check(paused==replay.state(),"pause changed interior combat");
+    }
+    // Independent lives use the same checked sites after either pilot dies.
+    for(unsigned p=0;p<2;++p) {
+        ArenaCombat life({},wall);auto wounded=life.state();
+        wounded.health[p]=12;wounded.shots[0]=lethal(wounded.flight.pilots[p]);
+        life.restore(wounded);life.tick({}, {},trig);
+        check(life.state().respawn[p]==60 && life.state().health[1-p],"interior death removed partner");
+        for(unsigned tick=0;tick<60;++tick)life.tick({}, {},trig);
+        check(life.state().health[p]==100 && life.state().reserves[p]==1
+            && life.state().flight.pilots[p].position[0]==(p?192:-192)*256
+            && !wall.sweep(life.state().flight.pilots[p].position,life.state().flight.pilots[p].position,
+                AllRangeFlight::body_half_extent,ArenaContactMode::enter),"interior respawn unsafe or changed slots");
+    }
+}
+
 void terrain_collision(const TrigTables& trig) {
     ArenaTerrain ridge;for(unsigned x=0;x<9;++x)ridge.elevations[4*9+x]=512;
     const std::array<int,3> from{0,-500*256,-64*256},to{0,-500*256,64*256};
@@ -113,6 +217,7 @@ void terrain_collision(const TrigTables& trig) {
 int main() try {
     const auto trig=trig_fixture();
     terrain_collision(trig);
+    interior_collision(trig);
     ArenaCombat game;
     for(unsigned tick=0;tick<30;++tick) fight(game,trig);
     check(game.state().damage_dealt[0]>0 && game.state().damage_dealt[1]>0,"both pilots must damage boss");

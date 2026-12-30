@@ -1,8 +1,8 @@
 # Walker interior integration
 
 This implements the existing M3 requirement for one co-op walker interior. The
-current checkpoint includes solid collision, pilot movement and versioned flight
-checkpoints, but it is not yet a playable rendered room.
+current checkpoint includes solid collision, pilot movement, sentry combat and
+versioned flight/combat checkpoints, but it is not yet a playable rendered room.
 Original and existing empty-interior arena behavior must remain unchanged.
 
 ## Geometry contract
@@ -88,7 +88,7 @@ long sweeps and invalid input. An independent dense-occupancy sampler checks
 160 sloped paths through a solid. The full game builds and all 21 baseline
 suites pass in arena-interior-runtime-build.log and arena-interior-baseline.log.
 Pilot movement and flight-save integration are now tested as described below.
-Combat, rendering, editor and playable-room integration remain pending.
+Rendering, editor and playable-room integration remain pending.
 
 ## Swept movement response
 
@@ -142,10 +142,10 @@ reset on restore and reconstructed by subsequent ticks. They are not saved.
 Version 4 stores the terrain grid and 1..32 canonical solid records for flight
 states; see ARENA-SAVE-FORMAT.md. Existing empty-layout version-1/2/3 encodings
 remain unchanged. Readers now share an 8192-byte upper bound. Interior combat
-states are explicitly rejected until projectile/spawn integration is complete,
-and desktop loads reject nonempty interiors until walls and cameras can render
-them correctly. These guards are temporary integration boundaries, not completed
-interior acceptance.
+is supported by the simulation/codec as described below. Desktop loads reject
+nonempty interiors until walls and cameras can render them correctly. Campaign
+restores reject them until authored mission layouts are supported. These guards
+are temporary integration boundaries, not completed interior acceptance.
 
 The simulation tests cover a blocked pilot with a freely moving partner,
 flat/raised-terrain wall slides and every recorded path segment, pause, invalid
@@ -158,3 +158,36 @@ Validation receipts: interior-pilots-baseline.log (all 21 suites),
 interior-pilots-runtime-build.log (full desktop build), and
 interior-pilots-regression/receipt.json (three old checkpoint replays preserve
 exact saves/images; valid interior preview rejected until rendering is ready).
+
+## Interior combat integration
+
+ArenaCombat accepts an optional layout. The current encounter uses fixed entry
+sites at X -48/+48 and respawn sites at -192/+192, all at Z -1400 and 256 units
+above local terrain. Layout validation reserves each site with the pilot body
+box and reserves a 120-unit half-extent box around the terrain-relative sentry.
+Invalid layouts are rejected atomically, even when restored pilots are elsewhere.
+This does not yet provide authored spawn points or guarantee route reachability.
+
+Both teams’ shots stop at the earliest exact terrain/solid contact; hits before
+the stop retain damage and ownership. Active projectiles embedded in walls are
+rejected on restore. Interior enemy-shot collision follows each pilot’s resolved
+sliding path instead of its corner-cutting endpoint chord. Within the tick, time
+is proportional to segment length measured by its largest axis displacement;
+zero-length paths are stationary. This is an explicit prototype collision timing
+rule. Sentry body contact also follows the actual segments. Empty layouts retain
+the previous collision path and checkpoint bytes.
+
+Version-4 combat checkpoints preserve up to 32 solids (4215 bytes at capacity),
+independent health/reserves, shot ownership and mid-fight continuation. The
+asset-free tests cover wall shielding in both directions, legitimate preceding
+hits, earliest terrain/wall ordering, invalid entry/respawn/sentry layouts,
+embedded shots, atomic rejection and either pilot’s death/return with a live
+partner. These establish headless combat, not a rendered playable interior.
+
+Combat evidence: interior-combat-baseline-final.log (21 suites, including
+independent sampled corner-path hits and four-cadence two-player clears),
+interior-combat-runtime-build.log (full desktop), and
+interior-combat-regression/receipt.json (three byte-identical legacy save/image
+pairs; v4 flight and combat previews reach the intentional rendering guard).
+interior-combat-campaign-probe.log additionally validates the campaign boundary
+against a valid standalone interior checkpoint and preserves existing handoffs.
