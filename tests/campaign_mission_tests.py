@@ -201,6 +201,17 @@ class ComponentTests(unittest.TestCase):
         project['programs'][1]['boss_component']=0
         with self.assertRaisesRegex(ProjectError,'component path'):mission.assemble(p,project,IMAGE,symbols)
 
+    def test_later_group_cannot_reuse_completed_objective_references(self):
+        import copy
+        p,_,_=self.fixture()
+        second=copy.deepcopy(p['commands'])
+        for command in second:command['id']='second-'+command['id']
+        second[-1].update(left='second-left',right='second-right')
+        p['commands']+=second
+        mission.validate(p)
+        p['commands'][-1]['left']='left'
+        with self.assertRaisesRegex(ProjectError,'pending component slots'):mission.validate(p)
+
 class FinishTests(unittest.TestCase):
     def fixture(self):
         p,project,symbols=BranchTests().fixture()

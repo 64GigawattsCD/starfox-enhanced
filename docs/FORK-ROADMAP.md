@@ -86,7 +86,9 @@ path boss now has tested attack phases, native damage/death signaling and a seri
 objective and native HUD health meter, with software/GPU agreement and mid-fight
 state restoration. A paired-component adapter now adds two independently
 damageable actors, a shared aggregate meter and a both-dead objective, with
-software/GPU agreement and restoration after one component is removed. Enhanced
+software/GPU agreement and restoration after one component is removed. Two
+consecutive pairs also clear with fresh objectives and matching renderer/timing
+replays. Enhanced
 Original content, parented boss weak points, arbitrary native boss completion
 and full authoring coverage remain open.
 Typed step drafts now add, reorder, delete and rename path/encounter commands

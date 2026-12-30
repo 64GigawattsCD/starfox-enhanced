@@ -550,3 +550,26 @@ reference (components-original-check/receipt.json). Tests were hidden and silent
 This implements one paired encounter, not a parented model, protected core,
 arbitrary component graph, finished boss art or full campaign. The four reserved
 MAPVAR words and exported path callers require per-content audit.
+
+### Consecutive paired boss objectives
+
+Recipe version 3 adds --boss paired-series, two consecutive pairs in the same
+authored map prefix. Native observation now tracks each pair by actor handle
+and generation, checks its aggregate health and counts completed groups.
+--component-groups 2 makes both groups required under --require-clear; a mere
+stage clear cannot satisfy the test if a group was skipped. The existing
+single and paired recipes retain their prior project/pack behavior.
+
+The 1306-byte serial fixture clears at 827 with 642 both-alive ticks and 387
+independent-input ticks. Groups complete at 701 and 821; the second pair starts
+immediately, while the previous death animation can still be active. All 255
+meter checks pass with maximum 200. A 120-FPS replay with presentation stalls
+matches the original 60-FPS native state 65570ee0cc5a18b4. Requiring three groups
+against the same two-group recording returns 1 as expected. Receipts:
+components-serial-{native,replay,wrong-count}.log. The encounter suite passes
+20 tests, including rejection of a later wait referencing the prior group.
+
+Software and GPU desktop runs match all nine checkpoints through 827, final
+state 7cb475dcc70345d0, with no checkpoint or path-dispatch errors. Receipt:
+components-serial-desktop/receipt.json. Both renderers clear the full series;
+tests are hidden and silent. No runtime change was needed for this handoff.

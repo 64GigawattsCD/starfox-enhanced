@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 2 combines authored actor placement, a radio line and trigger,
+Recipe version 3 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -32,6 +32,11 @@ meter. Both must be defeated to complete the stage. Typed path metadata exposes
 component slot 0/1; encounter controls expose both spawns and the paired objective.
 This is a two-actor prototype, not a parented boss model or a general weak-point
 system. It replaces PATH_MINICASTANETLR and PATH_MINICASTANET for this pack.
+Use `--boss paired-series --id ex-serial-components` for two consecutive pairs.
+The second pair starts immediately after the first objective, exercising fresh
+health and death signals while the old actor's death animation may still exist.
+The native probe can require the full series with `--observe-boss-components
+BOSS_A_1,BOSS_A_1 --component-groups 2 --require-clear`.
 The reusable JSON fragments below are also available independently.
 
 These JSON files contain newly authored commands, not game assets. Load one with

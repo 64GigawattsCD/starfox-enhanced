@@ -606,6 +606,8 @@ ownership. Ordinary native meters retain control outside authored objectives.
 
 These four MAPVAR words must not be reused by native content while this adapter
 owns them. Audit all callers when replacing exported path slots. The tested
-recipe is one simultaneous pair with separate damage/attacks, aggregate HUD and
-save restoration after one dead component is removed. It does not attach parts
+recipes cover one simultaneous pair and two consecutive pairs with separate
+damage/attacks, aggregate HUD and save restoration after one dead component is
+removed. The second pair starts without an added cleanup delay and requires
+fresh death signals. These adapters do not attach parts
 to a parent, implement invulnerable cores, or provide arbitrary component counts.

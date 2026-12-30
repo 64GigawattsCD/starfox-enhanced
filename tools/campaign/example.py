@@ -8,7 +8,7 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=2
+RECIPE_VERSION=3
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
@@ -16,7 +16,7 @@ BASE_CRC32=3852125214
 TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 
 def build(bundle, campaign_id='ex-authoring-stage', boss='single'):
-    require(boss in ('single','paired'),'boss','choose single or paired')
+    require(boss in ('single','paired','paired-series'),'boss','choose single, paired or paired-series')
     image,symbols,manifest=read_bundle(bundle,'ex')
     import zlib
     require(manifest==BASE_MANIFEST and zlib.crc32(image)==BASE_CRC32,
@@ -32,7 +32,7 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single'):
     project['missions'][0]['exits']={'clear':None,'native-11':None,'native-12':None}
     project['programs']=[template('two-phase-boss.program.json')]
     encounter=template('authored-path-boss.encounter.json')
-    if boss=='paired':
+    if boss in ('paired','paired-series'):
         base=project['programs'][0]
         project['programs']=[]
         for slot,maximum,target in [(0,80,'PATH_MINICASTANETLR'),(1,120,'PATH_MINICASTANET')]:
@@ -54,6 +54,13 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single'):
         group += [{'id':'boss-approach','op':'wait-distance','distance':1000},
                   {'id':'defeat-cores','op':'wait-boss-components','left':'left-core','right':'right-core'}]
         commands[at:at+2]=group
+        if boss=='paired-series':
+            second=copy.deepcopy(group)
+            for step in second:
+                step['id']='second-'+step['id']
+                for reference in ('left','right'):
+                    if reference in step:step[reference]='second-'+step[reference]
+            commands[at+len(group):at+len(group)]=second
     # Give the line time to appear before the first authored wave. Native
     # portrait/chatter remain selected by the user's original radio slot.
     encounter['commands'][:0]=[
@@ -78,7 +85,7 @@ def main():
     parser.add_argument('bundle',type=Path,help='Existing Starfox-Assets.BIN; read only')
     parser.add_argument('output',type=Path,help='New local directory for project.json, campaign.sfcp and report.json')
     parser.add_argument('--id',default='ex-authoring-stage')
-    parser.add_argument('--boss',choices=('single','paired'),default='single')
+    parser.add_argument('--boss',choices=('single','paired','paired-series'),default='single')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')

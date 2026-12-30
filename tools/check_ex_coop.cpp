@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -36,6 +36,7 @@ int main(int argc, char** argv) try {
     const auto max_ticks = argc > 3 ? std::stoul(argv[3]) : 6000UL;
     const auto fps = argc > 4 ? std::stoul(argv[4]) : 60UL;
     std::string record_path, replay_path, campaign_path, observed_boss_shape, observed_component_shapes;
+    unsigned expected_component_groups=1;
     bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
     std::uint32_t previous_map_cursor{};
     struct TimedInput {unsigned long tick;unsigned player,buttons;};
@@ -48,6 +49,15 @@ int main(int argc, char** argv) try {
         else if (option == "--trace-map") trace_map = true;
         else if(option=="--observe-path-boss" && index+1<argc) observed_boss_shape=argv[++index];
         else if(option=="--observe-boss-components" && index+1<argc) observed_component_shapes=argv[++index];
+        else if(option=="--component-groups" && index+1<argc) {
+            const std::string value=argv[++index];
+            if(value.empty() || value.find_first_not_of("0123456789")!=std::string::npos)
+                throw std::runtime_error("Invalid component group count");
+            const auto count=std::stoul(value);
+            if(count<1 || count>32)
+                throw std::runtime_error("Component group count must be 1 through 32");
+            expected_component_groups=static_cast<unsigned>(count);
+        }
         else if(option=="--input-at" && index+1<argc) {
             TimedInput press{};char first{},second{};std::istringstream spec{argv[++index]};
             if(!(spec>>press.tick>>first>>press.player>>second>>press.buttons) || !spec.eof()
@@ -61,6 +71,8 @@ int main(int argc, char** argv) try {
         } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
     }
     std::optional<starfox::campaign::Pack> campaign_pack;
+    if(expected_component_groups!=1 && observed_component_shapes.empty())
+        throw std::runtime_error("Component group count requires component observation");
     if(!campaign_path.empty()) {
         campaign_pack=starfox::campaign::load(std::filesystem::u8path(campaign_path));
         const auto& pack=*campaign_pack;
@@ -143,6 +155,8 @@ int main(int argc, char** argv) try {
     std::array<ComponentCheck,2> component_checks{};
     bool component_state_checked{};
     unsigned component_meter_max{},component_meter_checks{};
+    unsigned completed_component_groups{};
+    bool component_group_complete{};
     if(!observed_boss_shape.empty() && (!campaign_pack || !campaign_pack->route || campaign_pack->route->missions.size()!=1))
         throw std::runtime_error("Authored boss observation requires a single-mission routed fixture");
     starfox::simulation::ObjectHandle authored_handle{};
@@ -340,6 +354,21 @@ int main(int argc, char** argv) try {
             both_active_ticks += active1 && active2 && p1 != p2;
             const auto meter = game->peek_meter_state();
             if(component_shapes[0]) {
+                if(component_group_complete) {
+                    bool next_group=false;
+                    for(const auto handle:game->objects().active_handles()) {
+                        const auto& object=game->objects().at(handle);
+                        if(!object.health || object.health==255
+                            || (object.shape!=component_shapes[0] && object.shape!=component_shapes[1])) continue;
+                        bool previous_actor=false;
+                        for(const auto& check:component_checks)
+                            previous_actor|=handle==check.handle && game->objects().generation(handle)==check.generation;
+                        next_group|=!previous_actor;
+                    }
+                    if(next_group) {
+                        component_checks={};component_meter_max=0;component_group_complete=false;
+                    }
+                }
                 const auto signals=word("MAPVAR4");
                 unsigned total_health{};bool both_seen=true,all_dead=true,missing=false,defeated_removed=false;
                 for(unsigned slot=0;slot<2;++slot) {
@@ -373,6 +402,10 @@ int main(int argc, char** argv) try {
                 }
                 boss_seen|=both_seen;boss_health_dropped|=component_checks[0].damaged || component_checks[1].damaged;
                 boss_defeated|=all_dead;
+                if(all_dead && !component_group_complete) {
+                    component_group_complete=true;++completed_component_groups;
+                    std::cerr<<"boss-component-group completed="<<completed_component_groups<<" tick="<<ticks<<'\n';
+                }
                 if(!component_state_checked && defeated_removed && component_checks[0].defeated!=component_checks[1].defeated && total_health>0) {
                     const auto saved=game->save_state();auto restored=game->restored_state(saved);
                     if(restored->save_state()!=saved) throw std::runtime_error("Component boss state round-trip mismatch");
@@ -495,8 +528,10 @@ int main(int argc, char** argv) try {
     if(game->campaign_active()) {
         if(component_shapes[0]) {
             std::cerr<<"component-meter checks="<<component_meter_checks<<" maximum="<<component_meter_max
-                <<" defeated="<<component_checks[0].defeated<<','<<component_checks[1].defeated<<'\n';
-            if(require_clear && (!component_meter_checks || !component_meter_max || !component_state_checked)) return 1;
+                <<" defeated="<<component_checks[0].defeated<<','<<component_checks[1].defeated
+                <<" groups="<<completed_component_groups<<" expected="<<expected_component_groups<<'\n';
+            if(require_clear && (!component_meter_checks || !component_meter_max || !component_state_checked
+                || completed_component_groups!=expected_component_groups)) return 1;
         }
         if(authored_shape && campaign_pack->route->authored_boss_meter) {
             std::cerr<<"authored-meter checks="<<authored_meter_checks<<" maximum="<<authored_meter_max<<'\n';
