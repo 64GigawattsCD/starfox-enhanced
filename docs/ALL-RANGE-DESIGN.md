@@ -99,6 +99,7 @@ The default remains software, and builds without SDL GPU support reject the flag
 | Boost | Z | Left Shift | South face button |
 | Brake | X | Left Ctrl | West face button |
 | Fire (`--boss`) | C | Space | Right trigger or east face button |
+| Transform flight/walker | V | F | North face button |
 | Pause | P | P | Start |
 | Retry after clear/defeat (live boss mode) | R | R | Start |
 | Exit | Escape | Escape | Window close |
@@ -142,6 +143,38 @@ ending tick. Loaded sessions cannot record. `--save NEW_FILE` writes a versioned
 checkpoint on normal exit; live loads begin paused. See the
 [checkpoint contract](ARENA-SAVE-FORMAT.md) for compatibility and validation.
 Recording ends after 100,000 ticks to stay within the replay format's limit.
+
+## Walker transformation prototype
+
+Each arena pilot can independently land, walk and take off without resetting
+health, reserves, weapon cooldown, shot ownership or partner state. A fresh
+transform press starts landing or takeoff; holding it does not toggle repeatedly.
+During the transition, horizontal motion stops and altitude approaches the
+flat-floor standing height (-24) or takeoff height (-128) at 16 units/tick.
+Transition input cannot reverse an in-progress transformation. Pause freezes
+the transition, and an inactive pilot cannot transform. Combat remains active
+during landing/takeoff; the existing respawn returns a defeated pilot in flight.
+
+On the ground, up/down move forward/reverse at eight units/tick, with two-unit
+acceleration; left/right turn at 1024 angle units/tick. Boost while moving forward
+dashes at 16 units/tick using the existing energy reserve. Brake plants the feet
+immediately and changes up/down into vertical weapon aiming, bounded to 45
+degrees. Aim remains set when released. Ground movement clamps at arena walls
+without reflecting yaw. Disconnected walkers decelerate to rest rather than
+cruising; no input or movement is transferred to the partner.
+
+The shared scene uses a small original geometric walker model and mode labels.
+Its body stays level while aiming; animated legs, articulated gun aiming, terrain
+height/collision and visual transformation animation remain open. This is new
+prototype tuning inspired by the requested mechanic, not an SF2 physics port.
+The standalone bindings above and arena campaign SNES A input select transform.
+Native rail missions retain their existing A-button behavior. Checkpoints retain
+vehicle mode and held-transform history through the version-2 extension.
+
+`tools/fork-walker-runtime.py` runs the two-ground-pilot sentry fight at
+30/60/120/240 FPS, with pause/stalls, software/GPU geometry, mid-fight save/resume,
+and return to flight. It uses hidden windows and dummy audio. Walker integration
+does not close the full M3 mechanics, terrain, controller or campaign-content gates.
 
 ## Sentry combat prototype
 

@@ -186,6 +186,41 @@ under the validation root. All 20 baseline suites pass (34 editor unit cases).
 No gameplay code or pack bytes changed in this editor step, so the preceding
 runtime receipts apply to the recreated pack without another replay batch.
 
+### Independent walker transformation
+
+Arena pilots now transition through flight, landing, walker and takeoff without
+changing slot identity, health or owned combat state. Ground movement is separate
+from flight; planted vertical aiming does not tilt the body or put the camera
+under the floor. Native rail behavior remains unchanged. Standalone V/F and
+gamepad north map to arena SNES A; short transform taps survive host polling.
+The bounded checkpoint extension stores each vehicle mode and held-transform
+edge. Ordinary flight states retain version-1 encoding; version-2 states add four
+bytes. The format guide documents this compatibility contract.
+
+All 20 baseline suites pass; the ground-camera follow-up and virtual-controller
+tests pass. Full desktop build succeeds. The hidden/silent walker-runtime batch
+clears the sentry at tick 80 with 120 damage per player and 88 HP each. Final
+state 8d5ebd4fc84cf4be, save bytes and image bytes match at 30/60/120/240 FPS,
+with pause/stalls, standalone GPU geometry and mid-fight checkpoint resume.
+Both pilots also return to flight. The campaign route enters the arena after
+the native stage and completes at global tick 768, cb3e45c6d34bf584; both desktop
+backends match all eight checkpoints with zero checkpoint/path errors.
+The previous flight-only sentry recording retains its exact state
+87dd632c84208cb4 and capture. Mid-fight pixel comparison confirms the ground
+and walkers remain present, with identical standalone/campaign/software/GPU
+pixels; a misleading image preview prompted a temporary draw trace, now removed.
+
+Receipts under the validation root: walker-baseline.log, walker-view-test.log,
+walker-input-test.log, walker-runtime-build.log, walker-camera-build.log,
+walker-runtime/receipt.json and walker-campaign/receipt.json. Additional
+flight-compatibility and pixel evidence is in
+walker-runtime/{legacy-receipt.json,pixel-receipt.json}. The first build
+monitor reset stopped its parent build; the remaining compiler exited before
+the logged incremental build resumed. No source edits overlapped compilation.
+The original flat-floor walker model is diagnostic. Terrain/collision surfaces,
+animated articulation, walker death/respawn validation and physical-controller
+acceptance remain separate work; this does not close M3 or the SF2 campaign goal.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

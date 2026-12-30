@@ -22,6 +22,39 @@ std::int32_t approach(std::int32_t value, std::int32_t target,
 std::int32_t scale(std::int32_t value, std::int32_t q15) noexcept {
     return static_cast<std::int32_t>(std::int64_t{value} * q15 / 32768);
 }
+
+void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
+                 const TrigTables& trig,std::int32_t limit) noexcept {
+    const auto yaw=std::clamp<int>(input.yaw,-1,1);
+    const auto axis=std::clamp<int>(input.pitch,-1,1);
+    pilot.bank=0;
+    if(pilot.vehicle!=ArenaVehicle::walker) {
+        pilot.speed=0;pilot.pitch=0;
+        const bool landing=pilot.vehicle==ArenaVehicle::landing;
+        const auto target=(landing?-24:-128)*unit;
+        pilot.position[1]=approach(pilot.position[1],target,16*unit);
+        if(pilot.position[1]==target) {
+            pilot.vehicle=landing?ArenaVehicle::walker:ArenaVehicle::flight;
+            if(!landing) pilot.speed=minimum_speed;
+        }
+        if(pilot.boost_energy<40) ++pilot.boost_energy;
+        return;
+    }
+    pilot.yaw=static_cast<std::uint16_t>(pilot.yaw+yaw*1024);
+    // Up/down walk forward/back. Holding brake plants the feet and aims the
+    // weapon vertically instead; yaw continues turning the whole walker.
+    auto target=-axis*8*unit;
+    if(input.brake) {
+        target=0;
+        pilot.pitch=static_cast<std::int16_t>(std::clamp<int>(pilot.pitch+axis*256,-pitch_limit,pitch_limit));
+    }
+    if(input.boost && !input.brake && axis<0 && pilot.boost_energy>=2) {
+        target=16*unit;pilot.boost_energy-=2;
+    } else if(pilot.boost_energy<40) ++pilot.boost_energy;
+    pilot.speed=input.brake?0:approach(pilot.speed,target,2*unit);
+    pilot.position[0]=std::clamp(pilot.position[0]+scale(pilot.speed,trig.sin_q15(pilot.yaw)),-limit,limit);
+    pilot.position[2]=std::clamp(pilot.position[2]+scale(pilot.speed,trig.cos_q15(pilot.yaw)),-limit,limit);
+}
 }
 
 AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds)
@@ -45,7 +78,12 @@ void AllRangeFlight::restore(const AllRangeState& state) {
             || pilot.position[1] < -bounds_.height * unit || pilot.position[1] > 0
             || pilot.pitch < -pitch_limit || pilot.pitch > pitch_limit
             || pilot.bank < -bank_limit || pilot.bank > bank_limit
-            || pilot.speed < minimum_speed || pilot.speed > maximum_speed
+            || pilot.vehicle>ArenaVehicle::taking_off
+            || (pilot.vehicle==ArenaVehicle::flight && (pilot.speed<minimum_speed || pilot.speed>maximum_speed))
+            || (pilot.vehicle==ArenaVehicle::walker && (pilot.speed< -8*unit || pilot.speed>16*unit
+                || pilot.position[1]!=-24*unit || pilot.bank!=0))
+            || ((pilot.vehicle==ArenaVehicle::landing || pilot.vehicle==ArenaVehicle::taking_off)
+                && (pilot.speed!=0 || pilot.pitch!=0 || pilot.bank!=0))
             || pilot.boost_energy > 40)
             throw std::invalid_argument("invalid all-range pilot state");
     }
@@ -60,6 +98,16 @@ void AllRangeFlight::tick(const std::array<AllRangeControls, 2>& controls,
         auto& pilot = state_.pilots[index];
         if (!pilot.active) continue;
         const auto input = controls[index].connected ? controls[index] : AllRangeControls{};
+        const bool transform=input.transform && !pilot.transform_held;
+        pilot.transform_held=input.transform;
+        if(transform && (pilot.vehicle==ArenaVehicle::flight || pilot.vehicle==ArenaVehicle::walker)) {
+            pilot.vehicle=pilot.vehicle==ArenaVehicle::flight?ArenaVehicle::landing:ArenaVehicle::taking_off;
+            pilot.speed=0;pilot.pitch=0;pilot.bank=0;
+        }
+        if(pilot.vehicle!=ArenaVehicle::flight) {
+            ground_tick(pilot,input,trig,bounds_.half_width*unit);
+            continue;
+        }
         const auto yaw = std::clamp<int>(input.yaw, -1, 1);
         const auto pitch = std::clamp<int>(input.pitch, -1, 1);
         pilot.yaw = static_cast<std::uint16_t>(pilot.yaw + yaw * 512);

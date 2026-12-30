@@ -9,6 +9,7 @@ inline simulation::AllRangeControls all_range_controls(ButtonMask buttons) noexc
     result.pitch = static_cast<std::int8_t>(bool(buttons & down)-bool(buttons & up));
     result.boost = (buttons & x) != 0;
     result.brake = (buttons & y) != 0;
+    result.transform = (buttons & a) != 0;
     return result;
 }
 }

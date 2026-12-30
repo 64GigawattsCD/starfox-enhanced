@@ -69,6 +69,24 @@ int main() try {
     auto bad_health=encoded;bad_health[80]=101;bad_health[81]=0;reseal(bad_health);
     rejects([&]{decode_arena_save(bad_health,manifest,true);});
     auto invalid=original.state();invalid.health[0]=101;rejects([&]{encode_arena_save(invalid,manifest);});
+    ArenaCombat walkers,walker_resume;
+    for(unsigned tick=0;tick<120;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(auto& p:input) {p.transform=tick==0;p.brake=tick>=15;p.pitch=tick>=15 && tick<21?-1:0;}
+        walkers.tick(input,{tick>=21,tick>=21},trig);
+        if(tick==17) {
+            const auto bytes=encode_arena_save(walkers.state(),manifest);
+            check(bytes.size()==3604 && bytes[8]==2 && bytes[12]==2,"walker save version missing");
+            walker_resume.restore(std::get<ArenaCombatState>(decode_arena_save(bytes,manifest,true)));
+            auto bad=bytes;bad[80]=255;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,true);});
+            bad=bytes;bad[81]=2;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,true);});
+        } else if(tick>17)walker_resume.tick(input,{tick>=21,tick>=21},trig);
+    }
+    check(walkers.state()==walker_resume.state(),"walker combat checkpoint diverged");
+    check(walkers.state().clear_tick && walkers.state().damage_dealt[0] && walkers.state().damage_dealt[1],
+        "two ground pilots did not defeat sentry");
+    check(walkers.state().flight.pilots[0].vehicle==ArenaVehicle::walker && walkers.state().flight.pilots[1].vehicle==ArenaVehicle::walker,
+        "walker combat reset vehicle identity");
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

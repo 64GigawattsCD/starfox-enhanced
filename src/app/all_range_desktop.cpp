@@ -131,6 +131,8 @@ std::array<input::ButtonMask,2> keyboard_buttons() {
         if(keys[mapping[p][key]]) result[p]|=masks[key];
     if(keys[SDL_SCANCODE_C]) result[0]|=b;
     if(keys[SDL_SCANCODE_SPACE]) result[1]|=b;
+    if(keys[SDL_SCANCODE_V]) result[0]|=a;
+    if(keys[SDL_SCANCODE_F]) result[1]|=a;
     return result;
 }
 std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation::ArenaCombatState* combat=nullptr) {
@@ -141,6 +143,12 @@ std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation
         for(auto coordinate:pilot.position) word(static_cast<std::uint32_t>(coordinate));
         word(pilot.yaw);word(static_cast<std::uint16_t>(pilot.pitch));word(static_cast<std::uint16_t>(pilot.bank));
         word(pilot.speed);word(pilot.boost_energy);word(pilot.active);
+    }
+    if(std::any_of(state.pilots.begin(),state.pilots.end(),[](const auto& p) {
+        return p.vehicle!=simulation::ArenaVehicle::flight || p.transform_held;
+    })) {
+        word(0x57414c4b); // Keep historical flight-only replay checksums unchanged.
+        for(const auto& pilot:state.pilots) {word(static_cast<unsigned>(pilot.vehicle));word(pilot.transform_held);}
     }
     if(combat) {
         word(combat->boss_health);word(combat->boss_delay);word(combat->boss_target);word(combat->clear_tick);word(combat->lost);
@@ -267,7 +275,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         }
         if(retry_requested) {
             combat=simulation::ArenaCombat{};clock.reset();paused=false;
-            downs={};respawns={};surface.input.discard_pending_fire();previous=started;++retries;
+            downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }
         ++frame;
@@ -283,7 +291,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         const auto before_pause=current();
         const auto combat_before_pause=combat.state();
         if(paused || scheduled_pause) {
-            ++paused_frames;clock.reset();surface.input.discard_pending_fire();
+            ++paused_frames;clock.reset();surface.input.discard_pending_actions();
         } else {
             const auto batch=clock.advance(elapsed);
             for(unsigned step=0;step<batch.simulation_steps;++step) {

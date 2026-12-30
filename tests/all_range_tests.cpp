@@ -156,6 +156,53 @@ void energy(const TrigTables& trig) {
         && flight.state().pilots[0].boost_energy == 40, "opposing speed inputs did not cancel");
 }
 
+void walkers(const TrigTables& trig) {
+    AllRangeFlight moving,partner_reference;
+    std::array<AllRangeControls,2> controls{};controls[0].transform=true;
+    const auto start=moving.state();
+    moving.tick(controls,trig,true);require(moving.state()==start,"paused transform changed state");
+    for(unsigned tick=0;tick<10;++tick) {
+        moving.tick(controls,trig);partner_reference.tick({},trig);
+        require(moving.state().pilots[1]==partner_reference.state().pilots[1],"P1 transform changed P2");
+    }
+    auto pilot=moving.state().pilots[0];
+    require(pilot.vehicle==ArenaVehicle::walker && pilot.position[1]==-24*256 && pilot.speed==0,
+        "held transform failed to land or toggled again");
+    moving.tick({},trig);controls={};controls[0].pitch=-1;
+    for(unsigned tick=0;tick<10;++tick) moving.tick(controls,trig);
+    require(moving.state().pilots[0].position[2]>pilot.position[2] && moving.state().pilots[0].speed==8*256,"walker forward motion wrong");
+    controls[0].pitch=1;
+    for(unsigned tick=0;tick<12;++tick) moving.tick(controls,trig);
+    require(moving.state().pilots[0].speed==-8*256,"walker reverse motion wrong");
+    controls[0].pitch=-1;controls[0].brake=true;pilot=moving.state().pilots[0];
+    for(unsigned tick=0;tick<8;++tick) moving.tick(controls,trig);
+    require(moving.state().pilots[0].position==pilot.position && moving.state().pilots[0].pitch==-2048,"planted walker aim moved feet");
+    controls[0].connected=false;pilot=moving.state().pilots[0];moving.tick(controls,trig);
+    require(moving.state().pilots[0].position==pilot.position,"disconnected walker moved from rest");
+    controls={};controls[0].transform=true;
+    for(unsigned tick=0;tick<7;++tick) moving.tick(controls,trig);
+    require(moving.state().pilots[0].vehicle==ArenaVehicle::flight && moving.state().pilots[0].speed==12*256,
+        "walker takeoff failed");
+    const auto valid=moving.state();
+    for(unsigned field=0;field<4;++field) {
+        auto bad=valid;auto& p=bad.pilots[0];p.vehicle=ArenaVehicle::walker;p.position[1]=-24*256;p.speed=0;
+        if(field==0)p.vehicle=static_cast<ArenaVehicle>(255);
+        if(field==1)p.position[1]=0;
+        if(field==2)p.speed=17*256;
+        if(field==3)p.bank=1;
+        rejects([&]{moving.restore(bad);});require(moving.state()==valid,"bad walker restore partially committed");
+    }
+    // Both pilots independently transform/turn/dash/aim over repeated wall hits.
+    AllRangeFlight bounded(2,{64,256}),restored(2,{64,256});
+    for(unsigned tick=0;tick<2000;++tick) {
+        auto input=replay(tick);input[0].transform=tick%83==0;input[1].transform=tick%109==0;
+        bounded.tick(input,trig);bounded.restore(bounded.state());
+        if(tick==999)restored.restore(bounded.state());
+        if(tick>999)restored.tick(input,trig);
+    }
+    require(restored.state()==bounded.state(),"mixed vehicle continuation diverged");
+}
+
 void cadence(const TrigTables& trig) {
     AllRangeFlight reference;
     for (unsigned tick = 0; tick < 400; ++tick) reference.tick(replay(tick), trig);
@@ -191,6 +238,7 @@ int main() {
     require(opposite.yaw==0 && opposite.pitch==0 && opposite.brake && !opposite.boost,
         "opposing mapped directions did not cancel");
     const auto trig = test_trig();
-    motion(trig); limits_and_restore(trig); energy(trig); cadence(trig);
+    require(all_range_controls(a).transform,"transform button mapping missing");
+    motion(trig); limits_and_restore(trig); energy(trig); walkers(trig); cadence(trig);
     std::cout << "all-range mechanics core checks passed (arena integration pending)\n";
 }

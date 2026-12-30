@@ -15,8 +15,10 @@ struct AllRangeControls {
     bool boost{};
     bool brake{};
     bool connected{true}; // disconnected pilots cruise with neutral controls
+    bool transform{}; // held state; the simulation owns the independent press edge
 };
 
+enum class ArenaVehicle : std::uint8_t { flight, landing, walker, taking_off };
 struct AllRangePilot {
     // Q8 world coordinates. Y is negative above the arena floor.
     std::array<std::int32_t, 3> position{};
@@ -26,6 +28,8 @@ struct AllRangePilot {
     std::int32_t speed{24 * 256}; // Q8 distance per simulation tick
     std::uint8_t boost_energy{40};
     bool active{true};
+    ArenaVehicle vehicle{ArenaVehicle::flight};
+    bool transform_held{};
     bool operator==(const AllRangePilot&) const = default;
 };
 

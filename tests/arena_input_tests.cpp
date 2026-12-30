@@ -100,7 +100,10 @@ int main() try {
     second.button(SDL_GAMEPAD_BUTTON_START,true);SDL_UpdateGamepads();
     check(input.sample({}).pause_pressed,"surviving pilot lost future pause edges");
     waiting.reset();second.reset();static_cast<void>(input.sample({}));
-    input.discard_pending_fire();SDL_FlushEvents(SDL_EVENT_FIRST,SDL_EVENT_LAST);
+    input.discard_pending_actions();SDL_FlushEvents(SDL_EVENT_FIRST,SDL_EVENT_LAST);
+    waiting.button(SDL_GAMEPAD_BUTTON_NORTH,true);SDL_UpdateGamepads();
+    waiting.button(SDL_GAMEPAD_BUTTON_NORTH,false);SDL_UpdateGamepads();pump(input);static_cast<void>(input.sample({}));
+    check(input.consume_tick()[0]==input::a && input.consume_tick()[0]==0,"short transform tap lost or repeated");
     // A complete native SDL button tap before one host poll must survive.
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);SDL_UpdateGamepads();
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();pump(input);
@@ -128,7 +131,7 @@ int main() try {
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();pump(input);static_cast<void>(input.sample({}));
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);SDL_UpdateGamepads();
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();pump(input);static_cast<void>(input.sample({}));
-    input.discard_pending_fire();
+    input.discard_pending_actions();
     check(input.consume_tick()[0]==0,"paused fire leaked into resumed gameplay");
     simulation::ArenaCombat game;const auto trig=trig_fixture();
     waiting.button(SDL_GAMEPAD_BUTTON_WEST,true); // P1 brakes while P2 cruises
@@ -145,7 +148,7 @@ int main() try {
     check(game.state().clear_tick && game.state().damage_dealt[0] && game.state().damage_dealt[1],
         "sampled controllers did not clear the boss with both pilots contributing");
     check(game.state().health[0] && game.state().health[1],"controller clear lost a pilot");
-    waiting.reset();second.reset();pump(input);static_cast<void>(input.sample({}));input.discard_pending_fire();
+    waiting.reset();second.reset();pump(input);static_cast<void>(input.sample({}));input.discard_pending_actions();
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);second.button(SDL_GAMEPAD_BUTTON_EAST,true);SDL_UpdateGamepads();
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);second.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();
     pump(input);static_cast<void>(input.sample({}));waiting.detach();static_cast<void>(input.sample({}));

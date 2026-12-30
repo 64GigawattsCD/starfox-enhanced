@@ -127,6 +127,15 @@ JSON, and apply required player modes/dependencies with undo. The editor recreat
 the tested mixed-route pack exactly.
 Lighting, physical-controller validation and broader arena authoring remain open.
 
+Independent walker transformation now runs in the arena: landing/takeoff,
+ground forward/reverse motion, turning, dash, stationary aiming and preserved
+combat ownership. Version-2 arena saves retain vehicle mode and transform edges.
+Two ground pilots defeat the sentry with matching software/GPU and
+30/60/120/240-FPS replays, pause/stalls and mid-fight resume. The mixed campaign
+also clears through both desktop backends. Flat-floor geometry and diagnostic
+walker art remain prototype limitations; terrain, animation, walker lifecycle
+coverage and physical handling acceptance remain open.
+
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless
   routing/checkpoint/native-handoff checks. An authored native-to-sentry route

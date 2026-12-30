@@ -25,11 +25,11 @@ public:
     // also survives until the next gameplay tick. Held controls remain sampled.
     void note_event(const SDL_Event& event) noexcept;
     [[nodiscard]] std::array<input::ButtonMask,2> consume_tick() noexcept;
-    void discard_pending_fire() noexcept { pending_fire_={}; }
+    void discard_pending_actions() noexcept { pending_fire_={};pending_transform_={}; }
 private:
     std::array<SDL_Gamepad*,2> pads_{};
     std::array<input::ButtonMask,2> previous_{};
     std::array<input::ButtonMask,2> held_{};
-    std::array<bool,2> pending_fire_{}, trigger_down_{};
+    std::array<bool,2> pending_fire_{}, pending_transform_{}, trigger_down_{};
 };
 }

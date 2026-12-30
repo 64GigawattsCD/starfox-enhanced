@@ -50,7 +50,8 @@ AllRangeView prepare_all_range_view(const simulation::AllRangePilot& pilot,
     if (actors.size() > 1024)
         throw std::invalid_argument("all-range view actor limit exceeded");
     AllRangeView view;
-    view.axes = basis(pilot.yaw, pilot.pitch, 0, trig); // horizon does not follow ship bank
+    // Ground weapon elevation must not swing the chase camera below the floor.
+    view.axes = basis(pilot.yaw,pilot.vehicle==simulation::ArenaVehicle::flight?pilot.pitch:0,0,trig);
     for (unsigned axis=0; axis<3; ++axis)
         view.camera[axis] = pilot.position[axis]/256.0
             - view.axes[2][axis]*420 - view.axes[1][axis]*48;

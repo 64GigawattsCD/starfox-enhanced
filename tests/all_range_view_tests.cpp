@@ -63,6 +63,12 @@ void checks(const simulation::TrigTables& trig) {
             }
         }
     }
+    for(int elevation:{-8192,0,8192}) {
+        auto walker=flight.state().pilots[0];walker.vehicle=simulation::ArenaVehicle::walker;
+        walker.position[1]=-24*256;walker.pitch=static_cast<std::int16_t>(elevation);
+        const auto view=render::prepare_all_range_view(walker,{},trig);
+        close(view.camera[1],-72);close(view.axes[2][1],0);
+    }
     auto state=flight.state(); state.pilots[1].yaw=32768;
     flight.restore(state);
     std::vector actors{

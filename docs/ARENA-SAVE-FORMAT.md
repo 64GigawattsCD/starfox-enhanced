@@ -1,4 +1,4 @@
-# Arena checkpoint format, version 1
+# Arena checkpoint format, versions 1 and 2
 
 This is the opt-in desktop arena's checkpoint format, separate from native
 Original/EX saves and campaign progress. It supports the default two-pilot
@@ -8,14 +8,14 @@ bytes, renderer resources, controller devices, or raw C++ structs.
 All integers are little-endian. Signed fields use their two's-complement bit
 representation. Boolean bytes must be exactly zero or one. There is no padding.
 The whole file is bounded to 4096 bytes; current flight files are 88 bytes and
-combat files are 3600 bytes.
+combat files are 3600 bytes. Vehicle-state version 2 adds four bytes to either.
 
 | Offset | Bytes | Header field |
 | --- | --- | --- |
 | 0 | 8 | ASCII `SFEARENA` |
-| 8 | 2 | Format version, currently 1 |
+| 8 | 2 | Format version: 1 or 2 |
 | 10 | 2 | Mode: 0 flight, 1 sentry combat |
-| 12 | 4 | Rules revision, currently 1 |
+| 12 | 4 | Rules revision: equal to format version |
 | 16 | 4 | Content ID: asset companion manifest for standalone files |
 | 20 | 4 | Payload length, excluding header and checksum |
 | 24 | Variable | Payload described below |
@@ -38,6 +38,19 @@ pilots in slot order. Each pilot stores position X/Y/Z (three i32, Q8), yaw
 and active (boolean). The normal simulation range checks apply, with default
 arena bounds and two player slots. Tick counters within 100,000 of u64 overflow
 are rejected.
+
+Version 2 adds four bytes immediately after this flight state (file offset 80):
+for each pilot, vehicle mode (u8: 0 flight, 1 landing, 2 walker, 3 taking off)
+and held-transform input (boolean). Ground and transition states use their
+mode-specific speed, pose and altitude validation. Retaining the input edge
+prevents a held transformation from firing again after resume. Combat records
+follow this extension. The writer uses version 2 whenever a pilot is outside
+flight mode or has a held transform input; otherwise it emits the original
+version-1 bytes. Old saves load with both pilots in flight and transform released.
+Flight movement with no transform input retains revision-1 behavior. Older
+executables reject version-2 checkpoints rather than interpreting walker data
+as native flight. Input recordings with transform actions require this runtime;
+their button-mask container is unchanged.
 
 Combat appends two 21-byte pilot records: health, invulnerability, respawn
 countdown and fire cooldown (four u16); reserves (u8); damage dealt, damage
