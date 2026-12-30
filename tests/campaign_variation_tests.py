@@ -39,6 +39,29 @@ class VariationTests(unittest.TestCase):
             targets=[dict(encounter='encounter',actor='supply-'+str(i)) for i in range(3)])]
         return p
 
+    def test_mixed_supply_kinds_are_bounded_stable_and_independent(self):
+        p=self.supply_source();p['required_mechanics'].append('ex-player-pickups')
+        p['supply_pools'][0]['kinds']=['wireframe','bomb','laser']
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,supply_choices=True)
+        seen=set();before=copy.deepcopy(p)
+        for seed in range(32):
+            result,report=generate(p,'generated',seed,options)
+            kinds=[c['kind'] for c in result['map_programs'][0]['commands'][1:]]
+            self.assertTrue(1<=sum(k!='none' for k in kinds)<=2)
+            self.assertEqual(result['generation']['version'],5);seen.update(kinds)
+            reorder=copy.deepcopy(p);reorder['supply_pools'][0]['kinds'].reverse()
+            reorder['supply_pools'][0]['targets'].reverse()
+            other,again=generate(reorder,'generated',seed,dict(options,placement_radius=64))
+            self.assertEqual(report['supply_selections'],again['supply_selections'])
+            self.assertEqual(report['supply_budgets'],again['supply_budgets'])
+        self.assertEqual(seen,{'bomb','laser','wireframe','none'});self.assertEqual(p,before)
+        p['required_mechanics'].remove('ex-player-pickups')
+        with self.assertRaisesRegex(ProjectError,'require ex-player-pickups'):validate(p)
+        p['required_mechanics'].append('ex-player-pickups')
+        for kinds in ([],['laser','laser'],['none'],['health'],[False]):
+            p['supply_pools'][0]['kinds']=kinds
+            with self.assertRaises(ProjectError):validate(p)
+
     def test_supply_limits_reproducibility_and_option_independence(self):
         p=self.supply_source();before=copy.deepcopy(p)
         options=dict(placement_radius=0,wait_percent=0,route_exits=False,supply_choices=True)

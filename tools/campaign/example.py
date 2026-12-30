@@ -8,7 +8,7 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=13
+RECIPE_VERSION=14
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
@@ -29,9 +29,9 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
     require(not upgrade_pickup or (not bomb_pickup and supply is None),'upgrade_pickup','choose one pickup fixture')
     require(not repair_upgrade_collector or upgrade_pickup is not None,
             'repair_upgrade_collector','choose an upgrade fixture before its repair')
-    require(supply in (None,'bomb','none'),'supply','choose bomb or none')
+    require(supply in (None,'bomb','laser','wireframe','none'),'supply','choose bomb, laser, wireframe or none')
     require(not (bomb_pickup and supply is not None),'supply','choose the raw regression pickup or typed supply, not both')
-    require(not supply_pools or supply is not None,'supply_pools','add --supply bomb or none before adding supply pools')
+    require(not supply_pools or supply is not None,'supply_pools','add --supply before adding supply pools')
     require(boss in ('single','paired','paired-series'),'boss','choose single, paired or paired-series')
     image,symbols,manifest=read_bundle(bundle,'ex')
     import zlib
@@ -111,19 +111,22 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
                        x=0,y=-150,z=1600,delay=3000)
             commands.insert(at,setup)
             project['required_mechanics'].append('ex-wireframe-collector')
-    if repair_bomb_collector or supply is not None:project['required_mechanics'].append('ex-bomb-collector')
+    if repair_bomb_collector or supply in ('bomb','none'):project['required_mechanics'].append('ex-bomb-collector')
     if repair_upgrade_collector:project['required_mechanics'].append(f'ex-{upgrade_pickup}-collector')
-    if player_pickups:project['required_mechanics'].append('ex-player-pickups')
+    if player_pickups or supply in ('laser','wireframe'):project['required_mechanics'].append('ex-player-pickups')
     if enemy_pools:project['enemy_pools']=template('enemy-pools.json')
-    if supply_pools:project['supply_pools']=template('supply-pools.json')
+    if supply_pools:
+        project['supply_pools']=template('supply-pools.json')
+        if supply in ('laser','wireframe'):
+            for pool in project['supply_pools']:pool['kinds']=[supply]
     project['dialogue']=[{'id':'formation-check','table':'MESSAGES','index':1,'text':'STAY TOGETHER!'}]
     require(project['missions'][0]['records']==source_records,'example','imported records changed')
     require(not compile_patches(project,allow_programs=True),'example','unexpected imported-field edits')
     packed=encode(project,image,manifest,symbols)
     report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,'boss':boss,
-            'bomb_pickup':bomb_pickup,'repair_bomb_collector':repair_bomb_collector or supply is not None,'supply':supply,'supply_pools':supply_pools,
+            'bomb_pickup':bomb_pickup,'repair_bomb_collector':repair_bomb_collector or supply in ('bomb','none'),'supply':supply,'supply_pools':supply_pools,
             'upgrade_pickup':upgrade_pickup,'repair_upgrade_collector':repair_upgrade_collector,
-            'player_pickups':player_pickups,'pickup_after_wireframe':pickup_after_wireframe,
+            'player_pickups':player_pickups or supply in ('laser','wireframe'),'pickup_after_wireframe':pickup_after_wireframe,
             'laser_progression':laser_progression,
             'laser_wing_repair':laser_wing_repair,'wireframe_repeat':wireframe_repeat,
             'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
@@ -143,7 +146,7 @@ def main():
     parser.add_argument('--enemy-pools',action='store_true',help='Include explicit interceptor and patrol choices for seeded variation')
     parser.add_argument('--bomb-pickup',action='store_true',help='Insert the bomb collection regression fixture')
     parser.add_argument('--repair-bomb-collector',action='store_true',help='Opt into the pinned EX P2 bomb lookup repair')
-    parser.add_argument('--supply',choices=('bomb','none'),help='Add a typed supply slot with the reviewed EX collector adapter')
+    parser.add_argument('--supply',choices=('bomb','laser','wireframe','none'),help='Add a typed supply slot with the reviewed EX collector adapter')
     parser.add_argument('--supply-pools',action='store_true',help='Add the example supply count limits for seeded selection')
     parser.add_argument('--upgrade-pickup',choices=('laser','wireframe'),help='Insert a native upgrade regression fixture; not a randomizer template')
     parser.add_argument('--repair-upgrade-collector',action='store_true',help='Opt into the selected upgrade lookup repair')

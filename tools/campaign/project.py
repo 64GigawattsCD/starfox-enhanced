@@ -211,7 +211,8 @@ def validate(project):
     for program in map_programs:
         for command in program['commands']:
             if command['op']=='spawn-pickup':
-                require(any(m in mechanics for m in ('ex-bomb-collector','ex-player-pickups')),command['id'],'typed pickups require ex-bomb-collector or ex-player-pickups')
+                from supplies import require_adapter
+                require_adapter(mechanics,command['kind'],command['id'])
             if command['op'] in ('spawn-path-boss','spawn-boss-component'):
                 paths=[p for p in programs if p['target']==command['path']]
                 require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],

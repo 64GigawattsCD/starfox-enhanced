@@ -21,7 +21,7 @@ def validate_options(options, version=1):
 def validate_metadata(metadata):
     obj(metadata,'generator version seed source_sha256 options','generation')
     require(metadata['generator']==GENERATOR,'generation.generator','unsupported generator')
-    integer(metadata['version'],1,4,'generation.version')
+    integer(metadata['version'],1,5,'generation.version')
     integer(metadata['seed'],0,2**32-1,'generation.seed')
     digest=metadata['source_sha256']
     require(type(digest) is str and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
@@ -52,7 +52,8 @@ def generate(source, campaign_id, seed, options):
     options=copy.deepcopy(options)
     if 'supply_choices' in options:options.setdefault('enemy_choices',False)
     budgeted=options.get('enemy_choices') is True and any('max_cost' in p for p in source.get('enemy_pools',[]))
-    metadata={'generator':GENERATOR,'version':4 if 'supply_choices' in options else 3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
+    extended_supplies=options.get('supply_choices') is True and any('kinds' in p for p in source.get('supply_pools',[]))
+    metadata={'generator':GENERATOR,'version':5 if extended_supplies else 4 if 'supply_choices' in options else 3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
               'source_sha256':source_digest(source),'options':copy.deepcopy(options)}
     validate_metadata(metadata)
     require(any(options.values()),'generation.options','enable at least one variation option')
@@ -105,8 +106,12 @@ def generate(source, campaign_id, seed, options):
                 other=draw(seed,['supply-pool',pool['id'],'order',index],0,index)
                 order[index],order[other]=order[other],order[index]
             enabled=set(order[:count])
+            kinds=sorted(pool.get('kinds',['bomb']))
             for index,target in enumerate(targets):
                 kind='bomb' if index in enabled else 'none'
+                if index in enabled and 'kinds' in pool:
+                    key=['supply-pool',pool['id'],'kind',target['encounter'],target['actor']]
+                    kind=kinds[draw(seed,key,0,len(kinds)-1)]
                 actor=next(c for c in encounters[target['encounter']]['commands'] if c['id']==target['actor'])
                 change(actor,'kind',kind,['map_programs',target['encounter'],target['actor']])
                 supply_selections.append(dict(pool=pool['id'],encounter=target['encounter'],actor=target['actor'],kind=kind))

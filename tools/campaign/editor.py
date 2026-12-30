@@ -65,6 +65,11 @@ class Document:
                 raise ProjectError('Unsupported encounter field: '+key)
             if command[key]!=value:
                 changes.append((command,key,command[key],value))
+        if command['op']=='spawn-pickup' and 'kind' in values:
+            from supplies import dependencies
+            mechanics=self.project['required_mechanics']
+            updated=dependencies(mechanics,[{'commands':[dict(command,**values)]}],self.project.get('supply_pools',[]))
+            if updated!=mechanics:changes.append((self.project,'required_mechanics',mechanics,updated))
         self.commit(changes)
 
     def replace_routes(self, entry, missions):
@@ -124,8 +129,10 @@ class Document:
             from mission import validate as validate_encounter
             array(programs,kind,128)
             for program in programs:validate_encounter(program)
-            if any(c['op']=='spawn-pickup' for p in programs for c in p['commands']):
-                if not any(m in updated for m in ('ex-bomb-collector','ex-player-pickups')):updated.append('ex-bomb-collector')
+        if kind in ('map_programs','supply_pools'):
+            from supplies import dependencies
+            updated=dependencies(updated,programs if kind=='map_programs' else self.project.get('map_programs',[]),
+                                 programs if kind=='supply_pools' else self.project.get('supply_pools',[]))
         self.commit([(self.project, 'required_mechanics', mechanics, updated),
                      (self.project, kind, old, copy.deepcopy(programs))])
 
@@ -319,7 +326,9 @@ class Editor:
         if field=='field':
             from mission import BRANCH_FIELDS
             return list(BRANCH_FIELDS), True
-        if field=='kind':return ['bomb','none'],True
+        if field=='kind':
+            from supplies import KINDS
+            return list(KINDS),True
         if field=='dialogue':
             return [line['id'] for line in project.get('dialogue',[])], True
         if field=='channel':
@@ -633,7 +642,7 @@ class Editor:
         if kind=='enemy_pools':
             help_text='Define complete model/behavior variants and explicit encounter/actor targets. Only ordinary spawns are eligible; bosses stay separate. Load enemy-pools.json for the example stage, then use Seeded variation to select enemies. Compile and playtest every variant.'
         if kind=='supply_pools':
-            help_text='Bind typed supply slots by encounter/actor ID. min_count and max_count bound how many bombs the seed places across those slots. Disabled slots keep their IDs and travel delays. Counts describe opportunities, not guaranteed inventory gains. Use Seeded variation to choose supplies.'
+            help_text='Bind typed supply slots by encounter/actor ID. min_count and max_count bound how many supplies the seed places across those slots. Optional kinds selects bomb, laser and/or wireframe; omit it for legacy bomb-only choices. Disabled slots keep their IDs and travel delays. Counts describe opportunities, not guaranteed inventory gains. Use Seeded variation to choose supplies.'
         original=copy.deepcopy(self.doc.project.get(kind,[]))
         ttk.Label(dialog,text=help_text,wraplength=720,padding=10).pack(fill='x')
         text = self.tk.Text(dialog, wrap='none', undo=True)

@@ -462,7 +462,7 @@ class CommandDraftTests(unittest.TestCase):
         self.assertEqual(doc.project['map_programs'][0]['commands'][0]['kind'],'none')
         changed=copy.deepcopy(doc.project)
         with self.assertRaisesRegex(ProjectError,'unsupported pickup kind'):
-            doc.change_encounter('encounter','supply',{'kind':'laser'})
+            doc.change_encounter('encounter','supply',{'kind':'health'})
         self.assertEqual(doc.project,changed)
         doc.undo();doc.undo();self.assertEqual(doc.project,before)
 
@@ -494,6 +494,28 @@ class CommandDraftTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError,'adapter unavailable: ex-bomb-collector'):
             doc.replace_programs([p],'map_programs')
         self.assertEqual(doc.project,original);self.assertFalse(doc.undo_stack)
+
+    def test_upgrade_dependencies_are_atomic_for_inline_draft_and_pool_edits(self):
+        from step_editor import CommandDraft,new_command
+        from campaign_mission_tests import example
+        doc=Document(fixture());p=example()
+        p['commands']=[dict(id='supply',op='spawn-pickup',kind='bomb',x=0,y=0,z=0,delay=0)]
+        doc.replace_programs([p],'map_programs');before=copy.deepcopy(doc.project)
+        doc.change_encounter('encounter','supply',{'kind':'laser'})
+        self.assertIn('ex-player-pickups',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
+        draft=CommandDraft(doc,'map_programs','encounter')
+        draft.update(0,dict(draft.commands[0],kind='wireframe'));draft.apply()
+        self.assertIn('ex-player-pickups',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
+        pools=[dict(id='mixed',min_count=0,max_count=1,kinds=['bomb','laser','wireframe'],
+                    targets=[dict(encounter='encounter',actor='supply')])]
+        doc.replace_programs(pools,'supply_pools')
+        self.assertIn('ex-player-pickups',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
+        p['commands'][0]['kind']='laser';doc.replace_programs([p],'map_programs')
+        self.assertIn('ex-player-pickups',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,8 +5,8 @@ previously pinned EX source. The bomb fixture establishes P1 collection and
 exposes a P2 collection failure in unmodified EX; the opt-in repair below now
 passes both collectors. Seeded supply pools now select reviewed bomb/none slots
 within authored opportunity counts. Laser/wireframe now have opt-in collector
-repairs and isolated runtime coverage below; they remain outside typed supply
-choices pending the broader upgrade interaction/lifecycle checks.
+repairs and runtime coverage below. Typed laser/wireframe supplies and mixed
+supply pools are now available with the reviewed native policies.
 
 ## Checked inputs
 
@@ -707,3 +707,36 @@ nondefault-weapon upgrades. These are documented native semantics, not new gates
 requiring an exhaustive combination matrix before the typed feature can ship.
 Use stable typed slots and bounded authored opportunities; randomizer counts are
 not a guarantee of player inventory or balanced campaign difficulty.
+
+
+## Typed upgrades and mixed supply pools
+
+Typed laser and wireframe now compile through the reviewed native bindings and
+require ex-player-pickups. Both editors add that dependency atomically, including
+inspector changes, step drafts, bulk imports and supply pool edits. Undo restores
+the previous document and mechanics. Original still rejects EX capabilities.
+Recipe 14 exposes --supply laser|wireframe; previous bomb/none packs are unchanged.
+
+Pools optionally specify kinds (nonempty unique bomb/laser/wireframe values).
+Enabled target selection and count bounds keep their existing choice keys;
+a separate per-target draw selects a canonical sorted kind. Kinds and target
+reordering cannot change selections. Mixed pools require the identity adapter
+even when their current slots are none. Explicit-kind generation uses metadata
+version 5; omitted kinds preserves version-4 behavior and prior output bytes.
+
+All 16 suites pass, including typed/native compilation parity, missing dependency
+rejection, atomic editor undo and bounded mixed choices across 32 seeds. A hidden
+Tk check exercised both upgrade choices, undo/redo and source-file preservation.
+The prior seed-2/42 projects and packs reproduce exactly, as do the previous raw
+and repaired bomb/laser/wireframe examples.
+
+Real typed laser/wireframe packs are byte-identical to their same-ID native-spawn
+counterparts (1262/1266 bytes). From a mixed one-slot pool, seed 2 selected laser
+and seed 0 selected wireframe. P2 collects at tick 559 and clears at 645/650,
+checksums c2cffb2972b9238a / 72c6935f11ab3ac9. These new runs establish generated
+content execution; prior native replay/renderer coverage remains documented above.
+No additional renderer or broad seed-playability claim is made.
+
+Receipts: typed-upgrades/receipt.json, editor-receipt.json, laser.log, wireframe.log,
+source/generated project JSON and reports, plus typed-upgrades-check.log and
+upgrade-compile-receipt.json under the validation root. Tests ran hidden/silent.

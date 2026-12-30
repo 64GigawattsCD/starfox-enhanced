@@ -197,15 +197,16 @@ EX encounters support a stable supply slot with the following command:
 {"id":"supply-item","op":"spawn-pickup","kind":"bomb","x":0,"y":-150,"z":1600,"delay":0}
 ```
 
-The supported kinds are bomb and none. Bomb lowers to the reviewed ITEM_5 /
-ITEM5_ISTRAT bindings; authors do not pair an arbitrary shape with a pickup
-strategy. None emits no spawn but preserves the command ID, coordinates and
+Supported kinds are bomb, laser, wireframe and none. Bomb uses ITEM_5 /
+ITEM5_ISTRAT, laser uses ITEM_7 / ITEM7_ISTRAT, and wireframe uses ITEM_6 /
+ITEM6_ISTRAT. Authors do not pair an arbitrary shape with a pickup strategy. None emits no spawn but preserves the command ID, coordinates and
 post-command travel delay. A positive delay still emits the native distance wait;
 zero delay adds no wait. Native continuation, boss objectives and other commands
 retain their normal compilation rules. Other kinds and extra native-binding
 operands are rejected.
 
-Both kinds require ex-bomb-collector or ex-player-pickups, including the pinned
+Bomb and none require ex-bomb-collector or ex-player-pickups. Laser and wireframe
+require ex-player-pickups so transformed P2 remains eligible, including the pinned
 layout and checked native lookup repair. This is an EX-only command. The repair applies to native
 bomb pickups throughout the selected pack; disabling one typed slot does not
 remove that dependency. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for shared
@@ -220,8 +221,10 @@ adding the older adapter. ex-player-pickups replaces the bomb, laser, wireframe
 and wireframe P2 model lookups with active-player identity checks, independent of
 ship shape. It takes precedence over the three older collector capabilities when
 both are declared, emitting each repaired region once. Existing projects without
-it retain their previous pack bytes. This capability does not add typed laser or
-wireframe kinds; see the pickup audit for the tested sequences and remaining gates.
+it retain their previous pack bytes. Choosing laser/wireframe through the inspector,
+step editor, encounter import or a supply pool adds this dependency atomically.
+Laser follows native shared progression and P1 wing-repair precedence; wireframe
+refreshes P1 and a living P2. See the pickup audit for exact native reward policies.
 Unknown kinds roll back without changing the document. Edit steps opens on the
 selected command. Existing seeded placement varies supply X/Y with stable IDs,
 independently of whether its kind is bomb or none. Supply choice pools below add
@@ -786,7 +789,11 @@ zero or all slots. A project can contain up to 128 supply pools.
 Enable `--supply-choices` or its Seeded variation checkbox. For each pool the
 generator draws a count within the bounds, sorts targets by encounter/actor ID,
 then deterministically shuffles their indices and enables that many slots.
-Selected slots become bomb; others become none. IDs, coordinates, travel delays
+Selected slots use an optional pool kinds array; omitted kinds retains bomb-only
+behavior. For example, "kinds":["bomb","laser","wireframe"] allows all reviewed
+supplies. The array must be nonempty, unique and exclude none. Allowing an upgrade
+requires ex-player-pickups even if current slots are disabled. The generator sorts
+kinds and draws separately for each enabled target; disabled slots become none. IDs, coordinates, travel delays
 and command order stay intact. The existing placement option independently
 adjusts X/Y. Reordering pool/target arrays does not change the choices, and
 enemy, timing, placement and route options use independent choice keys.
@@ -799,10 +806,12 @@ is not guaranteed, and shared rewards, caps and inactive-player counters remain
 native behavior described in the pickup audit. These are opportunity counts,
 not a difficulty calibration or guaranteed bomb inventory.
 
-Supply options use generation metadata version 4. Options include supply_choices
+Legacy supply options retain generation metadata version 4. Generation with an
+explicit kinds array and supply_choices enabled uses version 5. Options include supply_choices
 and enemy_choices booleans; omitted enemy_choices is normalized to false for a
 supply-only request. The version-1 draw algorithm remains unchanged, with separate
-supply-pool count/order keys. Version 1–3 projects and reports reproduce unchanged.
+supply-pool count/order keys and separate per-target kind keys. Version 1–4
+projects and their previous choices remain supported and unchanged.
 The report adds supply_selections (pool/encounter/actor/kind) and supply_budgets
 (pool/minimum/maximum/placed/slots). Pool definitions remain editable in the output;
 compilation emits only the selected native content, with no new pack format.
@@ -813,5 +822,6 @@ a referenced slot requires repairing its pool first. Stale drafts cannot overwri
 pool changes. Seeded variation displays every selected kind and count against
 its limits. Changing settings invalidates the review and save action. Saving
 creates a separate project/report and leaves the open authoring source unchanged.
-Recipe 13 --supply bomb --supply-pools supplies the reviewed example. Other pickup
-types and broader campaign balance/playability remain outside this adapter.
+Recipe 14 --supply bomb|laser|wireframe|none adds a typed slot. With --supply-pools,
+laser/wireframe recipes add a single-kind pool; edit kinds for mixed choices.
+Broader campaign balance/playability remains separate from these opportunity limits.

@@ -161,8 +161,9 @@ class CommandDraft:
         capability='native-path-program' if self.kind=='programs' else 'native-map-program'
         mechanics=list(project['required_mechanics'])
         if self.programs and capability not in mechanics:mechanics.append(capability)
-        if self.kind=='map_programs' and any(c.get('op')=='spawn-pickup' for p in self.programs for c in p['commands']):
-            if not any(m in mechanics for m in ('ex-bomb-collector','ex-player-pickups')):mechanics.append('ex-bomb-collector')
+        if self.kind=='map_programs':
+            from supplies import dependencies
+            mechanics=dependencies(mechanics,self.programs,self.supplies)
         if mechanics!=project['required_mechanics']:
             changes.append((project,'required_mechanics',project['required_mechanics'],mechanics))
         self.document.commit(changes)

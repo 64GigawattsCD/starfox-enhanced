@@ -924,3 +924,18 @@ The next implementation step is typed laser/wireframe compilation, automatic
 identity-adapter dependency in both editors, and reproducible supply-pool choices.
 Natural damage variation and nondefault-weapon tuning remain documented limits,
 not a reason to repeat the completed pickup matrix.
+
+
+### Typed upgrades and mixed supply generation
+
+Laser/wireframe are now first-class typed supplies with automatic identity-adapter
+dependencies and atomic undo in both authoring interfaces. Supply pools accept an
+optional kinds array and choose kinds reproducibly within their existing enabled
+slot bounds. Explicit kinds use generation metadata 5; legacy bomb-only pools
+retain their exact version-4 outputs. Recipe 14 creates either upgrade type.
+
+All 16 suites pass, and hidden editor checks verify both choices and undo/redo.
+Real typed packs match native-spawn equivalents byte-for-byte; generated laser
+and wireframe packs collect with P2 and clear the boss. Prior example/seeded packs
+remain exact. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for evidence and the
+native resource semantics. Campaign difficulty calibration remains separate.

@@ -86,7 +86,8 @@ def validate(program):
             integer(command[axis],-32768,32767,command['id']+'.'+axis)
         integer(command['delay'],0,32767,command['id']+'.delay')
         if op=='spawn-pickup':
-            require(command['kind'] in ('bomb','none'),command['id'],'unsupported pickup kind; choose bomb or none')
+            from supplies import KINDS
+            require(command['kind'] in KINDS,command['id'],'unsupported pickup kind; choose '+', '.join(KINDS))
             continue
         for name in ('shape', 'strategy' if op=='spawn-native' else 'path'):
             require(type(command[name]) is str and SYMBOL.fullmatch(command[name]), command['id'],
@@ -133,8 +134,8 @@ def assemble(program, project, image, symbols):
         return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
         if command['op']=='spawn-pickup':
-            require(any(m in project.get('required_mechanics',[]) for m in ('ex-bomb-collector','ex-player-pickups')),command['id'],
-                    'typed pickups require ex-bomb-collector or ex-player-pickups')
+            from supplies import require_adapter, BINDINGS
+            require_adapter(project.get('required_mechanics',[]),command['kind'],command['id'])
             if command['kind']=='none':
                 if command['delay']:
                     emit(18);emit(command['delay'],2)
@@ -142,8 +143,9 @@ def assemble(program, project, image, symbols):
             # Lower the reviewed type to native bindings without changing the
             # source command or allowing model/strategy mismatches. A disabled
             # supply retains its stable ID and travel delay in the project.
+            shape,strategy=BINDINGS[command['kind']]
             command={key:value for key,value in command.items() if key!='kind'}
-            command.update(op='spawn-native',shape='ITEM_5',strategy='ITEM5_ISTRAT')
+            command.update(op='spawn-native',shape=shape,strategy=strategy)
         if command['op']=='wait-boss-components':
             marker=symbol('MAPVAR4')
             require(0<=marker<0x1fff,command['id'],'component signals must bind native low WRAM')

@@ -37,6 +37,22 @@ class MissionTests(unittest.TestCase):
         self.assertEqual(typed,mission.assemble(p,project,IMAGE,symbols))
         self.assertEqual(p,before)
 
+    def test_typed_upgrades_match_native_and_require_identity_adapter(self):
+        import copy
+        from supplies import BINDINGS
+        for kind in ('laser','wireframe'):
+            p=example();p['commands']=[dict(id='supply',op='spawn-pickup',kind=kind,x=10,y=-150,z=1600,delay=777)]
+            before=copy.deepcopy(p);shape,strategy=BINDINGS[kind]
+            symbols=dict(SYMBOLS,**{shape:[0x1234],strategy:[0x028000]})
+            project=dict(PROJECT,required_mechanics=['ex-player-pickups'])
+            typed=mission.assemble(p,project,IMAGE,symbols)
+            raw=copy.deepcopy(p);raw['commands'][0].pop('kind')
+            raw['commands'][0].update(op='spawn-native',shape=shape,strategy=strategy)
+            self.assertEqual(typed,mission.assemble(raw,project,IMAGE,symbols));self.assertEqual(p,before)
+            project['required_mechanics']=['ex-'+kind+'-collector']
+            with self.assertRaisesRegex(ProjectError,'require ex-player-pickups'):
+                mission.assemble(p,project,IMAGE,symbols)
+
     def test_disabled_supply_preserves_delay_and_continuation(self):
         p=example()
         for delay in (0,777):
@@ -51,7 +67,7 @@ class MissionTests(unittest.TestCase):
         p['commands']=[dict(id='supply',op='spawn-pickup',kind='bomb',x=0,y=0,z=0,delay=0)]
         with self.assertRaisesRegex(ProjectError,'require ex-bomb-collector'):
             mission.assemble(p,PROJECT,IMAGE,SYMBOLS)
-        for kind in ('laser','health',None,False):
+        for kind in ('health','invalid',None,False):
             p['commands'][0]['kind']=kind
             with self.subTest(kind=kind),self.assertRaisesRegex(ProjectError,'unsupported pickup kind'):
                 mission.validate(p)

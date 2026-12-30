@@ -1,4 +1,4 @@
-"""Bounded placement opportunities for reviewed typed bomb supplies."""
+"""Bounded placement opportunities for reviewed native supplies."""
 from project import obj,array,ident,integer,require
 
 def validate_pools(project):
@@ -7,7 +7,14 @@ def validate_pools(project):
     encounters={p['id']:p for p in project.get('map_programs',[])}
     ids=set();bound=set()
     for pool in pools:
-        obj(pool,'id min_count max_count targets','supply pool')
+        obj(pool,'id min_count max_count targets'+(' kinds' if isinstance(pool,dict) and 'kinds' in pool else ''),'supply pool')
+        if 'kinds' in pool:
+            from supplies import BINDINGS, require_adapter
+            array(pool['kinds'],'supply pool.kinds',len(BINDINGS))
+            require(pool['kinds'] and all(type(k) is str and k in BINDINGS for k in pool['kinds']),
+                    'supply pool.kinds','choose bomb, laser or wireframe')
+            require(len(set(pool['kinds']))==len(pool['kinds']),'supply pool.kinds','duplicate supply kind')
+            for kind in pool['kinds']:require_adapter(project['required_mechanics'],kind,'supply pool.kinds')
         ident(pool['id'],'supply pool.id')
         require(pool['id'] not in ids,pool['id'],'duplicate supply pool ID');ids.add(pool['id'])
         array(pool['targets'],pool['id']+'.targets',512)

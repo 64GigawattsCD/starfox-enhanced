@@ -153,8 +153,10 @@ restoration of both shields. Repeated wireframe collection now passes for either
 player; deliberate laser/wireframe misses preserve upgrade state and clear the
 boss. P1 upgrade collection also passes during P2 death delay and after removal,
 with matching stalled replay and no ghost player. Native laser/wireframe policy
-is now reviewed; typed compiler/editor/randomizer integration is next. Natural
-contact variation and nondefault weapon behavior remain documented limits.
+is reviewed and implemented in typed compiler/editor supplies. Mixed supply
+pools now select bomb/laser/wireframe kinds within authored opportunity bounds,
+with automatic identity-adapter dependencies and exact legacy seed compatibility.
+Natural contact variation and nondefault weapon behavior remain documented limits.
 Calibrated campaign resource balance and broader generated-campaign playability
 remain open.
 
