@@ -1414,3 +1414,14 @@ passes. Receipts are arena-interior-baseline.log and arena-interior-runtime-buil
 This API is not connected to gameplay yet; see the ordered integration and
 acceptance requirements in WALKER-INTERIOR-DESIGN.md. No runtime visual claim
 is made, and no extra gameplay batch was run for unused query code.
+
+The interior response helper now sweeps/slides a clearance body, records its
+actual path and returns blocked axes. It handles up to three axis constraints
+without drift or silent depenetration. A reproduced subpixel corner-cutting
+case led to validating the entire approach to adjacent rounded contact points,
+with a conservative precision_stop if none is clear. Both mirrored regressions,
+180 maze paths, doorway lanes, ceilings and repeated wall pressure pass. The
+full game builds and all 21 baseline suites pass; final receipts are
+arena-slide-runtime-build-final.log and arena-slide-baseline-final.log.
+This remains a simulation helper awaiting pilot-state and persistence wiring;
+no additional runtime gameplay or visual acceptance is claimed.

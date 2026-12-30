@@ -9,7 +9,91 @@ using Point=std::array<std::int32_t,3>;
 Point q(int x,int y,int z){return {x*256,y*256,z*256};}
 void require(bool yes,const char* message){if(!yes)throw std::runtime_error(message);}
 template<class F> void rejects(F f){bool bad=false;try{f();}catch(const std::invalid_argument&){bad=true;}require(bad,"invalid interior accepted");}
+void movement_checks() {
+    const auto body=q(24,24,24);
+    ArenaInterior room{{{1,{0,-1000,-1000},{1,1000,1000}}}};
+    const auto start=q(-100,-24,-50),desired=q(100,-24,200);
+    const auto slide=room.move(start,desired,body);
+    require(slide.position==q(-24,-24,200) && slide.blocked==std::array<bool,3>{true,false,false},
+        "wall slide discarded tangential travel");
+    require(slide.path_size==2 && slide.path[0]==q(-24,-24,45) && slide.path[1]==slide.position,
+        "wall slide did not retain its actual path");
+    const auto away=room.move(slide.position,q(-50,-24,250),body);
+    require(away.position==q(-50,-24,250) && away.blocked==std::array<bool,3>{},"contact persisted after moving away");
+    const auto along=room.move(slide.position,q(-24,-24,300),body);
+    require(along.position==q(-24,-24,300) && along.blocked==std::array<bool,3>{},"body stuck while moving along wall");
+    room.solids.push_back({2,{-1000,-1000,100},{1000,1000,101}});
+    const auto corner=room.move(start,desired,body);
+    require(corner.position==q(-24,-24,76) && corner.blocked==std::array<bool,3>{true,false,true},
+        "second wall failed to stop tangential motion");
+    room.solids.push_back({3,{-1000,-160,-1000},{1000,-128,1000}});
+    const auto ceiling=room.move(q(-100,-24,-100),q(100,-200,200),body);
+    require(ceiling.position==q(-24,-104,76) && ceiling.blocked==std::array<bool,3>{true,true,true},
+        "three-axis response entered a ceiling or corner");
+    const auto unchanged=room;
+    std::reverse(room.solids.begin(),room.solids.end());
+    require(room.move(q(-100,-24,-100),q(100,-200,200),body)==ceiling,"solid reorder changed movement path");
+    rejects([&]{static_cast<void>(room.move(q(0,-24,0),q(-100,-24,0),body));});
+    const auto still=room.move(start,start,body);
+    require(still.position==start && still.path_size==1 && still.blocked==std::array<bool,3>{},"stationary body acquired motion");
+    require(ArenaInterior{}.move(start,desired,body).position==desired,"empty room changed movement");
+    ArenaInterior tied{{{8,{0,-1000,-1000},{1,1000,1000}},
+        {4,{-1000,0,-1000},{1000,1,1000}},{12,{-1000,-1000,0},{1000,1000,1}}}};
+    const auto tie=tied.move(q(-100,-100,-100),q(100,100,100));
+    require(tie.position==q(0,0,0) && tie.blocked==std::array<bool,3>{true,true,true} && tie.path_size<=4,
+        "equal-time surfaces did not terminate at their corner");
+    // Both independent lanes retain full travel through the walker doorway.
+    ArenaInterior door{{{1,{-512,-256,100},{-32,0,116}},
+        {2,{32,-256,100},{512,0,116}},{3,{-32,-256,100},{32,-80,116}}}};
+    const auto p1=door.move(q(-4,-24,0),q(-4,-24,200),body);
+    const auto p2=door.move(q(4,-24,200),q(4,-24,0),body);
+    require(p1.position==q(-4,-24,200) && p2.position==q(4,-24,0),"two doorway lanes obstructed each other");
+    require(door.move(q(0,-128,0),q(0,-128,200),body).position==q(0,-128,76),"low lintel admitted flight-height movement");
+    // Check each returned polyline segment, not just its free endpoint: an
+    // endpoint-only check could miss a path tunneling through a pillar.
+    ArenaInterior maze{{{10,{-200,-256,-300},{-160,0,300}},
+        {11,{100,-256,-500},{140,0,200}},{12,{-400,-256,400},{500,0,440}},
+        {13,{300,-256,-200},{340,0,500}}}};
+    for(int i=0;i<180;++i) {
+        const auto from=q(-800,-24,-800),to=q(-500+(i*137)%1400,-24,-600+(i*193)%1500);
+        const auto moved=maze.move(from,to,body);
+        require(moved.path_size>=1 && moved.path_size<=4 && moved.path[moved.path_size-1]==moved.position,
+            "invalid bounded movement path");
+        auto point=from;
+        for(unsigned n=0;n<moved.path_size;++n) {
+            require(!maze.sweep(point,moved.path[n],body,ArenaContactMode::enter),"movement path crossed a solid");
+            point=moved.path[n];
+        }
+        auto reversed=maze;std::reverse(reversed.solids.begin(),reversed.solids.end());
+        require(reversed.move(from,to,body)==moved,"maze storage order changed collision response");
+    }
+    // The exact diagonal clears this corner by a fraction of one Q8 unit.
+    // Rounding the later contact toward the start can bend its stored segment
+    // through the earlier box, even though the rounded endpoint is outside.
+    for(int sign:{1,-1}) {
+        ArenaInterior narrow=sign==1?ArenaInterior{{{1,{5,-100,-100},{6,100,100}},
+            {2,{4,-100,-100},{5,4,100}}}}:ArenaInterior{{{1,{-6,-100,-100},{-5,100,100}},
+            {2,{-5,-4,-100},{-4,100,100}}}};
+        Point origin{0,-sign,0},target{sign*2560,sign*2562,0};
+        const auto moved=narrow.move(origin,target);
+        auto point=origin;
+        for(unsigned n=0;n<moved.path_size;++n) {
+            require(!narrow.sweep(point,moved.path[n],{},ArenaContactMode::enter),"rounded contact path cut through a nearby corner");
+            point=moved.path[n];
+        }
+        require(moved.position==Point{sign*1280,sign*2562,0},"near-corner rounding lost safe sliding travel");
+    }
+    // Repeated small moves preserve wall clearance without epsilon drift.
+    auto position=q(-30,-24,-500);
+    for(unsigned step=0;step<1000;++step) {
+        auto target=position;target[0]+=2*256;target[2]+=100;
+        position=unchanged.move(position,target,body).position;
+        require(position[0]<=-24*256 && !unchanged.sweep(position,position,body,ArenaContactMode::enter),
+            "repeated wall pressure drifted inside geometry");
+    }
+}
 void checks() {
+    movement_checks();
     ArenaInterior wall{{{7,{0,-256,-100},{1,0,100}}}};
     const auto forward=wall.sweep(q(-100,-24,0),q(100,-24,0));
     require(forward && forward->id==7 && forward->position==q(0,-24,0)

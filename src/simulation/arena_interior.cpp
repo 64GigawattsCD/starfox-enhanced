@@ -71,4 +71,50 @@ std::optional<ArenaSolidContact> ArenaInterior::sweep(
     }
     return best;
 }
+ArenaMotion ArenaInterior::move(std::array<std::int32_t,3> from,
+    std::array<std::int32_t,3> to,std::array<std::int32_t,3> half_extent) const {
+    if(sweep(from,from,half_extent,ArenaContactMode::enter))
+        throw std::invalid_argument("interior movement starts inside a solid");
+    ArenaMotion result;result.position=from;
+    for(unsigned iteration=0;iteration<3;++iteration) {
+        const auto hit=sweep(result.position,to,half_extent,ArenaContactMode::enter);
+        if(!hit) {result.position=to;break;}
+        if(hit->starts_inside)throw std::logic_error("interior slide entered a solid");
+        // The exact contact lies on integer box planes, but rounding its other
+        // coordinates can bend the approach through a different nearby box.
+        // Try the at most eight adjacent lattice points and validate the whole
+        // rounded segment. Never accept a free endpoint with an obstructed path.
+        bool safe=false;
+        for(unsigned mask=0;mask<8;++mask) {
+            auto candidate=hit->position;
+            for(unsigned axis=0;axis<3;++axis) {
+                const auto delta=std::int64_t{to[axis]}-result.position[axis];
+                if((mask&(1U<<axis)) && (delta*hit->numerator)%hit->denominator)
+                    candidate[axis]+=delta>0?1:-1;
+            }
+            if(!sweep(result.position,candidate,half_extent,ArenaContactMode::enter)) {
+                result.position=candidate;safe=true;break;
+            }
+        }
+        if(!safe) {result.precision_stop=true;break;}
+        result.path[result.path_size++]=result.position;
+        bool constrained=false;
+        for(unsigned axis=0;axis<3;++axis)if(hit->normal[axis]) {
+            // A previously blocked axis has zero remaining delta and cannot
+            // be a new entry axis. Every pass therefore consumes a free axis.
+            if(to[axis]!=result.position[axis])constrained=true;
+            result.blocked[axis]=true;to[axis]=result.position[axis];
+        }
+        if(!constrained)throw std::logic_error("interior slide made no constraint progress");
+    }
+    // With three independent axes blocked there can be no remaining movement.
+    // Every accepted contact point and its entire rounded approach have been
+    // validated, including paths near tied/overlapping boxes.
+    if(sweep(result.position,result.position,half_extent,ArenaContactMode::enter))
+        throw std::logic_error("interior movement ended inside a solid");
+    if(!result.path_size || result.path[result.path_size-1]!=result.position)
+        result.path[result.path_size++]=result.position;
+    return result;
+}
+
 }
