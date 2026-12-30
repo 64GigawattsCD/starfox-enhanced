@@ -1,0 +1,83 @@
+{
+  "format_version": 1,
+  "id": "authored-path-boss",
+  "mission": "stage",
+  "target": "MAP1_1B",
+  "resume_record": "record-0313b8",
+  "commands": [
+    {
+      "id": "left-interceptor",
+      "op": "spawn-native",
+      "shape": "ZACO_5",
+      "strategy": "ZACO1L_ISTRAT",
+      "x": -400,
+      "y": -200,
+      "z": -200,
+      "delay": 1600
+    },
+    {
+      "id": "right-interceptor",
+      "op": "spawn-native",
+      "shape": "ZACO_5",
+      "strategy": "ZACO1R_ISTRAT",
+      "x": 400,
+      "y": -200,
+      "z": -200,
+      "delay": 1600
+    },
+    {
+      "id": "left-patrol",
+      "op": "spawn-path",
+      "shape": "ZACO_A",
+      "path": "PATH_PATROL",
+      "x": -600,
+      "y": -250,
+      "z": 2000,
+      "health": 10,
+      "damage": 10,
+      "delay": 1600
+    },
+    {
+      "id": "right-patrol",
+      "op": "spawn-path",
+      "shape": "ZACO_A",
+      "path": "PATH_PATROL",
+      "x": 600,
+      "y": -250,
+      "z": 2000,
+      "health": 10,
+      "damage": 10,
+      "delay": 1600
+    },
+    {
+      "id": "approach-boss",
+      "op": "wait-distance",
+      "distance": 3000
+    },
+    {
+      "id": "authored-boss",
+      "op": "spawn-path-boss",
+      "shape": "BOSS_A_1",
+      "path": "PATH_MINICASTANETLR",
+      "x": 0,
+      "y": -200,
+      "z": 1600,
+      "delay": 1000,
+      "health": 80,
+      "damage": 8
+    },
+    {
+      "id": "defeat-boss",
+      "op": "wait-path-boss",
+      "boss": "authored-boss"
+    },
+    {
+      "id": "end-test",
+      "op": "finish-branch",
+      "field": "players",
+      "equals": 2,
+      "then_exit": 11,
+      "else_exit": 12
+    }
+  ]
+}

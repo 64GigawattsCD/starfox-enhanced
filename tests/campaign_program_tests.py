@@ -21,6 +21,28 @@ SYMBOLS={'LEVEL1_1':[0x8000],'PATHS':[0x8000], 'PATH_TEST':[16], 'PATH_NEXT':[32
 IMAGE=bytes(0x8000)
 
 class ProgramTests(unittest.TestCase):
+    def test_weapon_must_dominate_every_firing_path(self):
+        p=authored();p['commands'].insert(1,{'id':'shoot','op':'fire-forward'})
+        with self.assertRaisesRegex(ProjectError,'initialize a weapon'):program.validate(p)
+        p['commands'].insert(0,{'id':'arm','op':'weapon','name':'relslowelaser'})
+        symbols=dict(SYMBOLS,PATH_NEXT=[64],P_WEAPON=[78],WEAPON_RELSLOWELASER=[20],P_FIRE=[72])
+        _,code=program.assemble(p,IMAGE,symbols)
+        self.assertEqual(code[:2],bytes([78,20]))
+        p['commands'].insert(0,{'id':'skip-arm','op':'if-health-at-most','value':10,'target':'shoot'})
+        with self.assertRaisesRegex(ProjectError,'initialize a weapon'):program.validate(p)
+
+    def test_death_trigger_wraps_program_and_relocates_labels(self):
+        p=authored();p['defeat_signal']=True
+        symbols=dict(SYMBOLS,PATH_NEXT=[64],P_ALWAYS=[96],TRIGGER_WHENDEAD=[12],
+                     AL_SBYTE1=[34],MAPVAR4=[0x1a29],P_SETB=[16],P_EXPORTB=[128],P_RETURN=[88])
+        at,code=program.assemble(p,IMAGE,symbols)
+        self.assertEqual(code,bytes([96,27,0,12,201,246,202,10,203,22,0,
+                                     16,1,34,128,34,0x29,0x1a,88]))
+        symbols['PATH_NEXT']=[32]
+        with self.assertRaisesRegex(ProjectError,'requires 19 bytes'):program.assemble(p,IMAGE,symbols)
+        p['defeat_signal']=False
+        with self.assertRaisesRegex(ProjectError,'must be true'):program.validate(p)
+
     def test_named_steps_resolve_to_native_path_offsets(self):
         at, code=program.assemble(authored(),IMAGE,SYMBOLS)
         self.assertEqual(at,16)
@@ -39,6 +61,9 @@ class ProgramTests(unittest.TestCase):
         at,code=program.assemble(p,IMAGE,symbols)
         self.assertEqual(code[:6],bytes([58,42,0,40,27,0]))
         p['commands'][0]['value']=0
+        with self.assertRaisesRegex(ProjectError,'expected integer'):
+            program.validate(p)
+        p['commands'][0]['value']=128
         with self.assertRaisesRegex(ProjectError,'expected integer'):
             program.validate(p)
 

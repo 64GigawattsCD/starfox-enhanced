@@ -10,6 +10,29 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_authored_boss_weapon_and_signal_contract(self):
+        from campaign_mission_tests import PathBossTests
+        from editor import Editor
+        p=fixture();p['base']['size']=256
+        p['required_mechanics']+=['native-map-program','native-path-program']
+        p['missions'][0]['records'].append({'id':'record-000080','offset':128,'source':'02','fields':[]})
+        encounter,_,_=PathBossTests().fixture()
+        path={'format_version':1,'id':'boss-path','target':'PATH_PATROL','defeat_signal':True,'commands':[
+            {'id':'arm','op':'weapon','name':'relslowelaser'},
+            {'id':'wait','op':'wait','ticks':1},{'id':'loop','op':'jump','target':'wait'}]}
+        p['programs']=[path];p['map_programs']=[encounter]
+        doc=Document(p)
+        self.assertTrue(Editor.path_fields(path['commands'][0])[0]['text'])
+        bad=copy.deepcopy(encounter);bad['commands'][0]['op']='spawn-path'
+        bad['commands'].pop()
+        with self.assertRaisesRegex(ProjectError,'must spawn as authored bosses'):
+            doc.replace_programs([bad],'map_programs')
+        self.assertEqual(doc.project,p)
+        replacement=copy.deepcopy(path);del replacement['defeat_signal']
+        with self.assertRaisesRegex(ProjectError,'defeat_signal'):
+            doc.replace_programs([replacement])
+        self.assertEqual(doc.project,p)
+
     def test_undo_redo_invalid_edit_and_branching_history(self):
         doc = Document(fixture())
         doc.change('stage', 'actor-1', 'x', 20)

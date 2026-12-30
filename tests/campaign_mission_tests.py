@@ -140,6 +140,32 @@ class BranchTests(unittest.TestCase):
         p['commands'][-1]['then_record']='named-record'
         with self.assertRaisesRegex(ProjectError,'imported native map'):mission.assemble(p,project,IMAGE,symbols)
 
+class PathBossTests(unittest.TestCase):
+    def fixture(self):
+        import copy
+        p=example();p['commands'][0]['op']='spawn-path-boss'
+        p['commands'].append({'id':'defeat','op':'wait-path-boss','boss':'enemy'})
+        project=copy.deepcopy(PROJECT)
+        project['programs']=[{'target':'PATH_PATROL','defeat_signal':True}]
+        return p,project,dict(SYMBOLS,MAPVAR4=[0x1a29])
+
+    def test_signal_reset_and_wait_yield_until_native_death(self):
+        p,project,symbols=self.fixture()
+        _,code=mission.assemble(p,project,IMAGE,symbols)
+        self.assertEqual(code[:5],bytes([92,0,0x29,0x1a,0]))
+        at=33
+        self.assertEqual(code[at:at+14],bytes([128,0x29,0x1a,0,1,at+14,0,18,1,0,46,at,0,0]))
+
+    def test_boss_requires_signaled_path_and_matching_serial_objective(self):
+        p,project,symbols=self.fixture();project['programs']=[]
+        with self.assertRaisesRegex(ProjectError,'unique path program'):mission.assemble(p,project,IMAGE,symbols)
+        p,_,_=self.fixture();p['commands'][-1]['op']='wait-native-boss'
+        with self.assertRaisesRegex(ProjectError,'type must match'):mission.validate(p)
+        p,_,_=self.fixture();p['commands'].insert(1,dict(p['commands'][0],id='other'))
+        with self.assertRaisesRegex(ProjectError,'sequential'):mission.validate(p)
+        p,_,_=self.fixture();p['commands'][0]['health']=128
+        with self.assertRaisesRegex(ProjectError,'expected integer'):mission.validate(p)
+
 class FinishTests(unittest.TestCase):
     def fixture(self):
         p,project,symbols=BranchTests().fixture()

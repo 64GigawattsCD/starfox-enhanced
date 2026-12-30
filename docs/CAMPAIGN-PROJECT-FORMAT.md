@@ -134,7 +134,7 @@ layout. See examples/campaign for source examples and their tested scope.
 
 Operations: wait (ticks); velocity (signed value); move-x/y/z and rotate-x/y/z
 (signed delta); jump (target); if-distance-less (distance, target); set-health
-(positive value); if-health-at-most (positive value, target); fire-forward and
+(value 1–127); if-health-at-most (value 1–127, target); weapon (name); fire-forward and
 fire-at-player; collision, relative-to-player and behind-player removal toggles;
 end and remove. Health conditions apply to living objects (1 through threshold);
 native death handling owns zero health. Aimed fire retains source targeting.
@@ -185,7 +185,8 @@ cannot identify overlapping bosses. Assembly uses CHKBOSSDEAD through mapif,
 which yields on false and consumes the defeat flag on true. It neither infers
 victory from disappearance nor writes a victory flag. The native-boss-objective
 example authors the boss spawn and wait, then resumes record-0313b8 for results.
-New custom boss strategies still need a completion adapter and playtesting.
+Authored native path bosses now have a separate death-signal adapter below.
+Arbitrary native strategies still need their own completion adapter and playtesting.
 
 Authored path steps also appear directly under Paths in the editor. Numeric
 operands use validated fields; branch targets use a selector of stable step IDs.
@@ -409,3 +410,40 @@ It does not clear enemies or alter boss health. A supported spawned native boss
 must have its wait-native-boss objective consumed before this command. Other
 encounter goals remain the author's responsibility; this is not a general
 arbitrary-boss objective detector.
+
+### Authored path boss objectives
+
+A path program may declare defeat_signal: true. Compilation installs a native
+WhenDead trigger before its entry and appends a non-yielding callback. That
+callback emits a signal only when native health reaches zero. Path labels are
+relocated around the trigger, and both trigger and callback count toward slot
+capacity. The native explosion/death behavior remains responsible for the actor.
+
+Use spawn-path-boss with the same fields as spawn-path, then wait-path-boss with
+the actor's stable boss ID. The path must resolve to exactly one authored program
+with defeat_signal. Objectives are serial: finish one before spawning the next.
+The adapter reserves the low byte of MAPVAR4 for the encounter, resets it before
+spawn and waits for the death callback. Do not reuse that variable or introduce
+other native callers of the signal path during the encounter. The existing
+native-caller analysis requirement for replaced PATH_ slots still applies.
+Ordinary spawn-path rejects signal paths to avoid competing event producers.
+
+Removing the actor, moving it behind the player or losing it through path failure
+does not satisfy this objective. Such a broken encounter remains incomplete.
+The map wait yields through a one-unit distance wait; it requires forward map
+travel, so stationary/all-range adapters need their own scheduling implementation.
+
+Typed set-health and if-health-at-most use 1–127. Native collision damage skips
+HP with its high bit set; values 128–255 are not ordinary larger health pools.
+spawn-path-boss also requires 1–127. Use an explicit weapon command before fire:
+{"id":"arm","op":"weapon","name":"relslowelaser"}. Every control-flow path
+to fire-forward/fire-at-player must initialize a weapon. Supported names are the
+reviewed native weapon aliases in program.WEAPONS; the editor offers a dropdown.
+A missing weapon previously sent the prototype through an invalid native firing
+path. Existing authored firing programs must add this initialization.
+
+See examples/campaign/two-phase-boss.program.json and
+authored-path-boss.encounter.json for a complete prototype pairing. This validates
+a single damageable actor, two attack phases and lethal-damage completion;
+composite weak points, custom boss meters, richer phase controls and finished
+boss art remain broader authoring work.

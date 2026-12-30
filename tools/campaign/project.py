@@ -200,6 +200,13 @@ def validate(project):
     line_ids={line['id'] for line in lines}
     for program in map_programs:
         for command in program['commands']:
+            if command['op']=='spawn-path-boss':
+                paths=[p for p in programs if p['target']==command['path']]
+                require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],
+                        'authored boss requires a unique path program with defeat_signal')
+            if command['op']=='spawn-path':
+                require(not any(p['target']==command['path'] and p.get('defeat_signal') for p in programs),
+                        command['id'],'defeat signal paths must spawn as authored bosses')
             if command['op']=='say':
                 require(command['dialogue'] in line_ids,command['id'],'unknown dialogue ID')
             if command['op']=='finish-branch':

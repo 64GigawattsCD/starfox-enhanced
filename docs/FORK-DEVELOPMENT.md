@@ -307,3 +307,41 @@ library launches. The LEVEL2_1 route matches all 27 checkpoints through 2606
 and a completed checkpoint at the ending. There are no checkpoint/path dispatch
 errors; selector captures contain 308 title pixels. Local receipts:
 campaign-outcome-desktop-{fade,alternate}/receipt.json.
+
+### Authored two-phase boss and death objective
+
+The path-boss adapter uses native P_ALWAYS/WhenDead, a non-yielding death callback
+and a serialized encounter signal. Source semantics were checked in the pinned
+EX PATHS.ASM/PATHMACS.ASM reference already listed in FORK-DEPENDENCIES.md.
+No external source code was merged. Native removal alone does not signal defeat.
+
+The 47-byte example program in PATH_MINICASTANETLR starts at 120 HP, selects
+a relative slow laser, telegraphs shots with rotation, then changes from 15-tick
+to 8-tick attack waits below 80 HP. The test uses BOSS_A_1 as a placeholder shape.
+Native observations show slow recovery at tick 540, fast windup at 556, fast
+recovery after firing at 564, and health zero/death signal at 590. The routed
+co-op fixture completes at 596: 411 both-alive ticks, 202 independent-input ticks,
+native state 74eb3be6767c50af. No HP or completion state is changed by the pilot.
+
+Software/Vulkan GPU library launches match all six checkpoints through 596
+(state 431ae7f27f378ca3). Both save completed checkpoints, capture gameplay and
+report no checkpoint or path-dispatch errors. Selector captures have 316 title
+pixels. Receipt: campaign-path-boss-desktop/receipt.json in existing local scratch.
+All windows were hidden and audio silent. The 15-test baseline and hidden weapon
+selector edit/undo checks pass.
+
+The removal control despawns the actor alive; after 800 ticks its signal remains
+zero and campaign_complete is false. Its required-clear check fails as expected.
+The first prototype exposed missing weapon initialization (invalid native fire)
+and a later diagnostic confirmed that HP 160 ignores ordinary collision damage.
+The compiler now requires weapon initialization on every firing path and limits
+typed health/phase values to native damageable 1–127. Those failed observations
+are retained locally, not counted as passes. This is a single-actor boss behavior
+prototype, not finished art, a custom boss meter or composite weak points.
+
+A mid-boss save/restore at tick 550 preserves the native trigger heap and ongoing
+phase state. Exact replay still signals death at 590 and clears at 596 with the
+same native checksum. The probe option --observe-path-boss SHAPE is for this
+single-mission authored fixture; it observes health/path changes and the native
+signal, and tests restoration after damage at 80 HP or lower. It never supplies
+a defeat signal. Receipt: campaign-path-boss-state.{csv,err}.

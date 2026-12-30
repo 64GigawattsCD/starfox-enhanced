@@ -22,10 +22,10 @@ def validate(program):
     bosses={}
     completed=set()
     for index,command in enumerate(program['commands']):
-        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss','say','branch-byte','finish-branch'),
+        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','spawn-path-boss','wait-distance','wait-native-boss','wait-path-boss','say','branch-byte','finish-branch'),
                 program['id'],'unsupported encounter operation')
         op=command['op']
-        keys=('id op field equals then_exit else_exit' if op=='finish-branch' else 'id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
+        keys=('id op field equals then_exit else_exit' if op=='finish-branch' else 'id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op in ('wait-native-boss','wait-path-boss') else 'id op distance' if op=='wait-distance'
               else COMMON+(' strategy' if op=='spawn-native' else ' path health damage'))
         obj(command,keys,program['id'])
         ident(command['id'],program['id']+'.actor/step')
@@ -47,14 +47,19 @@ def validate(program):
             ident(command['dialogue'],command['id']+'.dialogue')
             integer(command['channel'],1,2,command['id']+'.channel')
             continue
-        if op=='wait-native-boss':
+        if op in ('wait-native-boss','wait-path-boss'):
             ident(command['boss'],command['id']+'.boss')
             require(command['boss'] in bosses,command['id'],'objective must follow a supported native boss spawn')
+            require((bosses[command['boss']]['op']=='spawn-path-boss')==(op=='wait-path-boss'),
+                    command['id'],'objective type must match its boss spawn')
             require(command['boss'] not in completed,command['id'],'boss completion is consumed only once')
             require(len(bosses)-len(completed)==1,command['id'],'native boss objectives must be sequential')
             completed.add(command['boss'])
             continue
         if op=='spawn-native' and command['strategy']=='BOSS7_ISTRAT':
+            bosses[command['id']]=command
+        if op=='spawn-path-boss':
+            require(len(bosses)==len(completed),command['id'],'authored boss objectives must be sequential')
             bosses[command['id']]=command
         if op=='wait-distance':
             integer(command['distance'],1,32767,command['id']+'.distance')
@@ -65,9 +70,9 @@ def validate(program):
         for name in ('shape', 'strategy' if op=='spawn-native' else 'path'):
             require(type(command[name]) is str and SYMBOL.fullmatch(command[name]), command['id'],
                     'invalid '+name+' symbol')
-        if op=='spawn-path':
+        if op in ('spawn-path','spawn-path-boss'):
             require(command['path'].startswith('PATH_'),command['id'],'path must name an exported PATH_ entry')
-            integer(command['health'],1,255,command['id']+'.health')
+            integer(command['health'],1,127 if op=='spawn-path-boss' else 255,command['id']+'.health')
             integer(command['damage'],0,255,command['id']+'.damage')
     return program
 
@@ -149,6 +154,14 @@ def assemble(program, project, image, symbols):
             emit(44);emit(symbol('CHKBOSSDEAD'),3);emit((at+10)%0x8000,2)
             emit(46);emit(map_pointer(at),3)
             continue
+        if command['op']=='wait-path-boss':
+            marker=symbol('MAPVAR4')
+            require(0<=marker<0x2000,command['id'],'boss signal must bind native low WRAM')
+            at=start+len(code)
+            emit(128);emit(marker,3);emit(1);emit((at+14)%0x8000,2)
+            emit(18);emit(1,2)  # Yield map travel before checking again.
+            emit(46);emit(map_pointer(at),3)
+            continue
         if command['op']=='wait-distance':
             emit(18);emit(command['distance'],2)
             continue
@@ -156,13 +169,20 @@ def assemble(program, project, image, symbols):
         require(shape in shapes,command['id'],'shape is not in the supported native map table')
         strategy=symbol(command['strategy'] if command['op']=='spawn-native' else 'PATH_ISTRAT')
         require(strategy in strategies,command['id'],'strategy is not in the native initializer table')
+        if command['op']=='spawn-path-boss':
+            paths=[p for p in project.get('programs',[]) if p['target']==command['path']]
+            require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],
+                    'authored boss requires a unique path program with defeat_signal')
+            marker=symbol('MAPVAR4')
+            require(0<=marker<0x2000,command['id'],'boss signal must bind native low WRAM')
+            emit(92);emit(0);emit(marker,3)
         # Zero-delay spawn ensures all path/health operands are installed before
         # the native strategy runs; the requested delay follows initialization.
         emit(134);emit(0,2)
         for axis in ('x','y','z'):
             emit(command[axis],2,True)
         emit(shape,2);emit(strategy,3)
-        if command['op']=='spawn-path':
+        if command['op'] in ('spawn-path','spawn-path-boss'):
             path=symbol(command['path'])
             integer(path,0,65535,command['id']+'.path')
             emit(140);emit(path,2)

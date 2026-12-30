@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -35,7 +35,7 @@ int main(int argc, char** argv) try {
     const std::string map = argc > 2 ? argv[2] : "LEVEL1_1";
     const auto max_ticks = argc > 3 ? std::stoul(argv[3]) : 6000UL;
     const auto fps = argc > 4 ? std::stoul(argv[4]) : 60UL;
-    std::string record_path, replay_path, campaign_path;
+    std::string record_path, replay_path, campaign_path, observed_boss_shape;
     bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
     std::uint32_t previous_map_cursor{};
     struct TimedInput {unsigned long tick;unsigned player,buttons;};
@@ -46,6 +46,7 @@ int main(int argc, char** argv) try {
         else if (option == "--pause-check") pause_check = true;
         else if (option == "--stalls") schedule_stalls = true;
         else if (option == "--trace-map") trace_map = true;
+        else if(option=="--observe-path-boss" && index+1<argc) observed_boss_shape=argv[++index];
         else if(option=="--input-at" && index+1<argc) {
             TimedInput press{};char first{},second{};std::istringstream spec{argv[++index]};
             if(!(spec>>press.tick>>first>>press.player>>second>>press.buttons) || !spec.eof()
@@ -126,6 +127,13 @@ int main(int argc, char** argv) try {
             target_strategies[player][part] = address(target_names[player][part]);
     const auto boss_a_turret=address("BOSS_A_1");
     const auto boss_a_cup=address("BOSS_A_6");
+    const auto authored_shape=observed_boss_shape.empty()?0U:address(observed_boss_shape.c_str());
+    if(!observed_boss_shape.empty() && (!campaign_pack || !campaign_pack->route || campaign_pack->route->missions.size()!=1))
+        throw std::runtime_error("Authored boss observation requires a single-mission routed fixture");
+    starfox::simulation::ObjectHandle authored_handle{};
+    std::uint64_t authored_generation{};
+    unsigned authored_health{},authored_path=65536;
+    bool authored_seen{},authored_damage{},authored_defeated{},authored_state_checked{};
     unsigned long ticks{};
     unsigned long both_active_ticks{}, both_alive_ticks{}, independent_input_ticks{};
     std::array<unsigned long, 2> movement_ticks{};
@@ -200,7 +208,7 @@ int main(int argc, char** argv) try {
                         int best=2'000'000;
                         for(const auto handle:game->objects().active_handles()) {
                             const auto& target=game->objects().at(handle);
-                            if((target.shape!=boss_a_turret && target.shape!=boss_a_cup)
+                            if((target.shape!=boss_a_turret && target.shape!=boss_a_cup && (!authored_shape || target.shape!=authored_shape))
                                 || !target.health || target.health==255) continue;
                             const auto flag=[&](unsigned bit){return (target.strategy_flags[bit/8]&(1U<<(bit%8)))!=0;};
                             if(flag(8) || flag(21) || flag(27)) continue;
@@ -314,6 +322,33 @@ int main(int argc, char** argv) try {
                 && game->objects().is_active(p2);
             both_active_ticks += active1 && active2 && p1 != p2;
             const auto meter = game->peek_meter_state();
+            if(authored_shape) {
+                if(!authored_seen) for(const auto handle:game->objects().active_handles()) {
+                    const auto& object=game->objects().at(handle);
+                    if(object.shape!=authored_shape || !object.health || object.health==255) continue;
+                    authored_seen=true;authored_handle=handle;authored_generation=game->objects().generation(handle);
+                    authored_health=object.health;break;
+                }
+                if(authored_seen && game->objects().is_active(authored_handle)
+                    && game->objects().generation(authored_handle)==authored_generation) {
+                    const auto& object=game->objects().at(authored_handle);
+                    const auto path=static_cast<std::uint16_t>(object.scratch_words[1]);
+                    authored_damage|=object.health<authored_health;
+                    if(path!=authored_path || object.health!=authored_health)
+                        std::cerr<<"authored-boss tick="<<ticks<<" hp="<<unsigned(object.health)
+                            <<" path="<<std::hex<<path<<std::dec<<" signal="<<unsigned(byte("MAPVAR4"))<<'\n';
+                    authored_path=path;authored_health=object.health;
+                }
+                authored_defeated|=authored_seen && authored_damage && byte("MAPVAR4")==1;
+                boss_seen|=authored_seen;boss_health_dropped|=authored_damage;boss_defeated|=authored_defeated;
+                if(authored_damage && authored_health>0 && authored_health<=80 && !authored_state_checked) {
+                    const auto saved=game->save_state();
+                    auto restored=game->restored_state(saved);
+                    if(restored->save_state()!=saved) throw std::runtime_error("Authored boss state round-trip mismatch");
+                    game=std::move(restored);authored_state_checked=true;
+                    std::cerr<<"authored-boss state-roundtrip=1 tick="<<ticks<<'\n';
+                }
+            }
             both_alive_ticks += active1 && active2 && p1 != p2
                 && !meter.player_one_dead && game->objects().at(p2).health > 0;
             independent_input_ticks += active1 && active2 && p1 != p2 && held[0] != held[1];
@@ -339,6 +374,8 @@ int main(int argc, char** argv) try {
                 check.alive+=active1 && active2 && !meter.player_one_dead && game->objects().at(p2).health>0;
                 check.independent+=active1 && active2 && held[0]!=held[1];
                 check.boss|=meter.boss_max_health && meter.boss_health;
+                check.boss|=authored_seen;
+                check.defeated|=authored_defeated;
                 check.defeated|=check.boss && previous_boss_health>0 && meter.boss_health==0;
                 check.results|=game->stage_results_state().active;
             }
@@ -394,6 +431,7 @@ int main(int argc, char** argv) try {
     }
     if (require_clear) return both_alive_ticks && independent_input_ticks
         && movement_ticks[0] && movement_ticks[1] && boss_defeated
+        && (!authored_shape || authored_state_checked)
         && (game->campaign_active()?game->campaign_complete():results_seen) ? 0 : 1;
     return both_active_ticks ? 0 : 1;
 } catch (const std::exception& error) {

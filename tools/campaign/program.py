@@ -2,9 +2,14 @@
 from project import require, obj, array, ident, integer
 from native import offset
 
+WEAPONS={name:'WEAPON_'+name.upper() for name in (
+    'slowelaser','relslowelaserhome','relslowelaser','hmissile1','chickhmissile1',
+    'missile1','plasma','shortplasma','hplasma','ovalbeam','ringlaser')}
+
 # Native command templates: opcode export, operand descriptors. Branch operands
 # are resolved to PATHS-relative offsets after instruction layout is fixed.
 OPS = {
+    'weapon': ('P_WEAPON', [('name',1,False)]),
     'set-health': ('P_SETB', [('value', 1, False), ('@AL_HP', 1, False)]),
     'if-health-at-most': ('P_IFBETWEENB', [('@AL_HP', 1, False), ('@0', 1, False), ('value', 1, False), ('target', 2, False)]),
     'wait': ('P_WAIT', [('ticks', 1, False)]),
@@ -30,7 +35,9 @@ OPS = {
 }
 
 def validate(program):
-    obj(program, 'format_version id target commands', 'program')
+    obj(program, 'format_version id target commands'+(' defeat_signal' if type(program) is dict and 'defeat_signal' in program else ''), 'program')
+    if 'defeat_signal' in program:
+        require(program['defeat_signal'] is True,program['id'],'defeat_signal must be true when present')
     require(type(program['format_version']) is int and program['format_version']==1,
             'program', 'unsupported path program version')
     ident(program['id'], 'program.id')
@@ -50,12 +57,16 @@ def validate(program):
         require(command['id'] not in labels, program['id'], 'duplicate step ID')
         labels[command['id']] = index
         if command['op'] in ('set-health', 'if-health-at-most'):
-            integer(command['value'], 1, 255, command['id']+'.value')
+            # Native collision damage skips negative signed-byte HP. Keep
+            # authored health/phase values in the damageable range.
+            integer(command['value'], 1, 127, command['id']+'.value')
         for name, width, signed in operands:
             if name.startswith('@'):
                 continue
             if name == 'target':
                 ident(command[name], command['id']+'.target')
+            elif name == 'name' and command['op']=='weapon':
+                require(type(command[name]) is str and command[name] in WEAPONS,command['id'],'unsupported native weapon')
             else:
                 integer(command[name], -(1 << (8*width-1)) if signed else 0,
                         (1 << (8*width-int(signed)))-1, command['id']+'.'+name)
@@ -76,6 +87,16 @@ def validate(program):
             reached.add(index)
             pending.extend(graph[index])
     require(len(reached)==len(commands), program['id'], 'unreachable authored steps')
+    pending=[(0,False)];visited=set()
+    while pending:
+        index,armed=pending.pop()
+        if (index,armed) in visited:continue
+        visited.add((index,armed))
+        command=commands[index]
+        require(armed or command['op'] not in ('fire-forward','fire-at-player'),
+                command['id'],'every firing path must initialize a weapon')
+        armed=armed or command['op']=='weapon'
+        pending.extend((target,armed) for target in graph[index])
     # Removing positive waits must make the control graph acyclic. Every cycle
     # therefore advances native gameplay time, rather than exhausting the CPU budget.
     yielding = {i for i,c in enumerate(commands) if c['op']=='wait' and c['ticks']>0}
@@ -107,13 +128,22 @@ def assemble(program, image, symbols):
                     for value in values if start<value<=65535]
     require(next_entries, program['target'], 'no following exported path entry bounds this slot')
     limit=min(next_entries)
-    labels, length={}, 0
+    # A native WhenDead trigger signals only lethal damage, never disappearance.
+    # MAPVAR4 is reserved by the serial authored-boss encounter adapter.
+    signaled=program.get('defeat_signal',False)
+    labels, length={}, 4 if signaled else 0
     for command in program['commands']:
         labels[command['id']]=start+length
         length += 1+sum(width for _,width,_ in OPS[command['op']][1])
+    handler=start+length
+    if signaled:
+        length+=8
     require(length<=limit-start and base+start+length<=len(image), program['id'],
             f'program requires {length} bytes; native slot allows {limit-start}')
     code=bytearray()
+    if signaled:
+        trigger=integer(symbol('TRIGGER_WHENDEAD'),12,12,program['id']+'.death trigger')
+        code.extend(bytes([integer(symbol('P_ALWAYS'),0,255,'P_ALWAYS')])+handler.to_bytes(2,'little')+bytes([trigger]))
     for command in program['commands']:
         name,operands=OPS[command['op']]
         opcode=symbol(name)
@@ -124,10 +154,18 @@ def assemble(program, image, symbols):
                 token=field[1:]
                 value=int(token) if token.isdecimal() else symbol(token)
             else:
-                value=labels[command[field]] if field=='target' else command[field]
+                value=(labels[command[field]] if field=='target' else symbol(WEAPONS[command[field]])
+                       if command['op']=='weapon' else command[field])
             integer(value, -(1 << (8*width-1)) if signed else 0,
                     (1 << (8*width-int(signed)))-1, command['id']+'.'+field)
             code.extend(value.to_bytes(width,'little',signed=signed))
+    if signaled:
+        scratch=integer(symbol('AL_SBYTE1'),0,255,'AL_SBYTE1')
+        marker=integer(symbol('MAPVAR4'),0,0x1fff,'MAPVAR4')
+        code.extend(bytes([integer(symbol('P_SETB'),0,255,'P_SETB'),1,scratch,
+                           integer(symbol('P_EXPORTB'),0,255,'P_EXPORTB'),scratch]))
+        code.extend(marker.to_bytes(2,'little'))
+        code.append(integer(symbol('P_RETURN'),0,255,'P_RETURN'))
     return base+start, bytes(code)
 
 def patches(program, image, symbols):

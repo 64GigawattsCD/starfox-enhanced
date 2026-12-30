@@ -280,7 +280,7 @@ class Editor:
     def path_fields(command):
         from program import OPS
         return [{'id':name,'offset':0,'width':width,'signed':signed,'scale':1,
-                 'value':command[name],'text':name=='target'}
+                 'value':command[name],'text':name in ('target','name')}
                 for name,width,signed in OPS[command['op']][1] if not name.startswith('@')]
 
     def populate(self):
@@ -365,6 +365,9 @@ class Editor:
                 value = self.tk.StringVar(value=str(field['value']))
                 choices=([c['id'] for c in record['_program']['commands']]
                          if field.get('text') and record.get('_path') else None)
+                if record.get('_command',{}).get('op')=='weapon' and field['id']=='name':
+                    from program import WEAPONS
+                    choices=list(WEAPONS)
                 if record.get('_command',{}).get('op') in ('branch-byte','finish-branch') and field['id']=='field':
                     from mission import BRANCH_FIELDS
                     choices=list(BRANCH_FIELDS)

@@ -4,14 +4,32 @@
   "target": "PATH_MINICASTANETLR",
   "commands": [
     {
+      "id": "stay-ahead",
+      "op": "relative-to-player-on"
+    },
+    {
+      "id": "keep-boss",
+      "op": "remove-behind-off"
+    },
+    {
+      "id": "hold-position",
+      "op": "velocity",
+      "value": 0
+    },
+    {
+      "id": "arm",
+      "op": "weapon",
+      "name": "relslowelaser"
+    },
+    {
       "id": "initialize",
       "op": "set-health",
-      "value": 80
+      "value": 120
     },
     {
       "id": "slow-attack",
       "op": "if-health-at-most",
-      "value": 40,
+      "value": 80,
       "target": "fast-telegraph"
     },
     {
@@ -22,7 +40,7 @@
     {
       "id": "slow-windup",
       "op": "wait",
-      "ticks": 30
+      "ticks": 15
     },
     {
       "id": "slow-fire",
@@ -31,7 +49,7 @@
     {
       "id": "slow-recover",
       "op": "wait",
-      "ticks": 30
+      "ticks": 15
     },
     {
       "id": "slow-repeat",
@@ -46,7 +64,7 @@
     {
       "id": "fast-windup",
       "op": "wait",
-      "ticks": 15
+      "ticks": 8
     },
     {
       "id": "fast-fire",
@@ -55,12 +73,13 @@
     {
       "id": "fast-recover",
       "op": "wait",
-      "ticks": 15
+      "ticks": 8
     },
     {
       "id": "fast-repeat",
       "op": "jump",
       "target": "fast-telegraph"
     }
-  ]
+  ],
+  "defeat_signal": true
 }
