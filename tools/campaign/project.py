@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "ex-two-player"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "ex-two-player"}}
 
 class ProjectError(ValueError):
     pass
@@ -55,6 +55,8 @@ def validate(project):
         keys += ' programs'
     if 'map_programs' in project:
         keys += ' map_programs'
+    if 'dialogue' in project:
+        keys += ' dialogue'
     obj(project, keys, "project")
     require(project["format_version"] == VERSION and type(project["format_version"]) is int,
             "format_version", "unsupported project version")
@@ -179,12 +181,28 @@ def validate(project):
             require(program['id'] not in program_ids, 'map_programs', 'duplicate program ID')
             program_ids.add(program['id'])
             require(program['mission'] in ids, program['id'], 'unknown mission')
+    lines=project.get('dialogue',[])
+    array(lines,'dialogue',256)
+    if lines:
+        require('native-dialogue' in mechanics,'required_mechanics','dialogue requires native-dialogue')
+        from dialogue import validate as validate_line
+        line_ids=set();bindings=set()
+        for line in lines:
+            validate_line(line)
+            require(line['id'] not in line_ids,line['id'],'duplicate dialogue ID')
+            require((line['table'],line['index']) not in bindings,line['id'],'duplicate radio binding')
+            line_ids.add(line['id']);bindings.add((line['table'],line['index']))
+    line_ids={line['id'] for line in lines}
+    for program in map_programs:
+        for command in program['commands']:
+            if command['op']=='say':
+                require(command['dialogue'] in line_ids,command['id'],'unknown dialogue ID')
     return project
 
 def compile_patches(project, *, allow_programs=False):
     """Return minimal changed runs with expected original bytes; no-op yields []."""
     validate(project)
-    require(allow_programs or not (project.get("programs") or project.get("map_programs")), "programs",
+    require(allow_programs or not (project.get("programs") or project.get("map_programs") or project.get("dialogue")), "programs",
             "authored programs require compilation with the existing asset companion")
     patches = []
     for mission in project["missions"]:

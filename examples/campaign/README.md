@@ -30,3 +30,14 @@ native-boss-objective.encounter.json extends that encounter with an explicit
 BOSS7 spawn and wait-native-boss objective, then resumes record-0313b8. Native
 and desktop two-player validation clears at tick 1752. This reuses the native
 boss behavior; it is not a newly generated boss or a general death callback.
+
+radio-check.dialogue.json provides an original authored radio line bound to EX
+MESSAGES slot 1. Load it through Dialogue, then add a say encounter command
+referring to wingmate-check with channel 1 or 2. The slot inspector reports
+capacity and the preserved native speaker/sound/colour before editing.
+
+radio-patrol.encounter.json supplies a complete encounter prefix with the radio
+trigger, four actors, native BOSS7 and its defeat objective. Load the dialogue
+entry first, then this encounter into a project importing MAP1_1B. Its native
+continuation is record-0313b8. This is a single mission example; route execution
+and arbitrary custom boss completion remain separate adapters.

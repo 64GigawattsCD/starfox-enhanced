@@ -16,6 +16,9 @@ public:
 
     [[nodiscard]] static RomImage load(const std::filesystem::path& path);
 
+    // Presentation metadata travels with the campaign image to every renderer.
+    void mark_authored_dialogue(std::size_t offset, std::string id);
+    [[nodiscard]] std::string_view authored_dialogue_id(std::uint32_t snes_address) const noexcept;
     [[nodiscard]] std::size_t size() const noexcept;
     [[nodiscard]] const std::vector<std::uint8_t>& bytes() const noexcept { return bytes_; }
     [[nodiscard]] std::size_t lorom_offset(std::uint32_t snes_address) const;
@@ -25,6 +28,7 @@ public:
 
 private:
     std::vector<std::uint8_t> bytes_;
+    std::unordered_map<std::size_t,std::string> authored_dialogue_;
 };
 
 class SymbolMap {

@@ -60,6 +60,18 @@ class EditorTests(unittest.TestCase):
         doc.undo()
         self.assertEqual(doc.project,fixture())
 
+    def test_dialogue_edit_dependency_and_undo(self):
+        from campaign_dialogue_tests import project,line
+        p=project();del p['dialogue'];p['required_mechanics'].remove('native-dialogue')
+        doc=Document(p);doc.replace_programs([line()],'dialogue')
+        self.assertIn('native-dialogue',doc.project['required_mechanics'])
+        edited=copy.deepcopy(doc.project)
+        bad=line();bad['text']='bad\ncontrol'
+        with self.assertRaises(ProjectError):doc.replace_programs([bad],'dialogue')
+        self.assertEqual(doc.project,edited)
+        doc.undo();self.assertEqual(doc.project,p)
+        doc.redo();self.assertEqual(doc.project,edited)
+
     def test_direct_path_parameters_and_branch_edits_are_atomic(self):
         from campaign_program_tests import authored
         doc=Document(fixture());doc.replace_programs([authored()])

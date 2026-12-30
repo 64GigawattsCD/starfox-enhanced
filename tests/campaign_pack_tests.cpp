@@ -1,5 +1,6 @@
 #include "starfox/campaign/pack.hpp"
 #include <iostream>
+#include "starfox/assets/rom.hpp"
 
 namespace {
 void check(bool ok) {if(!ok) throw std::runtime_error("campaign pack assertion failed");}
@@ -47,5 +48,29 @@ int main(int argc,char** argv) try {
     auto trailing=bytes;trailing.resize(bytes.size()-4);trailing.push_back(0);
     word(trailing,starfox::assets::crc32(trailing));
     rejected([&]{(void)starfox::campaign::decode(trailing);});
+    const auto version2=[&](std::vector<starfox::campaign::Dialogue> lines) {
+        auto data=bytes;data.resize(data.size()-4);data[7]='2';
+        word(data,static_cast<std::uint32_t>(lines.size()));
+        for(const auto& line:lines) {word(data,line.offset);text(data,line.id);}
+        word(data,starfox::assets::crc32(data));return data;
+    };
+    const auto v2=version2({{2,"radio-check"}});
+    const auto decoded=starfox::campaign::decode(v2);
+    check(decoded.dialogue.size()==1 && decoded.dialogue[0].id=="radio-check" && decoded.dialogue[0].offset==2);
+    for(std::size_t length=0;length<v2.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v2).first(length));});
+    rejected([&]{(void)starfox::campaign::decode(version2({}));});
+    rejected([&]{(void)starfox::campaign::decode(version2({{2,"same"},{3,"same"}}));});
+    rejected([&]{(void)starfox::campaign::decode(version2({{2,"one"},{2,"two"}}));});
+    rejected([&]{(void)starfox::campaign::decode(version2({{8,"outside"}}));});
+    rejected([&]{(void)starfox::campaign::decode(version2({{2,"../bad"}}));});
+    starfox::assets::RomImage rom{std::vector<std::uint8_t>(0x8000)};
+    rom.mark_authored_dialogue(2,"radio-check");
+    check(rom.authored_dialogue_id(0x8002)=="radio-check");
+    check(rom.authored_dialogue_id(0x808002)=="radio-check");
+    check(rom.authored_dialogue_id(2).empty());
+    check(rom.authored_dialogue_id(0x8003).empty());
+    check(rom.authored_dialogue_id(0x1008002).empty());
+    const auto copied=rom;check(copied.authored_dialogue_id(0x8002)=="radio-check");
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

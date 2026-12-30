@@ -240,7 +240,7 @@ void ScaledTextRenderer::draw_projected(const ProjectedFrame& frame,Framebuffer&
 std::vector<std::u32string_view> ScaledTextRenderer::translated_game_text_lines(
     std::uint32_t address, std::int32_t width, std::size_t max_characters) const {
     std::vector<std::u32string_view> lines;
-    if (language_ == 0 || width <= 0) return lines;
+    if (language_ == 0 || width <= 0 || !rom_->authored_dialogue_id(address).empty()) return lines;
     const auto found=dialogue_ids_.find(address);
     auto text=face_data_2_ != 0
         ? localization::translated_ex_dialogue(address,language_)
@@ -282,7 +282,7 @@ void ScaledTextRenderer::draw_game_text(
     // integer zero. The SNES sees open bus in the lower half of a LoROM bank;
     // it does not try to read a string there.
     if ((text_address & 0xffffU) < 0x8000U) return;
-    if (language_ != 0U) {
+    if (language_ != 0U && rom_->authored_dialogue_id(text_address).empty()) {
         const auto found = dialogue_ids_.find(text_address);
         auto translated = face_data_2_ != 0U
             ? localization::translated_ex_dialogue(text_address, language_)

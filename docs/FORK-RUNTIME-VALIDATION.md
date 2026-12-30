@@ -198,3 +198,33 @@ checkpoints, no dispatch errors. Desktop run took 26.39 seconds, hidden/silent.
 Receipt: campaign-boss-objective-desktop/receipt.json in the validation tree.
 This is a single-renderer check; the preceding encounter revision separately
 passed matching software/GPU traces. Baseline passes 11/11 (38 Python cases).
+
+### Authored radio dialogue
+
+SFECPK02 preserves stable dialogue IDs alongside checked native text patches.
+The radio-patrol example places an original radio line, actor waves and BOSS7
+with a native defeat objective. Its 453-byte preview pack contains five patches.
+The adaptive EX probe clears at tick 1380, with 913 both-active/both-alive ticks,
+659 independent-input ticks, P1/P2 movement 488/631, and observed boss damage
+and defeat. Native checksum: 9093b764a88904bf.
+
+Desktop software and GPU replays, both using French language setting 3, clear
+at tick 1380 with all 14 checkpoints equal and checksum d6f2cbd3c069426. Both
+report zero path dispatch errors; runtimes were 14.62 and 18.53 seconds. Receipt:
+campaign-dialogue-desktop/receipt.json under the existing validation tree.
+Original-mode French smoke also exits 0 with a valid capture (1.14 seconds).
+All runs are hidden and silent.
+
+The source-only baseline passes 13/13 tests (46 Python cases plus C++ checks).
+New coverage includes native text bounds and no-op inspection, all four radio
+trigger variants, v1/v2 pack decoding and corruption rejection, copied-image
+metadata, and authored-line localization isolation without suppressing untouched
+translations. Hidden UI checks cover dialogue dialog/direct edits, undo/redo and
+mission/tree identity isolation. Full desktop and probe builds both succeed.
+
+The bounded visual batch captured frames 1000/1250/1500. Frame 1000 visibly
+shows the authored WINGMATE, READY? line; later frames retain French translations
+for untouched dialogue. Images are in campaign-dialogue-visual/frames. This
+1550-frame capture-only run intentionally ends before the recorded clear and
+therefore returns the replay guard error for an incomplete stage. It is visual
+evidence only; the two successful complete runs above establish gameplay clear.

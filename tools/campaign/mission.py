@@ -18,15 +18,19 @@ def validate(program):
     bosses={}
     completed=set()
     for command in program['commands']:
-        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss'),
+        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss','say'),
                 program['id'],'unsupported encounter operation')
         op=command['op']
-        keys=('id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
+        keys=('id op dialogue channel' if op=='say' else 'id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
               else COMMON+(' strategy' if op=='spawn-native' else ' path health damage'))
         obj(command,keys,program['id'])
         ident(command['id'],program['id']+'.actor/step')
         require(command['id'] not in ids,program['id'],'duplicate actor/step ID')
         ids.add(command['id'])
+        if op=='say':
+            ident(command['dialogue'],command['id']+'.dialogue')
+            integer(command['channel'],1,2,command['id']+'.channel')
+            continue
         if op=='wait-native-boss':
             ident(command['boss'],command['id']+'.boss')
             require(command['boss'] in bosses,command['id'],'objective must follow a supported native boss spawn')
@@ -79,6 +83,16 @@ def assemble(program, project, image, symbols):
     def map_pointer(at):
         return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
+        if command['op']=='say':
+            lines={line['id']:line for line in project.get('dialogue',[])}
+            require(command['dialogue'] in lines,command['id'],'unknown dialogue ID')
+            line=lines[command['dialogue']]
+            from dialogue import binding
+            binding(line,image,symbols)
+            emit((130 if line['table']=='MESSAGES' else 142) if command['channel']==1
+                 else (144 if line['table']=='MESSAGES' else 146))
+            emit(line['index'])
+            continue
         if command['op']=='wait-native-boss':
             at=start+len(code)
             # CHKBOSSDEAD consumes the native completion flag. False mapif

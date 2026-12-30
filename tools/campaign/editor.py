@@ -63,6 +63,11 @@ class Document:
                 changes.append((command,key,command[key],value))
         self.commit(changes)
 
+    def change_dialogue(self, line_id, text):
+        line=next(line for line in self.project.get('dialogue',[]) if line['id']==line_id)
+        if line['text']!=text:
+            self.commit([(line,'text',line['text'],text)])
+
     def change_path(self, program_id, command_id, values):
         from program import OPS
         program=next(p for p in self.project.get('programs',[]) if p['id']==program_id)
@@ -77,9 +82,9 @@ class Document:
         self.commit(changes)
 
     def replace_programs(self, programs, kind='programs'):
-        if kind not in ('programs', 'map_programs'):
+        if kind not in ('programs', 'map_programs', 'dialogue'):
             raise ProjectError('Unknown authored program category')
-        capability='native-path-program' if kind=='programs' else 'native-map-program'
+        capability={'programs':'native-path-program','map_programs':'native-map-program','dialogue':'native-dialogue'}[kind]
         old = self.project.get(kind, MISSING)
         if old == programs:
             return
@@ -140,13 +145,14 @@ class Editor:
         ttk.Checkbutton(bar, text='Hidden test', variable=self.hidden).pack(side='left')
         filters = ttk.Frame(window, padding=(8, 0))
         filters.pack(fill='x')
+        ttk.Button(filters, text='Dialogue', command=lambda:self.safe(lambda:self.edit_programs('dialogue'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Encounters', command=lambda:self.safe(lambda:self.edit_programs('map_programs'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Authored paths', command=lambda:self.safe(self.edit_programs)).pack(side='right')
         self.filter_kind = tk.StringVar(value='All')
         self.filter_text = tk.StringVar(value='')
         ttk.Label(filters, text='Show').pack(side='left')
         kinds = ttk.Combobox(filters, state='readonly', width=12, textvariable=self.filter_kind,
-                             values=('All', 'Actors', 'Paths', 'Controls'))
+                             values=('All', 'Actors', 'Paths', 'Controls', 'Dialogue'))
         kinds.pack(side='left', padx=8)
         ttk.Label(filters, text='Find record / field').pack(side='left')
         ttk.Entry(filters, textvariable=self.filter_text, width=32).pack(side='left', padx=8)
@@ -281,7 +287,7 @@ class Editor:
                     self.lookup[key]=(mission,record)
                     self.records.insert(group,'end',iid=key,text=command['id'],values=(command['op'],))
         for program in self.doc.project.get('programs',[]):
-            group='authored-path/'+program['id']
+            group='@paths/'+program['id']
             for command in program['commands']:
                 fields=self.path_fields(command)
                 searchable=program['id']+' '+program['target']+' '+command['id']+' '+command['op']
@@ -293,6 +299,15 @@ class Editor:
                 record={'id':command['id'],'fields':fields,'_program':program,'_command':command,'_path':True}
                 self.lookup[key]=(None,record)
                 self.records.insert(group,'end',iid=key,text=command['id'],values=(command['op'],))
+        for line in self.doc.project.get('dialogue',[]):
+            if self.filter_kind.get() not in ('All','Dialogue') or self.filter_text.get().lower() not in (line['id']+' '+line['text']).lower():
+                continue
+            if not self.records.exists('@dialogue'):
+                self.records.insert('','end',iid='@dialogue',text='Radio dialogue',open=True)
+            key='@dialogue/'+line['id']
+            record={'id':line['id'],'_dialogue':line,'fields':[]}
+            self.lookup[key]=(None,record)
+            self.records.insert('@dialogue','end',iid=key,text=line['id'],values=(line['table']+' #'+str(line['index']),))
         if previous and previous[0] in self.lookup:
             self.records.selection_set(previous[0])
         self.check()
@@ -306,14 +321,16 @@ class Editor:
             child.destroy()
         if self.selected:
             mission, record = self.selected
+            if '_dialogue' in record:
+                record['fields']=[{'id':'text','value':record['_dialogue']['text'],'text':True}]
             if '_command' in record:
                 record['fields']=(self.path_fields if record.get('_path') else self.encounter_fields)(record['_command'])
             for row, field in enumerate(record['fields']):
                 ttk.Label(self.fields, text=field['id']).grid(row=row, column=0, sticky='w')
                 value = self.tk.StringVar(value=str(field['value']))
                 entry = (ttk.Combobox(self.fields, textvariable=value, width=24, state='readonly',
-                         values=[c['id'] for c in record['_program']['commands']]) if field.get('text')
-                         else ttk.Entry(self.fields, textvariable=value, width=16))
+                         values=[c['id'] for c in record['_program']['commands']]) if field.get('text') and record.get('_path')
+                         else ttk.Entry(self.fields, textvariable=value, width=48 if field.get('text') else 16))
                 entry.grid(row=row, column=1, padx=8)
                 action = lambda f=field,v=value:self.safe(lambda:self.edit(f['id'], v.get() if f.get('text') else int(v.get())))
                 ttk.Button(self.fields, text='Apply', command=action).grid(row=row, column=2)
@@ -323,7 +340,9 @@ class Editor:
     def edit(self, field, value):
         if self.selected:
             mission, record = self.selected
-            if record.get('_path'):
+            if '_dialogue' in record:
+                self.doc.change_dialogue(record['id'],value)
+            elif record.get('_path'):
                 self.doc.change_path(record['_program']['id'],record['_command']['id'],{field:value})
             elif '_command' in record:
                 self.doc.change_encounter(record['_program']['id'],record['_command']['id'],{field:value})
@@ -340,6 +359,9 @@ class Editor:
         if not self.selected:
             return
         _, record = self.selected
+        if '_dialogue' in record:
+            self.canvas.create_text(w/2,h/2,text=record['_dialogue']['text'],width=max(100,w-40),fill='white')
+            return
         values = {f['id']:f['value'] for f in record['fields']}
         if 'x' not in values or 'y' not in values:
             self.canvas.create_text(w/2, h/2+24, text='No actor placement — available native fields are below', fill='white')
@@ -379,7 +401,7 @@ class Editor:
     def check(self):
         if self.doc:
             patches = compile_patches(self.doc.project, allow_programs=True)
-            self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} field edits; {len(self.doc.project.get("programs", []))+len(self.doc.project.get("map_programs", []))} authored programs. '
+            self.status.set(f'{self.doc.project["title"]} — valid project; {len(patches)} field edits; {len(self.doc.project.get("programs", []))+len(self.doc.project.get("map_programs", []))} authored programs; {len(self.doc.project.get("dialogue", []))} radio lines. '
                             'Native placement/path preview; route and full encounter authoring are still in development.')
 
     def save(self, save_as=False):
@@ -419,12 +441,14 @@ class Editor:
             return
         from tkinter import ttk, filedialog
         dialog = self.tk.Toplevel(self.window)
-        dialog.title('Authored native paths' if kind=='programs' else 'Authored encounters')
+        dialog.title({'programs':'Authored native paths','map_programs':'Authored encounters','dialogue':'Authored radio dialogue'}[kind])
         dialog.geometry('760x620')
         help_text=('Edit the program array. Steps have stable IDs and typed operations. PATH_ slots bound authored paths; '
                    'branches target step IDs and every loop needs a positive wait.' if kind=='programs' else
                    'Author waves with spawn-native, spawn-path and wait-distance; wait-native-boss gates supported boss completion. Give every actor a stable ID. '
                    'The target map prefix continues at an imported resume_record; compilation checks symbols and available space.')
+        if kind=='dialogue':
+            help_text='Edit dialogue IDs, MESSAGES/MESSAGES2 table, index and text. Printable ASCII must fit the original slot; compilation checks capacity. Say commands trigger IDs on channel 1 or 2. Existing portraits and sounds stay attached to their native slots.'
         ttk.Label(dialog,text=help_text,wraplength=720,padding=10).pack(fill='x')
         text = self.tk.Text(dialog, wrap='none', undo=True)
         text.pack(fill='both', expand=True, padx=10)

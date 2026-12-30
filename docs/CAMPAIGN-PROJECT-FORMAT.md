@@ -193,3 +193,35 @@ Undo/redo restores both values and references after program replacement. This
 includes health thresholds and phase waits; adding/reordering operations remains
 available through the Authored paths dialog. Hidden UI checks exercised a
 two-phase template, numeric edits, undo/redo and branch target selection.
+
+## Native radio dialogue
+
+EX projects may declare native-dialogue and contain a dialogue array. Each line
+has a stable id, a MESSAGES or MESSAGES2 table, a 1-based native index (1–255),
+and printable ASCII text. The compiler verifies the selected table entry, native
+body, terminator and slot capacity. It preserves the speaker, radio sound and
+colour header, writes a terminator and clears the remaining text bytes. It does
+not relocate native text. All native callers of that slot use the replacement.
+Shared/overlapping dialogue bindings and conflicting field edits are rejected.
+
+Inspect a slot and optionally save an editable entry with:
+
+    python tools/campaign/dialogue.py <existing-asset-bundle> MESSAGES 1 --output <local-line.json>
+
+The editor Dialogue dialog loads entries, validates changes and supports undo
+and redo. Final compilation reports capacity errors against the existing assets.
+An encounter command with id, op=say, dialogue=<line-id>, channel=1 or 2 triggers
+that line through the native radio system. Native interruption/timing rules apply.
+Custom portrait/audio assignment, relocated long text and authored translations
+remain future adapters; this implementation preserves the selected native slot.
+
+Packs with dialogue use SFECPK02. The version-1 header and patches are followed
+by a 32-bit dialogue count, then each line's 32-bit image offset (colour byte)
+and length-prefixed stable ID, before the final CRC32. Version-1 packs remain
+supported. IDs and offsets must be unique and in bounds. The image carries this
+metadata to its renderers, which use the authored native text instead of a stale
+built-in translation at that address. Unmodified lines retain localization.
+
+Radio lines also appear under the Dialogue filter for direct text editing and
+a wrapped text preview. Native font/layout and actual portrait presentation are
+verified by launching a pack preview; the editor preview is for text review.

@@ -17,6 +17,7 @@ def main():
     parser.add_argument('--frames', type=int, default=20000)
     parser.add_argument('--renderer', choices=('BOTH', 'SOFTWARE', 'GPU'), default='BOTH')
     parser.add_argument('--effects', action='store_true')
+    parser.add_argument('--language', type=int, choices=range(6), default=0)
     parser.add_argument('--capture-frame', type=int, help='Keep one bounded gameplay capture at this presentation frame')
     parser.add_argument('--reference', type=Path, help='Compare against an existing runtime stderr trace')
     args = parser.parse_args()
@@ -74,6 +75,7 @@ def main():
             'STARFOX_TEST_WINDOW_SIZE': '640x480', 'STARFOX_TEST_RENDERER': renderer,
             'STARFOX_TEST_RENDER_SCALE': '1', 'STARFOX_TEST_PRESENTATION_FPS': '60',
             'STARFOX_TEST_UNPACED': '1', 'STARFOX_TEST_COOP_REPLAY': str(replay),
+            'STARFOX_TEST_LANGUAGE': str(args.language),
             'STARFOX_TEST_TIMING_MODE': 'UNLOCKED', 'STARFOX_TEST_GOD_MODE': '0',
             'STARFOX_CAPTURE_PATH': str(capture), 'SDL_AUDIO_DRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy',
         })
@@ -100,7 +102,7 @@ def main():
         traces.append(trace)
         selected = re.search(r'renderer-picker:.*actual=(\S+)', log)
         actual = selected.group(1) if selected else None
-        result = {'renderer': renderer, 'actual_renderer': actual, 'effects': args.effects, 'exit_code': exit_code, 'capture': capture.is_file(),
+        result = {'renderer': renderer, 'actual_renderer': actual, 'effects': args.effects, 'language': args.language, 'exit_code': exit_code, 'capture': capture.is_file(),
             'stage_clear': 'coop-replay clear=1 two_seen=1' in log,
             'path_dispatch_errors': len(re.findall(r'(?:recovered failed path object|native path cleanup failed|native strategy dispatch failed)', log)),
             'checkpoints': len(trace), 'final': trace[-1] if trace else None,

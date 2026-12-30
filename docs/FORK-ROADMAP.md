@@ -70,9 +70,11 @@ Absence means no suitable implementation was verified in this research, not proo
 
 Implementation direction: [campaign tools design](CAMPAIGN-TOOLS-DESIGN.md).
 
-First implemented slice: [version-1 projects and native placement editor](CAMPAIGN-PROJECT-FORMAT.md).
-No-op and one-coordinate-edit packs both passed the full EX co-op stage replay;
-full encounter authoring and route execution remain open.
+Implemented tools: [native placement, authored paths, encounters, boss objectives and radio dialogue](CAMPAIGN-PROJECT-FORMAT.md).
+No-op and edited packs pass EX co-op stage replays. Bounded authored encounters
+and native boss objectives also clear; custom radio packs match software/GPU
+traces with localized UI. Arbitrary boss completion, full authoring coverage and
+multi-mission route execution remain open.
 
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission runtime preview is verified; authored route/host-encounter adapters remain in the tasks below.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.

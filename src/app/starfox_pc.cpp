@@ -8303,6 +8303,8 @@ int main(int argc, char** argv) {
             auto image=target.rom.bytes();
             starfox::campaign::apply(*campaign_pack,image,embedded_asset_manifest());
             target.rom=starfox::assets::RomImage{std::move(image)};
+            for(const auto& line:campaign_pack->dialogue)
+                target.rom.mark_authored_dialogue(line.offset,line.id);
             initial_map=campaign_pack->start_symbol;
             std::cerr<<"campaign applied patches="<<campaign_pack->patches.size()<<'\n';
 #else

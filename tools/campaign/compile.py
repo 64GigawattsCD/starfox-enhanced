@@ -12,7 +12,7 @@ def encode(project, image, manifest, symbols=None):
     mission = project["missions"][0]
     require(mission["exits"] == {"clear": None}, "exits", "runtime route adapter is not implemented yet")
     base = project["base"]
-    output = bytearray(b"SFECPK01")
+    output = bytearray(b"SFECPK02" if project.get("dialogue") else b"SFECPK01")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     for text in (project["id"], project["title"], mission["start_symbol"]):
@@ -39,6 +39,13 @@ def encode(project, image, manifest, symbols=None):
         from mission import patches as mission_patches
         authored, span = mission_patches(program, project, image, symbols)
         add_program(program, authored, span)
+    dialogue=[]
+    for line in project.get('dialogue',[]):
+        require(symbols is not None,'dialogue','native symbols are required')
+        from dialogue import patches as dialogue_patches
+        authored,span,metadata=dialogue_patches(line,image,symbols)
+        add_program(line,authored,span)
+        dialogue.append(metadata)
     patches.sort(key=lambda p:p['offset'])
     output.extend(struct.pack("<I", len(patches)))
     for patch in patches:
@@ -46,6 +53,12 @@ def encode(project, image, manifest, symbols=None):
         output.extend(struct.pack("<II", patch["offset"], len(expected)))
         output.extend(expected)
         output.extend(replacement)
+    if dialogue:
+        output.extend(struct.pack('<I',len(dialogue)))
+        for line in dialogue:
+            encoded=line['id'].encode('ascii')
+            output.extend(struct.pack('<II',line['offset'],len(encoded)))
+            output.extend(encoded)
     require(len(output)+4 <= 1024*1024, "pack", "compiled pack exceeds 1 MiB")
     output.extend(struct.pack("<I", zlib.crc32(output)))
     return output

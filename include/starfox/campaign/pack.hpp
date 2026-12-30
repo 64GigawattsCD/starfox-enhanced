@@ -16,18 +16,24 @@ struct Patch {
     std::uint32_t offset{};
     std::vector<std::uint8_t> expected, replacement;
 };
+struct Dialogue {
+    std::uint32_t offset{};
+    std::string id;
+};
 struct Pack {
     std::uint32_t manifest{}, base_crc{}, base_size{}, revision{};
     bool ex{};
     std::string id, title, start_symbol;
     std::vector<Patch> patches;
+    std::vector<Dialogue> dialogue;
 };
 
 inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
-    constexpr std::string_view magic = "SFECPK01";
-    if (!std::equal(magic.begin(), magic.end(), data.begin())) fail();
+    constexpr std::string_view magic = "SFECPK0";
+    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]!='1' && data[7]!='2')) fail();
+    const bool version2=data[7]=='2';
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -80,6 +86,19 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         patch.replacement.assign(replacement.begin(),replacement.end());
         previous_end=patch.offset+size;
         pack.patches.push_back(std::move(patch));
+    }
+    if(version2) {
+        const auto lines=u32();
+        if(!lines || lines>256) fail();
+        for(std::uint32_t index=0;index<lines;++index) {
+            Dialogue line;line.offset=u32();line.id=text(64);
+            if(line.offset>=pack.base_size || !lower(line.id.front())
+                || !std::all_of(line.id.begin(),line.id.end(),[&](char c) {
+                    return lower(c)||digit(c)||c=='_'||c=='-';})) fail();
+            if(std::any_of(pack.dialogue.begin(),pack.dialogue.end(),[&](const Dialogue& old) {
+                return old.offset==line.offset || old.id==line.id;})) fail();
+            pack.dialogue.push_back(std::move(line));
+        }
     }
     if (cursor!=data.size()-4) fail();
     return pack;

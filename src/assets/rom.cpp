@@ -38,6 +38,19 @@ RomImage RomImage::load(const std::filesystem::path& path) {
     return RomImage{std::move(bytes)};
 }
 
+void RomImage::mark_authored_dialogue(std::size_t offset, std::string id) {
+    if(offset>=bytes_.size() || id.empty())
+        throw std::invalid_argument{"Invalid authored dialogue metadata"};
+    authored_dialogue_[offset]=std::move(id);
+}
+
+std::string_view RomImage::authored_dialogue_id(std::uint32_t address) const noexcept {
+    if((address&0xffffU)<0x8000U || address>0xffffffU) return {};
+    const auto offset=std::size_t((address>>16U)&0x7fU)*0x8000U+(address&0x7fffU);
+    const auto found=authored_dialogue_.find(offset);
+    return found==authored_dialogue_.end()?std::string_view{}:std::string_view{found->second};
+}
+
 std::size_t RomImage::size() const noexcept {
     return bytes_.size();
 }
