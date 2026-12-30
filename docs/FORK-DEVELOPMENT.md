@@ -80,6 +80,21 @@ cancellation. Receipts are `arena-fire-tap-test.log`, `arena-fire-tap-ctest.log`
 and `arena-fire-tap/receipt.json`; these cover input consumption and the existing
 desktop combat regression without adding campaign or hardware claims.
 
+Rendered lifecycle checks now pass through ordinary controls and enemy/contact
+damage, without forcing health or position. `arena-lifecycle/receipt.json`
+records P1 down/respawn at ticks 207/267 and P2 at 235/295, each consuming one
+reserve and returning at 100 HP. P1's 60 FPS and 120 FPS pause/stall runs match
+events, final state `6ceb41e50a5283fe` and capture. P2 ends at
+`d3270eb9857af641`. Captures show the downed pilot absent with RESPAWNING and
+then restored, while its partner remains active. The shared retry path resets
+the encounter and reproduces fresh-run state `b5541965a5a50967` and capture.
+The full game build and hidden/silent lifecycle batch passed; logs are
+`arena-lifecycle-build.log` and `arena-lifecycle-runtime.log`.
+Live unrecorded sessions now offer R/Start after clear/defeat. The automated
+retry covers the shared reset after clear, not manual button handling or a
+rendered team-defeat retry. Physical hardware, GPU scenes and campaign/saves
+remain open. These receipts supersede the earlier rendered-rejoining limitation.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

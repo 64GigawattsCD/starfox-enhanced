@@ -21,9 +21,9 @@
 namespace starfox::app {
 namespace {
 struct Options {
-    std::filesystem::path assets, replay, record, capture;
-    unsigned ticks{}, fps{60}, pause_at{}, pause_frames{};
-    bool hidden{}, stalls{}, boss{}, require_clear{};
+    std::filesystem::path assets, replay, record, capture, lifecycle_captures;
+    unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{};
+    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -35,7 +35,8 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear] [--fps 20..480] [--capture FILE.bmp] [--stalls] [--pause-at-frame N --pause-frames N]");
+        "[--boss --require-clear] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--retry-on-clear] [--fps 20..480] [--capture FILE.bmp] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
         const std::string_view option=argv[index];
@@ -43,6 +44,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--stalls") options.stalls=true;
         else if (option=="--boss") options.boss=true;
         else if (option=="--require-clear") options.require_clear=true;
+        else if (option=="--retry-on-clear") options.retry_on_clear=true;
         else {
             if (++index>=argc) throw std::invalid_argument("missing arena option value");
             const std::string_view value=argv[index];
@@ -53,12 +55,19 @@ Options parse(int argc,char** argv) {
             else if (option=="--replay") options.replay=value;
             else if (option=="--record") options.record=value;
             else if (option=="--capture") options.capture=value;
+            else if (option=="--lifecycle-captures") options.lifecycle_captures=value;
+            else if (option=="--require-respawn") options.require_respawn=number(value,1,3);
             else throw std::invalid_argument("unknown arena option: "+std::string(option));
         }
     }
     if (!options.replay.empty() && !options.record.empty())
         throw std::invalid_argument("arena replay and recording are mutually exclusive");
     if(options.require_clear && !options.boss) throw std::invalid_argument("arena clear check requires --boss");
+    if((options.require_respawn || !options.lifecycle_captures.empty() || options.retry_on_clear)
+        && (!options.boss || (!options.ticks && options.replay.empty())))
+        throw std::invalid_argument("arena lifecycle/retry checks require a finite boss session");
+    if(options.retry_on_clear && (options.replay.empty() || !options.lifecycle_captures.empty()))
+        throw std::invalid_argument("retry check requires replay and no lifecycle capture directory");
     if (bool(options.pause_at)!=bool(options.pause_frames))
         throw std::invalid_argument("arena scheduled pause needs both options");
     if (options.hidden && !options.ticks && options.replay.empty())
@@ -174,6 +183,10 @@ int run_all_range_desktop(int argc,char** argv) try {
     }
     if(!options.capture.empty() && std::filesystem::exists(options.capture))
         throw std::invalid_argument("arena capture already exists");
+    if(!options.lifecycle_captures.empty()) {
+        if(std::filesystem::exists(options.lifecycle_captures)) throw std::invalid_argument("arena lifecycle directory already exists");
+        std::filesystem::create_directories(options.lifecycle_captures);
+    }
     Surface surface;
     const auto check=[](bool value){if(!value) throw std::runtime_error(SDL_GetError());};
     // No audio initialization: this experimental arena has no authored audio.
@@ -194,10 +207,14 @@ int run_all_range_desktop(int argc,char** argv) try {
     render::Framebuffer split(448,192);
     std::vector<std::uint8_t> rgba;
     bool running=true,paused=false;
-    unsigned frame{},paused_frames{};
+    unsigned frame{},paused_frames{},retries{};
+    std::array<unsigned,2> downs{},respawns{};
+    std::array<bool,4> pending_capture{},captured{};
+    const bool live_retry=options.boss && !options.ticks && replay.empty() && !recording.is_open();
     auto previous=SDL_GetTicksNS();
     while(running) {
         const auto started=SDL_GetTicksNS();
+        bool retry_requested=options.retry_on_clear && combat.state().clear_tick && !retries;
         SDL_Event event;
         while(SDL_PollEvent(&event)) {
             surface.input.note_event(event);
@@ -208,11 +225,21 @@ int run_all_range_desktop(int argc,char** argv) try {
             } else if(event.type==SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 if(event.key.scancode==SDL_SCANCODE_ESCAPE) running=false;
                 if(event.key.scancode==SDL_SCANCODE_P) paused=!paused;
+                if(event.key.scancode==SDL_SCANCODE_R && live_retry
+                    && (combat.state().clear_tick || combat.state().lost)) retry_requested=true;
             } else if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden) paused=true;
         }
         if(!running) break;
         const auto sampled=surface.input.sample(keyboard_buttons());
-        if(replay.empty() && sampled.pause_pressed) paused=!paused;
+        if(replay.empty() && sampled.pause_pressed) {
+            if(live_retry && (combat.state().clear_tick || combat.state().lost)) retry_requested=true;
+            else paused=!paused;
+        }
+        if(retry_requested) {
+            combat=simulation::ArenaCombat{};clock.reset();paused=false;
+            downs={};respawns={};surface.input.discard_pending_fire();previous=started;++retries;
+            std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
+        }
         ++frame;
         const bool scheduled_pause=options.pause_at && frame>=options.pause_at
             && frame-options.pause_at<options.pause_frames;
@@ -236,7 +263,22 @@ int run_all_range_desktop(int argc,char** argv) try {
                 const auto held=replay.empty()?surface.input.consume_tick():replay.at(static_cast<std::size_t>(tick));
                 if(recording.is_open()) recording<<tick<<' '<<held[0]<<' '<<held[1]<<'\n';
                 const std::array controls{input::all_range_controls(held[0]),input::all_range_controls(held[1])};
-                if(options.boss) combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig);
+                if(options.boss) {
+                    const auto before=combat.state().health;
+                    combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig);
+                    for(unsigned p=0;p<2;++p) {
+                        const bool down=before[p] && !combat.state().health[p];
+                        const bool rejoined=!before[p] && combat.state().health[p];
+                        if(down || rejoined) {
+                            if(down) ++downs[p];else ++respawns[p];
+                            const auto capture_index=p*2+(rejoined?1:0);
+                            if(!captured[capture_index]) pending_capture[capture_index]=true;
+                            std::cout<<"arena_lifecycle tick="<<current().ticks<<" player="<<p+1
+                                <<" event="<<(down?"down":"respawn")<<" hp="<<combat.state().health[p]
+                                <<" reserves="<<unsigned(combat.state().reserves[p])<<'\n';
+                        }
+                    }
+                }
                 else flight.tick(controls,trig);
             }
         }
@@ -264,6 +306,8 @@ int run_all_range_desktop(int argc,char** argv) try {
                 if(combat.state().clear_tick) text.draw_ascii("ARENA CLEAR",64,80,view,14,0);
                 else if(combat.state().lost) text.draw_ascii("TEAM DOWN",64,80,view,14,0);
                 else if(combat.state().respawn[p]) text.draw_ascii("RESPAWNING",64,80,view,14,0);
+                if(live_retry && (combat.state().clear_tick || combat.state().lost))
+                    text.draw_ascii("R/START TO RETRY",40,94,view,14,0);
             }
             if(paused || scheduled_pause) text.draw_ascii("PAUSED",80,80,view,14,0);
             for(unsigned row=0;row<192;++row) std::copy_n(view.pixels().begin()+row*224,224,
@@ -273,11 +317,20 @@ int run_all_range_desktop(int argc,char** argv) try {
         check(SDL_UpdateTexture(surface.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(surface.renderer));check(SDL_RenderTexture(surface.renderer,surface.texture,nullptr,nullptr));
         check(SDL_RenderPresent(surface.renderer));
-        if(options.ticks && current().ticks>=options.ticks) running=false;
+        for(unsigned index=0;index<4;++index) if(pending_capture[index]) {
+            if(!options.lifecycle_captures.empty()) {
+                const auto name="p"+std::to_string(index/2+1)+(index%2?"-respawn.bmp":"-down.bmp");
+                render::write_bmp(split,options.lifecycle_captures/name);
+                std::cout<<"arena_lifecycle_capture file="<<name<<" tick="<<current().ticks<<'\n';
+            }
+            captured[index]=true;pending_capture[index]=false;
+        }
+        const bool automatic_retry_pending=options.retry_on_clear && combat.state().clear_tick && !retries;
+        if(options.ticks && current().ticks>=options.ticks && !automatic_retry_pending) running=false;
         // Match the replay reader's bounded format instead of writing a file
         // that a later session cannot load.
         if(recording.is_open() && current().ticks>=100000) running=false;
-        if(options.ticks && frame>options.ticks*options.fps/20*4+2000)
+        if(options.ticks && frame>options.ticks*options.fps/20*4*(options.retry_on_clear?2:1)+2000)
             throw std::runtime_error("arena finite run exceeded frame budget");
         if(!options.ticks) {
             const auto duration=SDL_GetTicksNS()-started;
@@ -294,7 +347,11 @@ int run_all_range_desktop(int argc,char** argv) try {
     if(options.boss) std::cout<<"arena_boss_health="<<combat.state().boss_health<<" clear_tick="<<combat.state().clear_tick
         <<" damage1="<<combat.state().damage_dealt[0]<<" damage2="<<combat.state().damage_dealt[1]
         <<" hp1="<<combat.state().health[0]<<" hp2="<<combat.state().health[1]<<'\n';
+    if(options.boss) std::cout<<"arena_lifecycle_summary downs="<<downs[0]<<','<<downs[1]
+        <<" respawns="<<respawns[0]<<','<<respawns[1]<<" retries="<<retries<<'\n';
     if(options.require_clear && (!combat.state().clear_tick || !combat.state().damage_dealt[0] || !combat.state().damage_dealt[1])) return 1;
+    for(unsigned p=0;p<2;++p) if((options.require_respawn&(1U<<p)) && !respawns[p]) return 1;
+    if(options.retry_on_clear && retries!=1) return 1;
     return 0;
 } catch(const std::exception& error) {
     std::cerr<<"All-range prototype: "<<error.what()<<'\n';return 1;

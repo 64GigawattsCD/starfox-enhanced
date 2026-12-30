@@ -113,8 +113,10 @@ experimental deterministic two-pilot movement core. It is not connected to a
 campaign arena. Independent software chase views now render native EX ship
 models from shared world state in an opt-in desktop prototype with two-player
 controls, owned fire, health/respawns and an original sentry encounter. Both
-pilots damage and clear the sentry in runtime replays. GPU integration, rendered
-controller/rejoining validation, campaign support and saves remain required.
+pilots damage and clear the sentry in runtime replays. Input-only software
+replays also show each pilot dying and rejoining while its partner stays active;
+retry reproduces a fresh encounter. GPU integration, physical-controller
+validation, campaign support and saves remain required.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.

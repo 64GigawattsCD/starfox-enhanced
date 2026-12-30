@@ -91,6 +91,7 @@ The mode bypasses ordinary settings/save loading and leaves Original untouched.
 | Brake | X | Left Ctrl | West face button |
 | Fire (`--boss`) | C | Space | Right trigger or east face button |
 | Pause | P | P | Start |
+| Retry after clear/defeat (live boss mode) | R | R | Start |
 | Exit | Escape | Escape | Window close |
 
 The first two detected gamepads occupy independent slots and override the
@@ -150,6 +151,10 @@ defeat removes outstanding shots and produces ARENA CLEAR. Flight can continue
 after the outcome, while combat stops. HUD shows each pilot's HP/reserves and the
 shared sentry health. Boss and projectile art remain diagnostic, without audio.
 
+Live, unrecorded boss sessions offer R or a fresh Start press after either
+outcome to retry. This restores both pilots, reserves, shots, timers and boss
+state while keeping controller slots. Recordings remain single-attempt streams.
+
 Combat snapshots include owned shots, timers, damage contributions, health and
 the flight state. Restoration validates ranges and outcome/accounting consistency
 before committing. This is an in-memory snapshot API, not persistent saves.
@@ -162,6 +167,21 @@ The optional `--boss` flag on `tools/fork-arena-runtime.py` checks this gate acr
 combat tests additionally cover shot ownership, pre-contact enemy damage,
 friendly fire, death/respawn, team defeat and restored continuation. Physical
 controller combat and GPU geometry remain unverified.
+
+`tools/fork-arena-lifecycle.py --exe EXE --assets BIN --output NEW_DIRECTORY`
+checks natural input-only deaths and rendered respawns for each pilot. P1 goes
+down at tick 207 and returns at 267; P2 goes down at 235 and returns at 295.
+Each consumes one reserve and returns at 100 HP while the partner remains active.
+P1's events and final state/frame match at 60 FPS and 120 FPS with pause/stalls.
+The helper also exercises the shared retry reset after a clear and compares the
+second attempt with a fresh run. Live keyboard/controller retry triggers still
+need direct handling review.
+
+Finite boss runs accept `--require-respawn 1|2|3` (P1, P2, or both) and
+`--lifecycle-captures NEW_DIRECTORY` to capture the first down/respawn frame per
+pilot, at most four images. Captures occur after presentation, so catch-up can
+place the image a few ticks after its logged event. `--retry-on-clear` retries
+once using the same replay and cannot be combined with lifecycle captures.
 
 For automation, `--hidden --ticks N` runs without a visible window. Finite runs
 use a synthetic presentation clock and run unpaced. `--stalls` and
@@ -187,8 +207,8 @@ drivers for deterministic tests and starts all children with hidden consoles.
    combat HUD integration remain open.
 4. Expand the implemented player-owned shots, collisions, damage and original
    sentry into campaign-ready encounters. Both players contribute to the desktop
-   clear; death/respawn is covered at simulation level. Verify actual controller
-   play and rendered rejoining before treating the combat adapter as complete.
+   clear; death/respawn is covered in simulation and rendered software replays.
+   Verify actual controller play before treating the combat adapter as complete.
 5. Integrate replay, versioned saves, pause, controller hotplug, mission clear
    and transitions. Compare identical input at 30/60/120/240 FPS plus stalls.
 6. Produce a playable arena pack with native/user-provided visual assets and
