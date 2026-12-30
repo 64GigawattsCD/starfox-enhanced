@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "ex-two-player"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player"}}
 
 class ProjectError(ValueError):
     pass
@@ -88,6 +88,7 @@ def validate(project):
     missions = project["missions"]
     array(missions, "missions", 256)
     require(missions, "missions", "at least one mission is required")
+    routed='native-route' in mechanics
     ids, spans = set(), []
     for mission in missions:
         obj(mission, "id start_symbol exits records", "mission")
@@ -98,6 +99,10 @@ def validate(project):
         require(type(mission["start_symbol"]) is str and SYMBOL.fullmatch(mission["start_symbol"]),
                 mid, "invalid start symbol")
         require(type(mission["exits"]) is dict and len(mission["exits"]) <= 16, mid, "expected named exits")
+        if routed:
+            allowed={'clear'}|{f'native-{n}' for n in range(1,17) if n not in (8,9,10)}
+            require('clear' in mission['exits'] and set(mission['exits'])<=allowed,mid,
+                    'routed missions need clear and supported native-N exits')
         for name, target in mission["exits"].items():
             ident(name, mid + ".exit")
             if target is not None:

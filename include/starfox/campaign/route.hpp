@@ -1,0 +1,65 @@
+#pragma once
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+namespace starfox::campaign {
+inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
+struct Exit {std::string name;std::uint32_t target{ending};};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;};
+struct Route {
+    std::uint32_t identity{},entry{};
+    std::vector<Mission> missions;
+    static bool valid_id(const std::string& id) {
+        return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
+            && std::all_of(id.begin(),id.end(),[](char c) {return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-';});
+    }
+    static bool valid_exit(const std::string& name) {
+        if(name=="clear") return true;
+        for(unsigned value=1;value<=16;++value)
+            if(value!=8 && value!=9 && value!=10 && name=="native-"+std::to_string(value)) return true;
+        return false;
+    }
+    void validate() const {
+        const auto fail=[] {throw std::runtime_error("Invalid authored campaign route");};
+        if(missions.empty() || missions.size()>256 || entry>=missions.size()) fail();
+        std::vector<bool> reached(missions.size()),finishes(missions.size());
+        for(std::size_t i=0;i<missions.size();++i) {
+            const auto& m=missions[i];
+            if(!valid_id(m.id) || m.start_symbol.empty() || m.start_symbol.size()>128
+                || m.exits.empty() || m.exits.size()>16) fail();
+            const auto letter=[](char c) {return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';};
+            if(!letter(m.start_symbol[0]) || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
+                return letter(c)||(c>='0'&&c<='9');})) fail();
+            for(std::size_t j=0;j<i;++j) if(missions[j].id==m.id) fail();
+            bool clear=false;
+            for(std::size_t j=0;j<m.exits.size();++j) {
+                const auto& e=m.exits[j];
+                if(!valid_exit(e.name) || (e.target!=ending && e.target>=missions.size())) fail();
+                for(std::size_t k=0;k<j;++k) if(m.exits[k].name==e.name) fail();
+                clear|=e.name=="clear";finishes[i]=finishes[i] || e.target==ending;
+            }
+            if(!clear) fail();
+        }
+        reached[entry]=true;
+        for(std::size_t pass=0;pass<missions.size();++pass)
+            for(std::size_t i=0;i<missions.size();++i)
+                for(const auto& e:missions[i].exits) if(e.target!=ending) {
+                    if(reached[i]) reached[e.target]=true;
+                    if(finishes[e.target]) finishes[i]=true;
+                }
+        if(std::find(reached.begin(),reached.end(),false)!=reached.end()
+            || std::find(finishes.begin(),finishes.end(),false)!=finishes.end()) fail();
+    }
+    std::uint32_t next(std::uint32_t current,unsigned native_exit) const {
+        if(current>=missions.size()) throw std::runtime_error("Invalid campaign position");
+        const auto specific="native-"+std::to_string(native_exit);
+        const auto& exits=missions[current].exits;
+        for(const auto& e:exits) if(e.name==specific) return e.target;
+        for(const auto& e:exits) if(e.name=="clear") return e.target;
+        throw std::runtime_error("Campaign mission has no clear outcome");
+    }
+};
+} // namespace starfox::campaign

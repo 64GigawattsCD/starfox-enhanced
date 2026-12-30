@@ -188,8 +188,10 @@ campaign schema, importer, editor transaction and C++ pack-reader checks.
 
 The desktop accepts --campaign PACK.sfcp on Windows and Linux. Other platforms
 reject this option until campaign-specific storage is implemented. Pack launches
-use campaign/revision-specific settings and skip legacy migration. The current
-adapter previews one native mission; it does not implement authored route graphs.
+use campaign/revision-specific settings and skip legacy migration. The native-route capability executes validated EX mission graphs after each
+native tally or supported special exit. Packs without it retain single-mission
+preview behavior. Route position is included in manual save states; automatic
+checkpoint resume and the in-game campaign selector remain separate work.
 
 tools/fork-coop-runtime.py --campaign-project PROJECT.json compiles the project
 against the existing companion and runs the normal hidden/silent stage replay.

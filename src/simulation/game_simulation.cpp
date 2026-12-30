@@ -2876,6 +2876,38 @@ void GameSimulation::complete_video_phases_for_tick() {
     }
 }
 
+void GameSimulation::configure_campaign_route(campaign::Route route) {
+    route.validate();
+    for(const auto& mission:route.missions) static_cast<void>(rom_symbol(mission.start_symbol));
+    if(!starfox_ex_cartridge_) throw std::runtime_error("Authored routes currently require EX");
+    campaign_mission_=route.entry;campaign_clears_=0;campaign_score_=0;campaign_complete_=false;
+    campaign_route_=std::make_shared<const campaign::Route>(std::move(route));
+}
+
+void GameSimulation::advance_campaign_mission() {
+    if(!campaign_route_ || campaign_complete_) throw std::runtime_error("No active authored route");
+    const auto next=campaign_route_->next(campaign_mission_,pending_level_exit_);
+    if(campaign_clears_==std::numeric_limits<std::uint32_t>::max())
+        throw std::runtime_error("Campaign visit count exceeded its limit");
+    ++campaign_clears_;campaign_score_+=stage_hit_score_;
+    pending_end_game_=false;pending_direct_stage_start_=false;pending_level_exit_=0;
+    map_.write_native_word(level_finished_,0);
+    // Native percentage storage is sized for cartridge routes. The authored
+    // campaign records its own totals rather than overflowing that small array.
+    map_.write_native_word(percentage_pointer_,0);
+    if(next==campaign::ending) {
+        campaign_complete_=true;flow_state_=GameFlowState::finished;
+        map_.start_display_fade(0);map_.set_display_brightness(15U);
+        frontend_phase_=FrontendPhase::none;paused_=false;
+        return;
+    }
+    campaign_mission_=next;
+    const auto& symbol=campaign_route_->missions[next].start_symbol;
+    configure_route_for_map(symbol);
+    pending_map_=rom_symbol(symbol);
+    launch_pending_stage();
+}
+
 void GameSimulation::start_map(const std::string& symbol) {
     reset_scene_transition_state();
     map_.start(rom_symbol(symbol), player_);
@@ -3672,6 +3704,10 @@ void GameSimulation::continue_current_stage() {
     // STAGE here either: the game-over/Continue routines and EX front-end can
     // reuse the route work word before PLANETSEQ regains ownership.
     map_.write_native_word(stage_, active_route_stage_);
+    if(campaign_route_) {
+        pending_map_=rom_symbol(campaign_route_->missions[campaign_mission_].start_symbol);
+        launch_pending_stage();return;
+    }
     const auto map_address = selected_route_stage(active_route_stage_);
     // MAIN.ASM returns from FOXY_CONTINUE directly through PLANETSEQ.  Its
     // .shownext path moves the ship from the preceding planet to the current
@@ -4863,6 +4899,12 @@ void GameSimulation::begin_planet_briefing() {
 }
 
 void GameSimulation::launch_pending_stage() {
+    // Native stage outros retire P2. Authored routes bypass PLANETSEQ, so
+    // preserve the selected two-human mode and re-arm its native spawn gate.
+    const bool routed_two_humans=campaign_route_
+        && map_.read_native_byte(ram_symbol("NUMPLAYERS"))==2U
+        && map_.read_native_byte(ram_symbol("MULTITAPMODE"))==0U
+        && map_.read_native_byte(ram_symbol("PLAYERTWOCPUACTIVATED"))==0U;
     default_laser_pending_ = true;
     if (pending_map_ == 0U) {
         pending_map_ = selected_route_stage(map_.read_native_word(stage_));
@@ -4879,6 +4921,10 @@ void GameSimulation::launch_pending_stage() {
         route_display_order_ = false;
     }
     initialize_native_map(map_address);
+    if(routed_two_humans && map_.read_native_byte(ram_symbol("LIVESTWO"))!=0U) {
+        map_.write_native_byte(ram_symbol("NUMPLAYERS"),2U);
+        map_.write_native_byte(ram_symbol("PLAYERTWOREADY"),2U);
+    }
     flow_ticks_ = 0U;
     frontend_frames_ = 0U;
     frontend_phase_ = FrontendPhase::none;
@@ -5148,7 +5194,7 @@ void GameSimulation::service_level_exit() {
         return;
     }
     pending_level_exit_ = static_cast<std::uint8_t>(exit);
-    pending_end_game_ = exit == 6U;
+    pending_end_game_ = exit == 6U && !campaign_route_;
     pending_direct_stage_start_ = exit == 7U;
     // MAIN.ASM increments the stage belonging to the level that just ran.
     // STAGE is also route-drawing work RAM and can already contain the next
@@ -5159,6 +5205,11 @@ void GameSimulation::service_level_exit() {
         active_route_stage_ + 1U);
     map_.write_native_word(stage_, next_stage);
 
+    if(campaign_route_ && exit>=11U && exit<=16U) {
+        stage_hit_score_=map_.read_native_word(player_score_);
+        begin_special_exit(exit==16U);
+        return;
+    }
     // MAIN.ASM handles these entry triggers before END_LEVEL_SEQ. Neither
     // displays the ordinary tally: le_enterbhole appends the special 101
     // marker and enters PLANETSEQ, while le_enterspec performs forty source
@@ -5174,6 +5225,7 @@ void GameSimulation::service_level_exit() {
         return;
     }
     if (exit == 16U || exit == 5U) {
+        if(campaign_route_) stage_hit_score_=map_.read_native_word(player_score_);
         begin_special_exit(exit == 16U);
         return;
     }
@@ -5417,6 +5469,7 @@ void GameSimulation::finish_stage_results() {
         map_.write_native_byte(ex_doing_end_, 0U);
     }
     ex_results_recorded_ = false;
+    if(campaign_route_) {advance_campaign_mission();return;}
     if (pending_end_game_) {
         begin_end_game_sequence();
         return;
@@ -5477,6 +5530,7 @@ void GameSimulation::update_special_exit() {
     if (starfox_ex_cartridge_ && ex_doing_end_ != 0U) {
         map_.write_native_byte(ex_doing_end_, 0U);
     }
+    if(campaign_route_) {advance_campaign_mission();return;}
     const auto next_stage = static_cast<std::uint16_t>(active_route_stage_ + 1U);
     map_.write_native_word(stage_, next_stage);
     enter_planet_map(false, selected_route_stage(next_stage), true);

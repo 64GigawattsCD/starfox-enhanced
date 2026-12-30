@@ -90,6 +90,7 @@ std::vector<std::uint8_t> GameSimulation::save_state() const {
     a(stereo_crosshair_depth_);
     a(motion_blur_);
     a(invincibility_);
+    if(campaign_route_) a(campaign_route_->identity,campaign_mission_,campaign_clears_,campaign_score_,campaign_complete_);
     return state::pack(0x47414d01U, assets::crc32(rom_->bytes()), a.bytes());
 }
 
@@ -158,6 +159,14 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
     if(!a.empty()) a(result->motion_blur_);
     if(result->motion_blur_>3) throw std::runtime_error("Invalid motion blur");
     if(!a.empty()) a(result->invincibility_); // Older archives default OFF.
+    result->campaign_route_=campaign_route_;
+    if(campaign_route_) {
+        std::uint32_t identity{};
+        a(identity,result->campaign_mission_,result->campaign_clears_,result->campaign_score_,result->campaign_complete_);
+        if(identity!=campaign_route_->identity || result->campaign_mission_>=campaign_route_->missions.size()
+            || (result->campaign_complete_ && result->flow_state_!=GameFlowState::finished))
+            throw std::runtime_error("Saved campaign route does not match this pack");
+    }
     a.finish();
     if(legacy_stereo_menu && result->pregame_page_==PregamePage::stereo && result->pregame_selection_>=3U)
         ++result->pregame_selection_;

@@ -51,8 +51,9 @@ Required root fields (unknown keys are rejected):
 
 Each mission has named exits whose values are mission IDs or null for a campaign
 ending. Every mission must be reachable from entry and have a path to an ending.
-Cycles with an escape are legal. The compiler currently accepts only one mission
-with a single clear exit to null; its native source still controls stage flow.
+Cycles with an escape are legal. Without native-route, the compiler accepts one mission with clear to null and
+retains native stage flow. The explicit native-route adapter executes authored
+mission links and campaign endings.
 
 Each record has a stable ID, a base-image file offset, lowercase hex source bytes,
 and a fields array. Empty fields mean opaque. Fields have stable ID, relative
@@ -175,7 +176,7 @@ Authored actors also appear in the placement tree for numeric or canvas editing.
 The opening-patrol example introduces four actors, then rejoins the native
 Corneria boss. Software and GPU replays clear at tick 1752 with identical traces.
 This is bounded encounter authoring; arbitrary objectives, new boss completion,
-relocation and multi-mission route execution remain separate work.
+relocation remain separate work; multi-mission execution uses the route adapter below.
 
 wait-native-boss adds a typed defeat objective referring to a prior spawn-native
 actor ID. Its first supported strategy is BOSS7_ISTRAT. Objectives must be
@@ -225,3 +226,42 @@ built-in translation at that address. Unmodified lines retain localization.
 Radio lines also appear under the Dialogue filter for direct text editing and
 a wrapped text preview. Native font/layout and actual portrait presentation are
 verified by launching a pack preview; the editor preview is for text review.
+
+## Authored campaign routes
+
+EX projects declaring native-route compile to SFECPK03 and execute the mission
+graph. Every mission needs clear as its default outcome. Optional native-N keys
+select an exact native completion signal (1–7 or 11–16); null ends the campaign.
+The first completion signal selects the branch; the late native direct-stage
+handoff during results does not replace it. Death/game-over remains native.
+Every mission must be reachable and have a path to an ending. Escapable cycles
+are allowed. Structural reachability does not prove that an encounter can emit
+every declared outcome.
+
+The runtime retains the native tally before normal transitions, then initializes
+the selected stage directly. Special exits use their transition fade before the
+route handoff. It records campaign clears and score outside the cartridge-sized
+percentage array. Mission position and totals are included in game save states
+and checked against the exact compiled pack identity on restore. Ordinary v1/v2
+packs and non-campaign archives retain their previous behavior. Automatic route
+checkpoint resume and the campaign-selection interface remain separate work.
+
+Version 3 retains the v2 dialogue section (zero entries is allowed), followed by
+entry mission index, mission count, and each mission: length-prefixed ID and
+start symbol, exit count, then length-prefixed outcome name and target index.
+All counts/indices are 32-bit little-endian; 0xffffffff denotes an ending. The
+whole-file CRC remains last. Decoding validates bounds, identities, graph
+reachability, termination paths and consistency with the header start symbol.
+
+The Routes editor changes entry and links as one validated undo transaction.
+Source records remain attached to existing mission IDs; new missions start with
+empty record inventories. All missions share the compiled in-memory image, so
+reusing the same native map also reuses its edits. Distinct encounter variants
+need distinct native slots or a later per-mission asset adapter.
+
+The host re-arms EX's native P2 creation gate after a routed mission handoff
+when two-human mode is selected and P2 still has lives. Native creation and
+health rules remain responsible for the new ship; AI and multitap modes are
+not converted. Native exit 10 retains game-over/Continue handling. Credits-only
+exits 8/9 are outside the authored-route adapter and must not be used as mission
+completion signals.

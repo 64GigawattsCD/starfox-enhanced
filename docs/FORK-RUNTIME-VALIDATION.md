@@ -228,3 +228,47 @@ for untouched dialogue. Images are in campaign-dialogue-visual/frames. This
 1550-frame capture-only run intentionally ends before the recorded clear and
 therefore returns the replay guard error for an incomplete stage. It is visual
 evidence only; the two successful complete runs above establish gameplay clear.
+
+## Authored EX routes: two-player handoff (2026-12-30)
+
+The v3 route fixture contains two mission IDs visiting the same authored
+LEVEL1_1 radio/encounter/BOSS7 map. This checks repeated native initialization,
+route bookkeeping and P2 continuity; it is not a claim that two distinct stages
+or a branching campaign have been authored. The 553-byte pack contains five
+checked patches and a two-mission graph. Private source/recordings remain in
+the existing C: validation directory.
+
+The first probe reached both endings but caught P2 missing from mission two.
+EX retires P2 during the outro; the direct route handoff bypassed its normal
+front-end preparation. The fix re-arms the native creation gate only for selected
+two-human mode with remaining P2 lives. No health, boss-death or victory override
+is used. The failed probe is retained as campaign-route-initial-failed.*.
+
+The corrected native run completed both bosses at tick 2735, with 1830 ticks
+where both ships were alive and 1367 independently controlled ticks. Per-mission
+alive/independent counts were 913/659 and 917/708. Both native boss defeats and
+results screens were observed. Final native checksum: 25f48d1397630f07. A save
+after the first clear round-tripped exactly, resumed the second mission and
+rejected a different pack identity. Receipt: campaign-route.csv / .err.
+
+Hidden, silent desktop software and GPU runs with French UI both cleared at
+tick 2735 and matched all 28 checkpoints, final checksum 12dcfd3b3a9067a2,
+with zero native dispatch errors. Receipt: campaign-route-desktop/receipt.json.
+The existing v2 dialogue pack still matched its prior software reference at
+all 14 checkpoints, final d6f2cbd3c069426; receipt:
+campaign-route-v2-regression/receipt.json. Native and desktop checksums are
+separate baselines because their host/audio synchronization differs.
+
+The source-only baseline passes 14/14 tests, including 51 Python cases. These
+cover route encoding without dialogue, non-first entry selection, exact native
+outcomes/default fallback, invalid/unreachable/non-terminating graphs, all-mission
+symbol resolution, malformed v3 packs and editor transaction undo/redo. A hidden
+Tk route-dialog apply/undo/redo check also passed. Physical two-person route
+acceptance, distinct-stage branching, automatic checkpoint resume and a campaign
+selector remain open.
+
+The first completion screenshot exposed a hidden summary under the native
+finished-screen composition. Rendering the summary through the plain host UI
+fixed it. A final software replay still matched all 28 prior checkpoints and
+visually showed CAMPAIGN COMPLETE, MISSIONS 2, SCORE 828. Receipt and inspected
+capture: campaign-route-ui/receipt.json and software/final.png.

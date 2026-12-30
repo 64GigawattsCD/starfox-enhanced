@@ -46,8 +46,10 @@ int main(int argc, char** argv) try {
             else (option == "--record" ? record_path : replay_path) = argv[++index];
         } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
     }
+    std::optional<starfox::campaign::Pack> campaign_pack;
     if(!campaign_path.empty()) {
-        const auto pack=starfox::campaign::load(std::filesystem::u8path(campaign_path));
+        campaign_pack=starfox::campaign::load(std::filesystem::u8path(campaign_path));
+        const auto& pack=*campaign_pack;
         if(!pack.ex || pack.start_symbol!=map)
             throw std::runtime_error("Co-op probe campaign must use EX and the selected map");
         starfox::campaign::apply(pack,bundle.starfox_ex_rom,manifest);
@@ -73,6 +75,7 @@ int main(int argc, char** argv) try {
     if (!fps || fps > 480 || max_ticks > 100000) throw std::runtime_error("Invalid run limits");
     auto game = std::make_unique<starfox::simulation::GameSimulation>(
         rom, symbols, map, std::span<const std::uint8_t>{}, true);
+    if(campaign_pack && campaign_pack->route) game->configure_campaign_route(*campaign_pack->route);
     game->set_experience(starfox::simulation::Experience::starfox_ex);
     game->set_timing_mode(starfox::simulation::TimingMode::unlocked_20_fps);
     game->set_presentation_fps(static_cast<std::uint16_t>(fps));
@@ -115,6 +118,9 @@ int main(int argc, char** argv) try {
     unsigned long both_active_ticks{}, both_alive_ticks{}, independent_input_ticks{};
     std::array<unsigned long, 2> movement_ticks{};
     bool boss_seen{}, boss_health_dropped{}, boss_defeated{}, results_seen{};
+    bool route_state_checked=false;
+    struct MissionCheck {std::uint32_t alive{},independent{};bool boss{},defeated{},results{};};
+    std::vector<MissionCheck> mission_checks(campaign_pack && campaign_pack->route?campaign_pack->route->missions.size():0);
     unsigned previous_boss_health{};
     unsigned paused_ticks{};
     bool pause_started{}, pause_completed{};
@@ -208,6 +214,8 @@ int main(int argc, char** argv) try {
                     held = {starfox::input::start, 0};
                 }
             }
+            if(replay_path.empty() && game->campaign_active() && game->stage_results_state().active)
+                held[0]=ticks%20==0?starfox::input::start:0;
             if (recording.is_open()) recording << ticks << ' ' << held[0] << ' ' << held[1] << '\n';
             const std::array before_handles{first_player, object_handle(word("PLAYPTTWO"))};
             std::array<starfox::simulation::GameObject, 2> before_objects{};
@@ -226,6 +234,19 @@ int main(int argc, char** argv) try {
             game->set_secondary_inputs(secondary);
             const bool was_paused = game->paused();
             static_cast<void>(game->tick(input(0)));
+            if(game->campaign_active() && game->campaign_clears()==1 && !route_state_checked) {
+                const auto saved=game->save_state();
+                auto restored=game->restored_state(saved);
+                if(restored->save_state()!=saved || restored->campaign_mission()!=game->campaign_mission())
+                    throw std::runtime_error("Route state round-trip mismatch");
+                auto wrong=*campaign_pack->route;wrong.identity^=1U;
+                restored->configure_campaign_route(wrong);
+                bool rejected=false;
+                try {static_cast<void>(restored->restored_state(saved));}catch(const std::runtime_error&) {rejected=true;}
+                if(!rejected) throw std::runtime_error("Mismatched route identity accepted");
+                game=game->restored_state(saved);route_state_checked=true;
+                std::cerr<<"route-state roundtrip=1 wrong_pack_rejected=1 mission="<<game->campaign_mission()<<'\n';
+            }
             if (pause_check) {
                 if (was_paused && paused_objects != game->objects().save_state())
                     throw std::runtime_error("Gameplay objects moved during native pause/resume");
@@ -275,6 +296,14 @@ int main(int argc, char** argv) try {
                     std::cerr << '\n';
                 }
             }
+            if(game->campaign_active()) {
+                auto& check=mission_checks.at(game->campaign_mission());
+                check.alive+=active1 && active2 && !meter.player_one_dead && game->objects().at(p2).health>0;
+                check.independent+=active1 && active2 && held[0]!=held[1];
+                check.boss|=meter.boss_max_health && meter.boss_health;
+                check.defeated|=check.boss && previous_boss_health>0 && meter.boss_health==0;
+                check.results|=game->stage_results_state().active;
+            }
             previous_boss_health = meter.boss_health;
             results_seen = results_seen || game->stage_results_state().active;
             if (ticks % 100 == 0 || ticks == 1 || ticks == 320 || ticks == 360) {
@@ -290,9 +319,9 @@ int main(int argc, char** argv) try {
                     << game->map().cursor() << ',' << std::hex << state_checksum()
                     << std::dec << '\n' << std::flush;
             }
-            if (results_seen || game->flow_state() == starfox::simulation::GameFlowState::game_over) break;
+            if ((game->campaign_active()?game->campaign_complete():results_seen) || game->flow_state() == starfox::simulation::GameFlowState::game_over) break;
         }
-        if (results_seen || game->flow_state() == starfox::simulation::GameFlowState::game_over) break;
+        if ((game->campaign_active()?game->campaign_complete():results_seen) || game->flow_state() == starfox::simulation::GameFlowState::game_over) break;
     }
     std::cout << "observation ticks=" << ticks << " both_active_ticks=" << both_active_ticks
         << " both_alive_ticks=" << both_alive_ticks
@@ -300,6 +329,7 @@ int main(int argc, char** argv) try {
         << " boss_defeated=" << boss_defeated
         << " independent_input_ticks=" << independent_input_ticks
         << " p1_movement_ticks=" << movement_ticks[0] << " p2_movement_ticks=" << movement_ticks[1]
+        << " campaign_clears=" << game->campaign_clears() << " campaign_complete=" << game->campaign_complete()
         << " stage_results=" << results_seen << " state_checksum=" << std::hex
         << state_checksum() << std::dec << '\n';
     // Default mode remains observational. --require-clear additionally checks
@@ -314,8 +344,17 @@ int main(int argc, char** argv) try {
         std::cerr << "pause-check paused_ticks=" << paused_ticks << " resumed=" << pause_completed << '\n';
         if (!pause_completed || paused_ticks < 100) return 1;
     }
+    if(game->campaign_active()) {
+        for(std::size_t i=0;i<mission_checks.size();++i) {
+            const auto& check=mission_checks[i];
+            std::cerr<<"route-mission index="<<i<<" alive="<<check.alive<<" independent="<<check.independent
+                <<" boss="<<check.boss<<" defeated="<<check.defeated<<" results="<<check.results<<'\n';
+            if(check.results && (!check.alive || !check.independent || !check.defeated)) return 1;
+        }
+        if(require_clear && (!route_state_checked || !game->campaign_complete())) return 1;
+    }
     if (require_clear) return both_alive_ticks && independent_input_ticks
-        && movement_ticks[0] && movement_ticks[1] && boss_defeated && results_seen ? 0 : 1;
+        && movement_ticks[0] && movement_ticks[1] && boss_defeated && results_seen && (!game->campaign_active() || game->campaign_complete()) ? 0 : 1;
     return both_active_ticks ? 0 : 1;
 } catch (const std::exception& error) {
     std::cerr << "EX co-op check: " << error.what() << '\n';

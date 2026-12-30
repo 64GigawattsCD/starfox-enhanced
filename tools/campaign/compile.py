@@ -1,4 +1,4 @@
-"""Compile a validated single-mission project to a checked in-memory patch pack."""
+"""Compile a validated campaign project to a checked in-memory patch pack."""
 import argparse
 from pathlib import Path
 import struct
@@ -8,11 +8,17 @@ from project import load, require, verify_base, compile_patches
 
 def encode(project, image, manifest, symbols=None):
     verify_base(project, image, manifest)
-    require(len(project["missions"]) == 1, "missions", "runtime route adapter is not implemented yet")
-    mission = project["missions"][0]
-    require(mission["exits"] == {"clear": None}, "exits", "runtime route adapter is not implemented yet")
+    if symbols is not None:
+        for mission in project["missions"]:
+            require(len(set(symbols.get(mission["start_symbol"].upper(), []))) == 1,
+                    mission["id"], "missing or ambiguous start symbol")
+    routed='native-route' in project['required_mechanics']
+    mission=next(m for m in project['missions'] if m['id']==project['entry'])
+    require(len(project['missions'])==1 or routed,'missions','multiple missions require native-route')
+    if not routed:
+        require(mission['exits']=={'clear':None},'exits','route execution requires native-route')
     base = project["base"]
-    output = bytearray(b"SFECPK02" if project.get("dialogue") else b"SFECPK01")
+    output = bytearray(b"SFECPK03" if routed else b"SFECPK02" if project.get("dialogue") else b"SFECPK01")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     for text in (project["id"], project["title"], mission["start_symbol"]):
@@ -53,12 +59,23 @@ def encode(project, image, manifest, symbols=None):
         output.extend(struct.pack("<II", patch["offset"], len(expected)))
         output.extend(expected)
         output.extend(replacement)
-    if dialogue:
+    if dialogue or routed:
         output.extend(struct.pack('<I',len(dialogue)))
         for line in dialogue:
             encoded=line['id'].encode('ascii')
             output.extend(struct.pack('<II',line['offset'],len(encoded)))
             output.extend(encoded)
+    if routed:
+        indices={m['id']:i for i,m in enumerate(project['missions'])}
+        output.extend(struct.pack('<II',indices[project['entry']],len(indices)))
+        def text(value):
+            encoded=value.encode('ascii')
+            output.extend(struct.pack('<I',len(encoded)));output.extend(encoded)
+        for m in project['missions']:
+            text(m['id']);text(m['start_symbol'])
+            output.extend(struct.pack('<I',len(m['exits'])))
+            for name,target in sorted(m['exits'].items()):
+                text(name);output.extend(struct.pack('<I',0xffffffff if target is None else indices[target]))
     require(len(output)+4 <= 1024*1024, "pack", "compiled pack exceeds 1 MiB")
     output.extend(struct.pack("<I", zlib.crc32(output)))
     return output
@@ -72,9 +89,6 @@ def main():
     try:
         project = load(args.project)
         image, symbols, manifest = read_bundle(args.bundle, project["base"]["experience"])
-        for mission in project["missions"]:
-            require(len(set(symbols.get(mission["start_symbol"].upper(), []))) == 1,
-                    mission["id"], "missing or ambiguous start symbol")
         output = encode(project, image, manifest, symbols)
         args.output.write_bytes(output)
         print(f"Compiled {project['id']}: {len(output)} bytes, {len(project.get('programs', []))+len(project.get('map_programs', []))} authored programs")

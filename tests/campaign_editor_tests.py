@@ -60,6 +60,20 @@ class EditorTests(unittest.TestCase):
         doc.undo()
         self.assertEqual(doc.project,fixture())
 
+    def test_route_transaction_preserves_source_and_existing_undo(self):
+        doc=Document(fixture());doc.change('stage','actor-1','x',20)
+        changed=copy.deepcopy(doc.project)
+        routes=[{'id':'stage','start_symbol':'LEVEL1_1','exits':{'clear':'next'}},
+                {'id':'next','start_symbol':'LEVEL1_2','exits':{'clear':None}}]
+        doc.replace_routes('stage',routes)
+        self.assertEqual(doc.project['missions'][0]['records'],changed['missions'][0]['records'])
+        doc.undo();self.assertEqual(doc.project,changed)
+        doc.undo();self.assertEqual(doc.project,fixture())
+        doc.redo();doc.redo()
+        before=copy.deepcopy(doc.project);routes[1]['exits']={'clear':'stage'}
+        with self.assertRaises(ProjectError):doc.replace_routes('stage',routes)
+        self.assertEqual(doc.project,before)
+
     def test_dialogue_edit_dependency_and_undo(self):
         from campaign_dialogue_tests import project,line
         p=project();del p['dialogue'];p['required_mechanics'].remove('native-dialogue')

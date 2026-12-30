@@ -16,7 +16,7 @@ def authored():
         {'id':'pause','op':'wait','ticks':10},
         {'id':'repeat','op':'jump','target':'pause'}]}
 
-SYMBOLS={'PATHS':[0x8000], 'PATH_TEST':[16], 'PATH_NEXT':[32],
+SYMBOLS={'LEVEL1_1':[0x8000],'PATHS':[0x8000], 'PATH_TEST':[16], 'PATH_NEXT':[32],
          'P_SETVEL':[201], 'P_WAIT':[202], 'P_GOTO':[203], 'P_END':[204]}
 IMAGE=bytes(0x8000)
 

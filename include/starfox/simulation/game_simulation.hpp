@@ -1,6 +1,8 @@
 #pragma once
 
 #include "starfox/assets/rom.hpp"
+#include "starfox/campaign/route.hpp"
+#include <memory>
 #include "starfox/render/asteroid_models.hpp"
 #include "starfox/render/effect_types.hpp"
 #include "starfox/render/global_enhancement_options.hpp"
@@ -356,6 +358,12 @@ public:
     void swap_state(GameSimulation& other, GameSimulation& workspace) noexcept;
     void present_frame();
     void start_map(const std::string& symbol);
+    void configure_campaign_route(campaign::Route route);
+    [[nodiscard]] bool campaign_active() const noexcept { return bool(campaign_route_); }
+    [[nodiscard]] bool campaign_complete() const noexcept { return campaign_complete_; }
+    [[nodiscard]] std::uint32_t campaign_mission() const noexcept { return campaign_mission_; }
+    [[nodiscard]] std::uint32_t campaign_clears() const noexcept { return campaign_clears_; }
+    [[nodiscard]] std::uint64_t campaign_score() const noexcept { return campaign_score_; }
     void synchronize_apu_output_ports(
         const std::array<std::uint8_t, 4>& ports) noexcept {
         map_.set_apu_output_ports(ports);
@@ -873,6 +881,11 @@ private:
     [[nodiscard]] GameTickResult tick_stage_results(const input::TickInput& input);
     void advance_retail_stage_tally();
     void finish_stage_results();
+    void advance_campaign_mission();
+    std::shared_ptr<const campaign::Route> campaign_route_;
+    std::uint32_t campaign_mission_{}, campaign_clears_{};
+    std::uint64_t campaign_score_{};
+    bool campaign_complete_{};
     void begin_special_exit(bool fade_to_white);
     void update_special_exit();
     void begin_planet_briefing();

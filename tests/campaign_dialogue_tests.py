@@ -14,7 +14,7 @@ from campaign_project_tests import fixture
 IMAGE=bytearray(0x8000)
 IMAGE[0x100:0x10c]=bytes([1,2,14])+b'ORIGINAL'+bytes([0])
 IMAGE[0x200:0x202]=(0x8100).to_bytes(2,'little')
-SYMBOLS={'MESSAGES':[0x8200],'NEXT':[0x8202]}
+SYMBOLS={'LEVEL1_1':[0x8000],'MESSAGES':[0x8200],'NEXT':[0x8202]}
 def line():
     return {'id':'check','table':'MESSAGES','index':1,'text':'READY?'}
 def project():

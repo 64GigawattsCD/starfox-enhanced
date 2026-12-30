@@ -63,6 +63,23 @@ class Document:
                 changes.append((command,key,command[key],value))
         self.commit(changes)
 
+    def replace_routes(self, entry, missions):
+        from project import obj,array,ident
+        array(missions,'routes',256)
+        previous={m['id']:m for m in self.project['missions']}
+        updated=[]
+        for mission in missions:
+            obj(mission,'id start_symbol exits','route mission')
+            item=copy.deepcopy(mission)
+            ident(item['id'],'route mission.id')
+            item['records']=previous.get(item['id'],{}).get('records',[])
+            updated.append(item)
+        mechanics=list(self.project['required_mechanics'])
+        if 'native-route' not in mechanics:mechanics.append('native-route')
+        self.commit([(self.project,'entry',self.project['entry'],entry),
+                     (self.project,'missions',self.project['missions'],updated),
+                     (self.project,'required_mechanics',self.project['required_mechanics'],mechanics)])
+
     def change_dialogue(self, line_id, text):
         line=next(line for line in self.project.get('dialogue',[]) if line['id']==line_id)
         if line['text']!=text:
@@ -145,6 +162,7 @@ class Editor:
         ttk.Checkbutton(bar, text='Hidden test', variable=self.hidden).pack(side='left')
         filters = ttk.Frame(window, padding=(8, 0))
         filters.pack(fill='x')
+        ttk.Button(filters, text='Routes', command=lambda:self.safe(self.edit_routes)).pack(side='right', padx=8)
         ttk.Button(filters, text='Dialogue', command=lambda:self.safe(lambda:self.edit_programs('dialogue'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Encounters', command=lambda:self.safe(lambda:self.edit_programs('map_programs'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Authored paths', command=lambda:self.safe(self.edit_programs)).pack(side='right')
@@ -435,6 +453,23 @@ class Editor:
         Path(output).write_bytes(encoded)
         self.status.set(f'Compiled {len(encoded)} bytes. Launch: starfox_pc --campaign "{output}"')
         return Path(output).resolve(), Path(bundle).resolve()
+
+    def edit_routes(self):
+        if not self.doc:return
+        from tkinter import ttk
+        dialog=self.tk.Toplevel(self.window);dialog.title('Campaign routes');dialog.geometry('760x620')
+        ttk.Label(dialog,text='Edit entry and mission links. clear is the default exit; native-N selects a native completion signal. null ends the campaign. Existing source records stay attached to their mission IDs. New missions share the compiled base image.',wraplength=720,padding=10).pack(fill='x')
+        text=self.tk.Text(dialog,wrap='none',undo=True);text.pack(fill='both',expand=True,padx=10)
+        value={'entry':self.doc.project['entry'],'missions':[
+            {k:m[k] for k in ('id','start_symbol','exits')} for m in self.doc.project['missions']]}
+        text.insert('1.0',json.dumps(value,indent=2))
+        def apply():
+            from project import obj
+            data=json.loads(text.get('1.0','end'));obj(data,'entry missions','routes')
+            self.doc.replace_routes(data['entry'],data['missions']);self.populate();dialog.destroy()
+        bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
+        ttk.Button(bar,text='Validate and apply',command=lambda:self.safe(apply)).pack(side='right')
+        ttk.Button(bar,text='Cancel',command=dialog.destroy).pack(side='right',padx=8)
 
     def edit_programs(self, kind='programs'):
         if not self.doc:

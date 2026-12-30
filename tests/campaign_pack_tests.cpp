@@ -72,5 +72,30 @@ int main(int argc,char** argv) try {
     check(rom.authored_dialogue_id(0x8003).empty());
     check(rom.authored_dialogue_id(0x1008002).empty());
     const auto copied=rom;check(copied.authored_dialogue_id(0x8002)=="radio-check");
+    starfox::campaign::Route route{123,0,{{"first","LEVEL1_1",{{"clear",1},{"native-11",starfox::campaign::ending}}},
+        {"second","LEVEL1_2",{{"clear",starfox::campaign::ending},{"native-2",0}}}}};
+    route.validate();check(route.next(0,1)==1);check(route.next(0,11)==starfox::campaign::ending);
+    check(route.next(1,2)==0);check(route.next(1,7)==starfox::campaign::ending);
+    auto bad_route=route;bad_route.missions[0].exits={{"clear",starfox::campaign::ending}};
+    rejected([&]{bad_route.validate();});
+    bad_route=route;bad_route.missions[0].exits={{"clear",1}};bad_route.missions[1].exits={{"clear",0}};
+    rejected([&]{bad_route.validate();});
+    bad_route=route;bad_route.missions[0].exits[1].name="native-10";rejected([&]{bad_route.validate();});
+    const auto version3=[&](const starfox::campaign::Route& r) {
+        auto data=bytes;data.resize(data.size()-4);data[7]='3';word(data,0);
+        word(data,r.entry);word(data,static_cast<std::uint32_t>(r.missions.size()));
+        for(const auto& m:r.missions) {
+            text(data,m.id);text(data,m.start_symbol);word(data,static_cast<std::uint32_t>(m.exits.size()));
+            for(const auto& e:m.exits) {text(data,e.name);word(data,e.target);}
+        }
+        word(data,starfox::assets::crc32(data));return data;
+    };
+    const auto v3=version3(route);const auto routed=starfox::campaign::decode(v3);
+    check(routed.route && routed.route->missions.size()==2 && routed.route->entry==0);
+    check(routed.route->identity==starfox::assets::crc32(std::span(v3).first(v3.size()-4)));
+    for(std::size_t length=0;length<v3.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v3).first(length));});
+    rejected([&]{(void)starfox::campaign::decode(version3(bad_route));});
+    bad_route=route;bad_route.entry=1;rejected([&]{(void)starfox::campaign::decode(version3(bad_route));});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

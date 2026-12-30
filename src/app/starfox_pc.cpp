@@ -8418,6 +8418,7 @@ int main(int argc, char** argv) {
         startup_trace->mark("assets ready; creating simulation");
         starfox::simulation::GameSimulation game{
             rom, symbols, initial_map, initial_ex_save, true};
+        if(campaign_pack && campaign_pack->route) game.configure_campaign_route(*campaign_pack->route);
         startup_trace->mark("simulation ready; preparing presentation");
 #if defined(STARFOX_UWP)
         log_uwp_startup("game simulation created");
@@ -11566,7 +11567,7 @@ int main(int argc, char** argv) {
                                 << std::hex << checksum << std::dec << '\n';
                         }
                         if (coop_replay_finished) {
-                            coop_replay_clear = coop_replay_two_seen && game.stage_results_state().active;
+                            coop_replay_clear = coop_replay_two_seen && (game.campaign_active()?game.campaign_complete():game.stage_results_state().active);
                             std::cerr << "coop-replay clear=" << coop_replay_clear
                                 << " two_seen=" << coop_replay_two_seen << '\n';
                         }
@@ -12342,7 +12343,7 @@ int main(int argc, char** argv) {
 #endif
             const bool plain_setup=((game.flow_state()==starfox::simulation::GameFlowState::pregame_menu
                 && !game.menu_preview()) || modern_options) && !editor_preview && !menu_peek;
-            if(plain_setup && !window.leia_active()) {
+            if((plain_setup || game.campaign_complete()) && !window.leia_active()) {
                 // Preview OFF has no native-SDK scene or tracking work. The
                 // module remains optional/cached, but release its live host.
                 window.service_sr_platform(false);
@@ -12358,7 +12359,14 @@ int main(int argc, char** argv) {
                         ?(game.dlss45_mode()?game.dlss45_mode():game.dlss_mode()):0);
                 if(changed && dlss.runtime_loaded()) window.refresh_dlss_presentation();
                 setup_overlay.set_draw_scale(1);
-                text_renderer.set_language(game.language());draw_host_setup_overlay();
+                text_renderer.set_language(game.language());
+                if(game.campaign_complete()) {
+                    setup_overlay.clear(0U);
+                    const int centre=int(display_width)/2;
+                    text_renderer.draw_ascii("CAMPAIGN COMPLETE",centre-68,88,setup_overlay,14U);
+                    text_renderer.draw_ascii("MISSIONS "+std::to_string(game.campaign_clears()),centre-48,106,setup_overlay,14U);
+                    text_renderer.draw_ascii("SCORE "+std::to_string(game.campaign_score()),centre-48,124,setup_overlay,14U);
+                } else draw_host_setup_overlay();
                 std::array<starfox::render::Rgba8,256> menu_palette{};
                 for(unsigned ink=1;ink<256;++ink) menu_palette[ink]=(ink&15)==14
                     ?starfox::render::Rgba8{255,255,255,255}:(ink&15)==10
@@ -12394,7 +12402,7 @@ int main(int argc, char** argv) {
                     startup_trace->mark("Android first Software/GLES plain menu complete; saved GPU preference may now start");
                 }
 #endif
-                if(test_frames && presented_frames>=test_frames) {
+                if(test_frames && (presented_frames>=test_frames || coop_replay_finished)) {
                     if(!capture_path.empty()) window.save_bmp(capture_path);
                     running=false;
                 }

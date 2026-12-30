@@ -1,6 +1,8 @@
 #pragma once
 
 #include "starfox/assets/bps.hpp"
+#include "starfox/campaign/route.hpp"
+#include <optional>
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
@@ -26,14 +28,16 @@ struct Pack {
     std::string id, title, start_symbol;
     std::vector<Patch> patches;
     std::vector<Dialogue> dialogue;
+    std::optional<Route> route;
 };
 
 inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
     constexpr std::string_view magic = "SFECPK0";
-    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]!='1' && data[7]!='2')) fail();
-    const bool version2=data[7]=='2';
+    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]!='1' && data[7]!='2' && data[7]!='3')) fail();
+    const bool version2=data[7]>='2';
+    const bool version3=data[7]=='3';
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -89,7 +93,7 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     }
     if(version2) {
         const auto lines=u32();
-        if(!lines || lines>256) fail();
+        if((!lines && !version3) || lines>256) fail();
         for(std::uint32_t index=0;index<lines;++index) {
             Dialogue line;line.offset=u32();line.id=text(64);
             if(line.offset>=pack.base_size || !lower(line.id.front())
@@ -99,6 +103,22 @@ inline Pack decode(std::span<const std::uint8_t> data) {
                 return old.offset==line.offset || old.id==line.id;})) fail();
             pack.dialogue.push_back(std::move(line));
         }
+    }
+    if(version3) {
+        Route route;route.identity=checksum;route.entry=u32();
+        const auto count=u32();if(!count || count>256) fail();
+        for(std::uint32_t i=0;i<count;++i) {
+            Mission m;m.id=text(64);m.start_symbol=text(128);
+            if(!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
+                || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
+                    return lower(c)||upper(c)||digit(c)||c=='_';})) fail();
+            const auto exits=u32();if(!exits || exits>16) fail();
+            for(std::uint32_t j=0;j<exits;++j) {Exit e;e.name=text(64);e.target=u32();m.exits.push_back(std::move(e));}
+            route.missions.push_back(std::move(m));
+        }
+        route.validate();
+        if(route.missions[route.entry].start_symbol!=pack.start_symbol) fail();
+        pack.route=std::move(route);
     }
     if (cursor!=data.size()-4) fail();
     return pack;
