@@ -1,4 +1,4 @@
-# Arena checkpoint format, versions 1 and 2
+# Arena checkpoint format, versions 1 through 4
 
 This is the opt-in desktop arena's checkpoint format, separate from native
 Original/EX saves and campaign progress. It supports the default two-pilot
@@ -7,13 +7,15 @@ bytes, renderer resources, controller devices, or raw C++ structs.
 
 All integers are little-endian. Signed fields use their two's-complement bit
 representation. Boolean bytes must be exactly zero or one. There is no padding.
-The whole file is bounded to 4096 bytes; current flight files are 88 bytes and
+The whole file is bounded to 8192 bytes. Version-1 flight files are 88 bytes and
 combat files are 3600 bytes. Vehicle-state version 2 adds four bytes to either.
+Version 3 adds an 81-entry terrain grid (162 bytes). Version 4 adds nonempty
+interior geometry to the flight simulation; interior combat is not supported yet.
 
 | Offset | Bytes | Header field |
 | --- | --- | --- |
 | 0 | 8 | ASCII `SFEARENA` |
-| 8 | 2 | Format version: 1 or 2 |
+| 8 | 2 | Format version: 1, 2, 3 or 4 |
 | 10 | 2 | Mode: 0 flight, 1 sentry combat |
 | 12 | 4 | Rules revision: equal to format version |
 | 16 | 4 | Content ID: asset companion manifest for standalone files |
@@ -51,6 +53,30 @@ Flight movement with no transform input retains revision-1 behavior. Older
 executables reject version-2 checkpoints rather than interpreting walker data
 as native flight. Input recordings with transform actions require this runtime;
 their button-mask container is unchanged.
+
+Version 3 includes the version-2 vehicle records, then 81 unsigned 16-bit terrain
+heights in row-major 9-by-9 order at file offset 84. Heights are 0..512 world
+units. Flight files are 254 bytes; combat files are 3766 bytes. The writer uses
+this version for non-flat terrain, retaining version 1 or 2 for flat states.
+
+Version 4 always includes the vehicle records and terrain grid, even when the
+grid is flat. At file offset 246 it adds a one-byte solid count (1..32), followed
+by count 14-byte records: stable ID (u16), minimum X/Y/Z (three i16) and maximum
+X/Y/Z (three i16). Coordinates are world units in -8192..8192, IDs are nonzero,
+and every maximum exceeds its corresponding minimum. IDs are strictly
+increasing in the file; encoding sorts them without changing collision meaning.
+Zero-count version-4 payloads, duplicate/out-of-order IDs and invalid geometry
+are rejected. Flight files are 255 + 14*count bytes (269..703 bytes).
+
+Interior restoration also rejects active pilots intersecting expanded solids,
+insufficient ground clearance, and blocked in-progress transformation paths.
+Transient last-tick collision waypoints are not saved; the next simulation tick
+reconstructs them. Empty-interior states keep canonical version-1/2/3 bytes.
+The size bound is raised together with the codec and desktop reader for the
+planned combat extension, but nonempty interior combat states are currently
+rejected. Desktop loads also reject interior states until wall rendering and
+camera integration are available; the version-4 flight path is currently tested
+through the simulation/codec APIs.
 
 Combat appends two 21-byte pilot records: health, invulnerability, respawn
 countdown and fire cooldown (four u16); reserves (u8); damage dealt, damage

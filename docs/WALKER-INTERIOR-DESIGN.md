@@ -1,8 +1,8 @@
 # Walker interior integration
 
 This implements the existing M3 requirement for one co-op walker interior. The
-current checkpoint is a tested solid-collision and movement-response foundation,
-not a playable room.
+current checkpoint includes solid collision, pilot movement and versioned flight
+checkpoints, but it is not yet a playable rendered room.
 Original and existing empty-interior arena behavior must remain unchanged.
 
 ## Geometry contract
@@ -31,7 +31,8 @@ teleport a body out of invalid geometry.
 
 ## Integration sequence
 
-1. Add an optional interior to AllRangeState, validated by restoration. Resolve
+1. The simulation now stores an optional interior in AllRangeState, validates
+   it during restoration and records transient per-pilot movement paths. Resolve
    player movement against expanded solids, with bounded tangential sliding and
    simultaneous-corner handling. Treat flight, landing, walker and takeoff
    explicitly; a low ceiling must prevent takeoff from placing a pilot inside
@@ -86,7 +87,8 @@ ID tie ordering, a two-lane low doorway and its projectile occlusion, bounded
 long sweeps and invalid input. An independent dense-occupancy sampler checks
 160 sloped paths through a solid. The full game builds and all 21 baseline
 suites pass in arena-interior-runtime-build.log and arena-interior-baseline.log.
-No pilot-state, rendering, save, editor or playable-room integration is claimed yet.
+Pilot movement and flight-save integration are now tested as described below.
+Combat, rendering, editor and playable-room integration remain pending.
 
 ## Swept movement response
 
@@ -114,7 +116,45 @@ produces identical response paths. The full desktop build and all 21 suites
 pass in arena-slide-runtime-build-final.log and arena-slide-baseline-final.log.
 arena-slide-corner-regression.log retains the reproduced pre-fix failure.
 
-This helper still needs connection to AllRangeState and the save/mission
-contracts above. Rendering should use the recorded collision path (or equivalent
+The helper is now connected to AllRangeState and version-4 flight saves;
+mission authoring is still pending. Rendering should use the recorded collision path (or equivalent
 validated clipping): straight interpolation between a pre-slide and post-slide
 position can cut through the corner the actual movement went around.
+
+## Pilot state and flight checkpoint integration
+
+AllRangeFlight now owns the optional layout, canonicalizes solid order by ID,
+and resolves each active pilot independently with a 24-unit half-extent box.
+The empty-layout branch preserves its existing movement behavior. Interior
+pilots retain 24-unit terrain clearance; walkers are corrected to the standing
+height at their collision-resolved X/Z. If terrain correction lacks clearance,
+the tick keeps the previous valid position. Flight clearance considers the
+actual sliding path. These are prototype body dimensions, not a new mesh-based
+collision system.
+
+Landing and takeoff check their complete vertical clearance before changing
+mode. A denied press is consumed normally, requiring release and another press;
+it cannot repeatedly trigger while held. Restoration rejects embedded active
+pilots and obstructed in-progress transformations. Paused and inactive pilots
+do not move. Last-tick paths are exposed by motions() for later presentation,
+reset on restore and reconstructed by subsequent ticks. They are not saved.
+
+Version 4 stores the terrain grid and 1..32 canonical solid records for flight
+states; see ARENA-SAVE-FORMAT.md. Existing empty-layout version-1/2/3 encodings
+remain unchanged. Readers now share an 8192-byte upper bound. Interior combat
+states are explicitly rejected until projectile/spawn integration is complete,
+and desktop loads reject nonempty interiors until walls and cameras can render
+them correctly. These guards are temporary integration boundaries, not completed
+interior acceptance.
+
+The simulation tests cover a blocked pilot with a freely moving partner,
+flat/raised-terrain wall slides and every recorded path segment, pause, invalid
+restores, blocked takeoff under a roof and successful takeoff after leaving it.
+Four presentation cadences yield identical 200-tick interior state. Codec tests
+cover mid-walk continuation, canonical reorder, 32-solid capacity, malformed
+counts/IDs/bounds, embedded pilots and truncated payloads.
+
+Validation receipts: interior-pilots-baseline.log (all 21 suites),
+interior-pilots-runtime-build.log (full desktop build), and
+interior-pilots-regression/receipt.json (three old checkpoint replays preserve
+exact saves/images; valid interior preview rejected until rendering is ready).

@@ -58,7 +58,7 @@ void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
 }
 }
 
-AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds, ArenaTerrain terrain)
+AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds, ArenaTerrain terrain,ArenaInterior interior)
     : players_(players), bounds_(bounds) {
     if (players < 1 || players > 2 || bounds.half_width < 64
         || bounds.half_width > 8192 || bounds.height < 256 || bounds.height > 8192)
@@ -66,13 +66,13 @@ AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds, ArenaTer
     state_.pilots[0].position = {-32 * unit, -128 * unit, 0};
     state_.pilots[1].position = {32 * unit, -128 * unit, 0};
     state_.pilots[1].active = players == 2;
-    state_.terrain=terrain;
+    state_.terrain=terrain;state_.interior=std::move(interior);
     for(auto& pilot:state_.pilots) pilot.position[1]+=terrain.surface_y(pilot.position[0],pilot.position[2]);
     restore(state_);
 }
 
 void AllRangeFlight::restore(const AllRangeState& state) {
-    state.terrain.validate();
+    state.terrain.validate();state.interior.validate();
     const bool raised=!state.terrain.flat();
     if(raised && (bounds_.half_width!=ArenaTerrain::half_width
         || *std::max_element(state.terrain.elevations.begin(),state.terrain.elevations.end())+128>bounds_.height))
@@ -97,25 +97,51 @@ void AllRangeFlight::restore(const AllRangeState& state) {
             || pilot.boost_energy > 40)
             throw std::invalid_argument("invalid all-range pilot state");
     }
+    for(const auto& pilot:state.pilots)if(pilot.active && !state.interior.solids.empty()) {
+        const auto floor=state.terrain.surface_y(pilot.position[0],pilot.position[2])-24*unit;
+        if(pilot.position[1]>floor || state.interior.sweep(pilot.position,pilot.position,body_half_extent,ArenaContactMode::enter))
+            throw std::invalid_argument("interior pilot is embedded in geometry");
+        if(pilot.vehicle==ArenaVehicle::landing || pilot.vehicle==ArenaVehicle::taking_off) {
+            auto target=pilot.position;target[1]=state.terrain.surface_y(target[0],target[2])
+                +(pilot.vehicle==ArenaVehicle::landing?-24:-128)*unit;
+            if(state.interior.sweep(pilot.position,target,body_half_extent,ArenaContactMode::enter))
+                throw std::invalid_argument("interior transformation path is obstructed");
+        }
+    }
     state_ = state;
+    std::sort(state_.interior.solids.begin(),state_.interior.solids.end(),[](const auto& a,const auto& b){return a.id<b.id;});
+    for(unsigned p=0;p<2;++p) {
+        motions_[p]={};motions_[p].position=state_.pilots[p].position;
+        motions_[p].path[0]=motions_[p].position;motions_[p].path_size=1;
+    }
 }
 
 void AllRangeFlight::tick(const std::array<AllRangeControls, 2>& controls,
-                         const TrigTables& trig, bool paused) noexcept {
+                         const TrigTables& trig, bool paused) {
     if (paused) return;
     ++state_.ticks;
     for (unsigned index = 0; index < players_; ++index) {
         auto& pilot = state_.pilots[index];
+        const auto motion_start=pilot.position;
+        motions_[index]={};motions_[index].position=pilot.position;
+        motions_[index].path[0]=pilot.position;motions_[index].path_size=1;
         if (!pilot.active) continue;
         const auto input = controls[index].connected ? controls[index] : AllRangeControls{};
-        const bool transform=input.transform && !pilot.transform_held;
+        bool transform=input.transform && !pilot.transform_held;
         pilot.transform_held=input.transform;
+        if(transform && !state_.interior.solids.empty()
+            && (pilot.vehicle==ArenaVehicle::flight || pilot.vehicle==ArenaVehicle::walker)) {
+            auto target=pilot.position;target[1]=state_.terrain.surface_y(target[0],target[2])
+                +(pilot.vehicle==ArenaVehicle::flight?-24:-128)*unit;
+            if(state_.interior.sweep(pilot.position,target,body_half_extent,ArenaContactMode::enter))transform=false;
+        }
         if(transform && (pilot.vehicle==ArenaVehicle::flight || pilot.vehicle==ArenaVehicle::walker)) {
             pilot.vehicle=pilot.vehicle==ArenaVehicle::flight?ArenaVehicle::landing:ArenaVehicle::taking_off;
             pilot.speed=0;pilot.pitch=0;pilot.bank=0;
         }
         if(pilot.vehicle!=ArenaVehicle::flight) {
             ground_tick(pilot,input,trig,bounds_.half_width*unit,state_.terrain);
+            resolve_motion(index,motion_start);
             continue;
         }
         const auto start=pilot.position;
@@ -162,6 +188,36 @@ void AllRangeFlight::tick(const std::array<AllRangeControls, 2>& controls,
             pilot.position[1] = std::clamp(pilot.position[1], -bounds_.height * unit, 0);
             pilot.pitch = static_cast<std::int16_t>(-pilot.pitch);
         }
+        resolve_motion(index,motion_start);
     }
+}
+void AllRangeFlight::resolve_motion(unsigned player,std::array<std::int32_t,3> from) {
+    auto& pilot=state_.pilots[player];auto& motion=motions_[player];
+    if(state_.interior.solids.empty()) {
+        motion.position=pilot.position;motion.path[0]=pilot.position;motion.path_size=1;return;
+    }
+    motion=state_.interior.move(from,pilot.position,body_half_extent);
+    auto endpoint=motion.position;
+    auto floor=state_.terrain.surface_y(endpoint[0],endpoint[2])-24*unit;
+    if(pilot.vehicle==ArenaVehicle::flight) {
+        auto point=from;
+        for(unsigned i=0;i<motion.path_size;++i) {
+            floor=std::min(floor,state_.terrain.highest_surface({point[0],point[2]},
+                {motion.path[i][0],motion.path[i][2]})-24*unit);
+            point=motion.path[i];
+        }
+    }
+    if(pilot.vehicle==ArenaVehicle::walker)endpoint[1]=floor;
+    else endpoint[1]=std::min(endpoint[1],floor);
+    if(endpoint!=motion.position) {
+        const auto correction=state_.interior.move(motion.position,endpoint,body_half_extent);
+        if(correction.position!=endpoint || motion.path_size>=motion.path.size()) {
+            motion={};motion.position=from;motion.blocked[1]=true;
+            motion.path[0]=from;motion.path_size=1;
+        } else {
+            motion.position=endpoint;motion.path[motion.path_size++]=endpoint;
+        }
+    }
+    pilot.position=motion.position;
 }
 } // namespace starfox::simulation

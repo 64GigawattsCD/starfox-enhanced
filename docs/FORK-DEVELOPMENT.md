@@ -1425,3 +1425,21 @@ full game builds and all 21 baseline suites pass; final receipts are
 arena-slide-runtime-build-final.log and arena-slide-baseline-final.log.
 This remains a simulation helper awaiting pilot-state and persistence wiring;
 no additional runtime gameplay or visual acceptance is claimed.
+
+Interior layouts now live in AllRangeState and constrain each active pilot's
+movement through the swept/sliding response. Restoration validates body/terrain
+clearance and transformation paths; blocked takeoff consumes its input edge
+without entering the roof. Last-tick collision paths are transient. Flat and
+raised-terrain two-pilot motion is deterministic across 30/60/120/240 FPS.
+Version-4 flight checkpoints retain canonical solid IDs and bounds, while empty
+layouts keep existing version-1/2/3 bytes. The shared file bound is now 8192 bytes.
+
+All 21 suites pass in interior-pilots-baseline.log and the full desktop build
+passes in interior-pilots-runtime-build.log. The hidden/silent
+interior-pilots-regression/receipt.json confirms exact old save/image results
+for flat walker e0ddb011428baa2d, terrain movement ee6c62a4b66453dc and terrain
+combat dc39284186410f2c after checkpoint resume with stalls. A valid version-4
+flight fixture is rejected by the desktop preview guard before opening an
+unrendered interior. Interior combat is also explicitly rejected pending shot
+and spawn integration. Rendering, campaign/editor wiring and the playable-room
+gate remain open; see WALKER-INTERIOR-DESIGN.md.

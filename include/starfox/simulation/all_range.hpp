@@ -2,6 +2,7 @@
 
 #include "starfox/simulation/math.hpp"
 #include "starfox/simulation/arena_terrain.hpp"
+#include "starfox/simulation/arena_interior.hpp"
 
 #include <array>
 #include <cstdint>
@@ -38,6 +39,7 @@ struct AllRangeState {
     std::array<AllRangePilot, 2> pilots{};
     std::uint64_t ticks{};
     ArenaTerrain terrain{};
+    ArenaInterior interior{};
     bool operator==(const AllRangeState&) const = default;
 };
 
@@ -48,10 +50,12 @@ struct AllRangeBounds {
 
 class AllRangeFlight {
 public:
-    explicit AllRangeFlight(unsigned players = 2, AllRangeBounds bounds = {}, ArenaTerrain terrain = {});
+    explicit AllRangeFlight(unsigned players = 2, AllRangeBounds bounds = {}, ArenaTerrain terrain = {},ArenaInterior interior = {});
     void tick(const std::array<AllRangeControls, 2>& controls,
-              const TrigTables& trig, bool paused = false) noexcept;
+              const TrigTables& trig, bool paused = false);
     [[nodiscard]] const AllRangeState& state() const noexcept { return state_; }
+    static constexpr std::array<std::int32_t,3> body_half_extent{24*256,24*256,24*256};
+    [[nodiscard]] const std::array<ArenaMotion,2>& motions() const noexcept {return motions_;}
     [[nodiscard]] unsigned players() const noexcept { return players_; }
     // Validate every field before changing live state. Persistence encoding is
     // owned by the future arena adapter, never raw struct bytes/padding.
@@ -61,6 +65,8 @@ private:
     unsigned players_;
     AllRangeBounds bounds_;
     AllRangeState state_;
+    std::array<ArenaMotion,2> motions_{}; // Last tick presentation paths; never persisted.
+    void resolve_motion(unsigned player,std::array<std::int32_t,3> from);
 };
 
 } // namespace starfox::simulation

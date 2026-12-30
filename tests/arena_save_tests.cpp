@@ -1,5 +1,6 @@
 #include "starfox/simulation/arena_save.hpp"
 #include <cmath>
+#include <algorithm>
 #include <iostream>
 #include <numbers>
 #include <stdexcept>
@@ -150,6 +151,45 @@ int main() try {
     check(terrain_combat.state()==combat_resume.state() && terrain_combat.state().clear_tick
         && terrain_combat.state().damage_dealt[0] && terrain_combat.state().damage_dealt[1],
         "terrain combat checkpoint failed to retain two-player clear");
+
+    ArenaInterior room{{{8,{-512,-512,200},{512,0,216}}}};
+    AllRangeFlight interior(2,{}, {},room),interior_resume;
+    auto start=interior.state();start.pilots[1].yaw=32768;interior.restore(start);
+    for(unsigned tick=0;tick<150;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(auto& pilot:input){pilot.transform=tick==0;pilot.pitch=-1;}
+        interior.tick(input,trig);
+        if(tick==60) {
+            const auto bytes=encode_arena_save(interior.state(),manifest);
+            check(bytes[8]==4 && bytes[12]==4 && bytes.size()==269,"interior flight codec version/size wrong");
+            const auto restored=decode_arena_save(bytes,manifest,false);
+            check(std::get<AllRangeState>(restored)==interior.state() && encode_arena_save(restored,manifest)==bytes,
+                "interior save lost layout or canonical encoding");
+            interior_resume.restore(std::get<AllRangeState>(restored));
+            for(unsigned count:{0U,33U}) {auto bad=bytes;bad[246]=static_cast<std::uint8_t>(count);reseal(bad);
+                rejects([&]{decode_arena_save(bad,manifest,false);});}
+            auto bad=bytes;bad[247]=bad[248]=0;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,false);});
+            bad=bytes;bad[249]=1;bad[250]=32;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,false);});
+            bad=bytes;const auto embedded_z=201*256;
+            for(unsigned i=0;i<4;++i)bad[40+i]=static_cast<std::uint8_t>(embedded_z>>(i*8));
+            reseal(bad);rejects([&]{decode_arena_save(bad,manifest,false);});
+            for(std::size_t size=246;size<bytes.size();++size)
+                rejects([&]{decode_arena_save(std::span(bytes).first(size),manifest,false);});
+        } else if(tick>60)interior_resume.tick(input,trig);
+    }
+    check(interior.state()==interior_resume.state() && interior.state().pilots[0].position[2]==176*256
+        && interior.state().pilots[1].position[2]<-500*256,"interior checkpoint changed independent wall movement");
+    auto maximum=AllRangeFlight(2,{},plateau).state();
+    for(unsigned id=32;id>0;--id)maximum.interior.solids.push_back({id,{1000+int(id)*4,-512,1000},{1001+int(id)*4,0,1001}});
+    const auto maximum_bytes=encode_arena_save(maximum,manifest);
+    check(maximum_bytes.size()==703,"maximum interior flight save size changed");
+    auto canonical=std::get<AllRangeState>(decode_arena_save(maximum_bytes,manifest,false));
+    std::reverse(maximum.interior.solids.begin(),maximum.interior.solids.end());
+    check(canonical==maximum && encode_arena_save(maximum,manifest)==maximum_bytes,"solid reorder changed canonical save data");
+    auto duplicate=maximum_bytes;duplicate[261]=duplicate[247];duplicate[262]=duplicate[248];reseal(duplicate);
+    rejects([&]{decode_arena_save(duplicate,manifest,false);});
+    auto unsupported=ArenaCombat{}.state();unsupported.flight.interior=room;
+    rejects([&]{encode_arena_save(unsupported,manifest);});
 
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;

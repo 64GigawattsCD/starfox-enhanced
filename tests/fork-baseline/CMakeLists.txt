@@ -7,6 +7,7 @@ get_filename_component(STARFOX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 add_executable(starfox_fork_all_range_tests
     "${STARFOX_ROOT}/tests/all_range_tests.cpp"
     "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/src/simulation/math.cpp"
     "${STARFOX_ROOT}/src/assets/rom.cpp"
@@ -19,6 +20,7 @@ add_executable(starfox_fork_arena_combat_tests
     "${STARFOX_ROOT}/tests/arena_combat_tests.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_combat.cpp"
     "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/src/simulation/math.cpp"
     "${STARFOX_ROOT}/src/assets/rom.cpp"
@@ -32,6 +34,7 @@ add_executable(starfox_fork_arena_save_tests
     "${STARFOX_ROOT}/src/simulation/arena_save.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_combat.cpp"
     "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/src/simulation/math.cpp"
     "${STARFOX_ROOT}/src/assets/rom.cpp")
@@ -51,6 +54,7 @@ add_executable(starfox_fork_all_range_view_tests
     "${STARFOX_ROOT}/src/render/palette.cpp"
     "${STARFOX_ROOT}/src/render/row_workers.cpp"
     "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/src/simulation/math.cpp"
     "${STARFOX_ROOT}/src/assets/rom.cpp"

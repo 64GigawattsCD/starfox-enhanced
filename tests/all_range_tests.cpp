@@ -255,6 +255,74 @@ void terrain_motion(const TrigTables& trig) {
     require(varied.state()==resumed.state(),"terrain restored continuation diverged");
 }
 
+void interior_motion(const TrigTables& trig) {
+    ArenaInterior wall{{{5,{-512,-512,200},{512,0,216}}}};
+    AllRangeFlight flying(2,{}, {},wall);
+    auto setup=flying.state();setup.pilots[1].yaw=32768;flying.restore(setup);
+    for(unsigned i=0;i<30;++i)flying.tick({},trig);
+    require(flying.state().pilots[0].position[2]==176*256 && flying.motions()[0].blocked[2],"flight crossed an interior wall");
+    require(flying.state().pilots[1].position[2]<-500*256,"blocked pilot restrained partner");
+    auto embedded=flying.state();embedded.pilots[0].position[2]=201*256;
+    const auto preserved=flying.state();rejects([&]{flying.restore(embedded);});
+    require(flying.state()==preserved,"failed interior restore mutated state");
+    auto paused=flying.state();flying.tick({},trig,true);require(flying.state()==paused,"pause moved interior pilots");
+    AllRangeFlight roof;
+    setup=roof.state();setup.interior.solids={{1,{-100,-160,-100},{100,-80,100}}};
+    for(auto& pilot:setup.pilots){pilot.vehicle=ArenaVehicle::walker;pilot.position[1]=-24*256;pilot.speed=0;}
+    roof.restore(setup);
+    std::array<AllRangeControls,2> input{};input[0].transform=true;input[0].brake=true;input[1].pitch=-1;
+    roof.tick(input,trig);
+    require(roof.state().pilots[0].vehicle==ArenaVehicle::walker && roof.state().pilots[0].transform_held,
+        "takeoff entered a low roof or lost its input edge");
+    for(unsigned i=0;i<40;++i)roof.tick(input,trig);
+    require(roof.state().pilots[0].vehicle==ArenaVehicle::walker && roof.state().pilots[1].position[2]>124*256,
+        "held denied takeoff repeated or partner could not leave room");
+    input[1].transform=true;roof.tick(input,trig);input[1].transform=false;
+    for(unsigned i=0;i<7;++i)roof.tick(input,trig);
+    require(roof.state().pilots[1].vehicle==ArenaVehicle::flight,"takeoff remained blocked outside roof");
+    auto illegal=setup;illegal.pilots[0].vehicle=ArenaVehicle::taking_off;illegal.pilots[0].position[1]=-40*256;
+    rejects([&]{roof.restore(illegal);});
+    for(bool raised:{false,true}) {
+        ArenaTerrain terrain;if(raised)for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x)terrain.elevations[z*9+x]=x*16;
+        AllRangeFlight walkers(2,{},terrain);
+        auto initial=walkers.state();initial.interior.solids={{9,{0,-512,-1000},{16,0,1000}}};
+        for(unsigned p=0;p<2;++p) {
+            auto& pilot=initial.pilots[p];pilot.vehicle=ArenaVehicle::walker;pilot.speed=0;
+            pilot.position={(p?200:-100)*256,0,-100*256};
+            pilot.position[1]=terrain.surface_y(pilot.position[0],pilot.position[2])-24*256;
+            pilot.yaw=p?32768:8192;
+        }
+        walkers.restore(initial);
+        const auto controls=[](unsigned tick){std::array<AllRangeControls,2> in{};in[0].pitch=in[1].pitch=-1;in[0].yaw=tick>=120?1:0;return in;};
+        for(unsigned i=0;i<200;++i) {
+            const auto previous=walkers.state();walkers.tick(controls(i),trig);
+            for(unsigned p=0;p<2;++p) {
+                const auto& pilot=walkers.state().pilots[p];
+                require(pilot.position[1]==terrain.surface_y(pilot.position[0],pilot.position[2])-24*256,
+                    "interior sliding lost terrain standing height");
+                auto from=previous.pilots[p].position;
+                const auto& motion=walkers.motions()[p];
+                require(motion.path_size && motion.path_size<=4 && motion.position==pilot.position,"pilot lost collision path");
+                for(unsigned n=0;n<motion.path_size;++n) {
+                    require(!initial.interior.sweep(from,motion.path[n],AllRangeFlight::body_half_extent,ArenaContactMode::enter),
+                        "pilot movement path crossed interior geometry");
+                    from=motion.path[n];
+                }
+            }
+            AllRangeFlight validation;validation.restore(walkers.state());
+        }
+        require(walkers.state().pilots[0].position[0]<=-24*256,"walker slid through wall");
+        for(unsigned fps:{30U,60U,120U,240U}) {
+            AllRangeFlight timed;timed.restore(initial);starfox::timing::FixedStepClock clock;std::int64_t previous=0;
+            for(unsigned frame=1;frame<=fps*10;++frame) {
+                const auto now=std::int64_t{frame}*1000000000/fps;
+                const auto batch=clock.advance(std::chrono::nanoseconds{now-previous});previous=now;
+                for(unsigned step=0;step<batch.simulation_steps;++step)timed.tick(controls(static_cast<unsigned>(timed.state().ticks)),trig);
+            }
+            require(timed.state()==walkers.state(),"render cadence changed interior movement");
+        }
+    }
+}
 void cadence(const TrigTables& trig) {
     AllRangeFlight reference;
     for (unsigned tick = 0; tick < 400; ++tick) reference.tick(replay(tick), trig);
@@ -291,6 +359,6 @@ int main() {
         "opposing mapped directions did not cancel");
     const auto trig = test_trig();
     require(all_range_controls(a).transform,"transform button mapping missing");
-    motion(trig); limits_and_restore(trig); energy(trig); walkers(trig); terrain_motion(trig); cadence(trig);
+    motion(trig); limits_and_restore(trig); energy(trig); walkers(trig); terrain_motion(trig); interior_motion(trig); cadence(trig);
     std::cout << "all-range mechanics core checks passed (arena integration pending)\n";
 }

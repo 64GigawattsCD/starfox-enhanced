@@ -160,6 +160,14 @@ std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation
         word(0x54455252);
         for(auto height:state.terrain.elevations) word(height);
     }
+    if(!state.interior.solids.empty()) {
+        word(0x494e5452);word(state.interior.solids.size());
+        for(const auto& solid:state.interior.solids) {
+            word(solid.id);
+            for(auto value:solid.minimum)word(static_cast<std::uint32_t>(value));
+            for(auto value:solid.maximum)word(static_cast<std::uint32_t>(value));
+        }
+    }
     if(combat) {
         word(combat->boss_health);word(combat->boss_delay);word(combat->boss_target);word(combat->clear_tick);word(combat->lost);
         for(unsigned p=0;p<2;++p) {
@@ -217,6 +225,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         const auto restored=simulation::decode_arena_save(saved_bytes,manifest,options.boss);
         if(options.boss) combat.restore(std::get<simulation::ArenaCombatState>(restored));
         else flight.restore(std::get<simulation::AllRangeState>(restored));
+        if(!current().interior.solids.empty())throw std::invalid_argument("interior desktop rendering is not yet supported");
         if(options.ticks && current().ticks>=options.ticks)
             throw std::invalid_argument("arena end tick must follow loaded tick");
         std::cout<<"arena_loaded tick="<<current().ticks<<'\n';

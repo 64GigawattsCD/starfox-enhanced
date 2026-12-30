@@ -159,6 +159,7 @@ void presentation_checks(const simulation::TrigTables& trig) {
     auto changed=after;changed.ticks+=2;snap_check(changed);
     changed=before;changed.pilots[0].position[0]+=256;snap_check(changed);
     changed=after;changed.terrain.elevations[0]=10;snap_check(changed);
+    changed=after;changed.interior.solids={{1,{1000,-200,1000},{1100,0,1100}}};snap_check(changed);
     snap_check(after,1);snap_check(after,0,true);
     view.observe(after);require(view.sample(0).flight==after,"unpause moved back into old history");
     for(unsigned kind=0;kind<3;++kind) {

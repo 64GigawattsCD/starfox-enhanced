@@ -29,7 +29,7 @@ void ArenaPresentation::observe(const simulation::AllRangeState& flight,
     const std::optional<simulation::ArenaCombatState> next=combat?std::optional{*combat}:std::nullopt;
     if(!snap && current_ && scene==scene_ && flight==*current_ && next==combat_)return;
     const bool adjacent=!snap && current_ && scene==scene_ && flight.ticks>current_->ticks
-        && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && bool(next)==bool(combat_);
+        && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && flight.interior==current_->interior && bool(next)==bool(combat_);
     previous_=adjacent?current_:std::nullopt;
     previous_combat_=adjacent?combat_:std::nullopt;
     current_=flight;combat_=next;scene_=scene;
