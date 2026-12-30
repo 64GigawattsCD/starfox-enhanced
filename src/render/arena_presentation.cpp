@@ -59,11 +59,23 @@ void ArenaPresentation::observe(const simulation::AllRangeState& flight,
     const simulation::ArenaCombatState* combat,std::uint64_t scene,bool snap,
     const std::array<simulation::ArenaMotion,2>* motions) {
     const std::optional<simulation::ArenaCombatState> next=combat?std::optional{*combat}:std::nullopt;
-    if(!snap && current_ && scene==scene_ && flight==*current_ && next==combat_)return;
+    const bool unchanged=current_ && scene==scene_ && flight==*current_ && next==combat_;
+    if(!snap && unchanged)return;
+    const auto held_turn=snap && unchanged?walker_turn_:std::array<int,2>{};
     const bool adjacent=!snap && current_ && scene==scene_ && flight.ticks>current_->ticks
         && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && flight.interior==current_->interior && bool(next)==bool(combat_);
     previous_=adjacent?current_:std::nullopt;
     previous_combat_=adjacent?combat_:std::nullopt;
+    previous_walker_turn_=adjacent?walker_turn_:std::array<int,2>{};
+    // Pausing snaps pose interpolation, but keeps the current frozen foot pose.
+    walker_turn_=held_turn;
+    if(adjacent)for(unsigned p=0;p<2;++p) {
+        const auto& a=current_->pilots[p];const auto& b=flight.pilots[p];
+        if(!a.active || !b.active || a.vehicle!=simulation::ArenaVehicle::walker
+            || b.vehicle!=simulation::ArenaVehicle::walker || b.speed || a.position!=b.position)continue;
+        int turn=static_cast<std::uint16_t>(b.yaw-a.yaw);if(turn>=32768)turn-=65536;
+        if(turn==1024 || turn==-1024)walker_turn_[p]=turn;
+    }
     motions_={};
     if(adjacent && motions && !flight.interior.solids.empty())for(unsigned p=0;p<2;++p) {
         const auto& path=(*motions)[p];auto from=current_->pilots[p].position;
@@ -85,6 +97,7 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
     if(!std::isfinite(alpha))throw std::invalid_argument("invalid arena interpolation fraction");
     ArenaVisualState result{*current_,combat_};
     result.alpha=std::clamp(alpha,0.,1.);
+    result.walker_turn=walker_turn_;result.previous_walker_turn=previous_walker_turn_;
     if(!previous_ || result.alpha==1)return result;
     result.previous=previous_;
     const auto blend=[&](std::int32_t a,std::int32_t b) {

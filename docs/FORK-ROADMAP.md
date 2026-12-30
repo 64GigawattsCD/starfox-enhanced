@@ -156,8 +156,9 @@ Flight-to-walker presentation now folds/retracts the ship shell and deploys the
 walker chassis/legs, with matching software/GPU and checkpoint continuation.
 Normal mode boundaries now smoothly blend pose, camera and deployment, and
 native animation-frame vertices correctly retract with the flight shell.
-Turn-in-place animation, broader interior designs and physical handling acceptance
-remain open. The [interior integration plan](WALKER-INTERIOR-DESIGN.md) now has
+Stationary turning now animates independent counter-stepping feet, with matched
+software/GPU captures, four presentation rates, pause and checkpoint continuation.
+Broader interior designs and physical handling acceptance remain open. The [interior integration plan](WALKER-INTERIOR-DESIGN.md) now has
 tested solid-box sweeps and bounded wall-sliding response for low entrances,
 walls and ceilings. Pilot movement and version-4 flight saves now retain the
 layout, independent sliding and vertical transformation clearance. Headless

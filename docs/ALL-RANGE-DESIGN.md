@@ -173,7 +173,8 @@ animation clock, so pause and checkpoint continuation retain the same pose.
 Idle pilots stop stepping. Terrain height/collision and smooth pose interpolation
 are now integrated as described below. Transformation now folds/retracts the
 flight shell while the walker body and legs deploy. Normal transformation
-boundaries also interpolate; turn-in-place animation remains open. This is new
+boundaries also interpolate; stationary turns now use independent counter-stepping
+feet with interpolated start/stop poses. This is new
 prototype tuning inspired by the requested mechanic, not an SF2 physics port.
 The standalone bindings above and arena campaign SNES A input select transform.
 Native rail missions retain their existing A-button behavior. Checkpoints retain
@@ -473,3 +474,35 @@ The reusable hidden/silent batch is tools/fork-interior-runtime.py --exe EXE
 software/GPU doorway and fight samples, checkpoint continuation and retry.
 Natural death/respawn with a live partner is covered by
 tools/fork-arena-lifecycle.py --interior with the same three path arguments.
+
+
+## Stationary walker turning
+
+ArenaPresentation derives each pilot's signed 1024-unit yaw step from adjacent,
+active walker snapshots with unchanged position and zero current speed. The
+presentation mesh uses an eight-tick alternating foot cycle with up to four units
+of lift, reversing the stepping direction for the opposite turn. Torso and weapon
+geometry stay unchanged, and moving walkers retain the existing forward/reverse
+gait. This adds no simulation field, input bit, checkpoint byte or gameplay hash.
+
+Previous/current turn poses interpolate independently for each pilot, including
+a return to rest when turning stops. Pausing discards positional interpolation
+but retains the current frozen foot pose. Missed ticks, changed scene/layout,
+respawn or mode changes clear stale history. A restored checkpoint starts with
+no presentation history; two observed ticks rebuild the same fractional mesh.
+
+The full desktop rebuild and all 21 baseline suites pass in
+walker-turn-runtime-final-build.log and walker-turn-baseline-final.log. The
+hidden/silent tools/fork-walker-turn-runtime.py batch records
+walker-turn-final/receipt.json: opposite turns at tick 18 match state
+9e2f384d3a5ee366 and images at 30/60/120/240 FPS, with nine paused frames during
+a turn and injected stalls. Actual GPU geometry, checkpoint continuation,
+independent stopping at tick 34 and both pilots settled at 64 match software
+saves/images. Turning positions remain fixed at X -32/+32, Y -24, Z 0.
+The inspected captures show the turn, independent stop and settled poses.
+walker-turn-legacy/receipt.json preserves the existing sentry room's exact final
+save and image (state 4e2d740a68d541aa).
+
+The first runtime fixture incorrectly assumed sentry spawn positions in a
+flight-only arena; its failure is superseded by the final receipt. Physical
+handling acceptance, broader mechanics and full campaign gates remain open.

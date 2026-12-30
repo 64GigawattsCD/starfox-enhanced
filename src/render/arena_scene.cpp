@@ -64,9 +64,9 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 pose.pitch=static_cast<std::int16_t>(std::lround(old_pitch+(new_pitch-old_pitch)*visual->alpha));
             } else if(pose.vehicle!=simulation::ArenaVehicle::flight)pose.pitch=0;
             if(deployment>0) {
-                walkers[p]=walker_model(flight.pilots[p],flight.ticks,trig,p);
+                walkers[p]=walker_model(flight.pilots[p],flight.ticks,trig,p,visual?visual->walker_turn[p]:0);
                 if(visual && visual->previous && visual->blend_pilot[p]) {
-                    const auto old=walker_model(visual->previous->pilots[p],visual->previous->ticks,trig,p);
+                    const auto old=walker_model(visual->previous->pilots[p],visual->previous->ticks,trig,p,visual->previous_walker_turn[p]);
                     for(unsigned i=0;i<walkers[p].vertices.size();++i) {
                         auto& v=walkers[p].vertices[i];const auto& a=old.vertices[i];
                         v.x=static_cast<int>(std::lround(a.x+(v.x-a.x)*visual->alpha));

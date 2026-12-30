@@ -307,6 +307,45 @@ void interior_path_checks(const simulation::TrigTables& trig) {
 }
 
 void presentation_checks(const simulation::TrigTables& trig) {
+    {
+        simulation::AllRangeFlight actual;auto initial=actual.state();
+        for(auto& pilot:initial.pilots) {pilot.vehicle=simulation::ArenaVehicle::walker;pilot.speed=0;pilot.position[1]=-24*256;}
+        initial.pilots[0].yaw=65024;initial.pilots[1].yaw=512;actual.restore(initial);
+        render::ArenaPresentation turning;turning.observe(actual.state());
+        std::array<simulation::AllRangeControls,2> controls{};controls[0].yaw=1;controls[1].yaw=-1;
+        actual.tick(controls,trig);const auto saved=actual.state();turning.observe(saved);
+        const auto first=turning.sample(.5);
+        require(first.walker_turn==std::array<int,2>{1024,-1024} && first.previous_walker_turn==std::array<int,2>{},
+            "independent walker turning or wraparound not detected");
+        require(turning.sample(1).walker_turn==first.walker_turn,"endpoint lost turn animation");
+        turning.observe(saved);require(turning.sample(.5).walker_turn==first.walker_turn,"paused observation lost turn animation");
+        turning.observe(saved,nullptr,0,true);
+        require(turning.sample(1).walker_turn==first.walker_turn && !turning.sample(.5).previous,
+            "pause snap reset the frozen turn pose");
+        controls[0].yaw=0;actual.tick(controls,trig);turning.observe(actual.state());
+        const auto stopped=turning.sample(.5);
+        require(stopped.walker_turn==std::array<int,2>{0,-1024} && stopped.previous_walker_turn==first.walker_turn,
+            "stopping one walker discarded the partner or settling pose");
+        auto reset=actual.state();reset.ticks+=2;turning.observe(reset);
+        require(turning.sample(.5).walker_turn==std::array<int,2>{} && turning.sample(.5).previous_walker_turn==std::array<int,2>{},
+            "missed ticks retained stale turn animation");
+        turning.observe(saved,nullptr,2,true);
+        require(turning.sample(.5).walker_turn==std::array<int,2>{},"checkpoint/scene reset retained turn history");
+        for(unsigned kind=0;kind<5;++kind) {
+            auto discontinuous=saved;++discontinuous.ticks;discontinuous.pilots[0].yaw+=1024;
+            discontinuous.pilots[1].yaw-=1024;
+            if(kind==0)discontinuous.pilots[0].active=false;
+            if(kind==1)discontinuous.pilots[0].vehicle=simulation::ArenaVehicle::taking_off;
+            if(kind==2)discontinuous.pilots[0].position[0]+=256;
+            if(kind==3)discontinuous.pilots[0].speed=8*256;
+            if(kind==4)discontinuous.pilots[0].yaw+=1024;
+            turning.observe(saved,nullptr,0,true);turning.observe(discontinuous);
+            require(turning.sample(.5).walker_turn==std::array<int,2>{0,-1024},
+                "invalid/stale walker turn affected independent pilot detection");
+        }
+        require(saved.pilots[0].position==initial.pilots[0].position && saved.pilots[1].position==initial.pilots[1].position,
+            "turn-in-place changed pilot positions");
+    }
     render::ArenaPresentation view;
     auto before=simulation::AllRangeFlight{}.state();
     before.pilots[0].yaw=65500;before.pilots[1].yaw=36;
@@ -491,6 +530,27 @@ void checks(const simulation::TrigTables& trig,const char* terrain_capture=nullp
     }
     walking.speed=0;
     require(render::walker_model(walking,0,trig,0).vertices==render::walker_model(walking,2,trig,0).vertices,"idle walker kept stepping");
+    for(unsigned tick=0;tick<16;++tick) {
+        const auto idle=render::walker_model(walking,tick,trig,0);
+        const auto right=render::walker_model(walking,tick,trig,0,1024);
+        const auto left=render::walker_model(walking,tick,trig,0,-1024);
+        require(std::equal(idle.vertices.begin(),idle.vertices.begin()+8,right.vertices.begin())
+            && std::equal(idle.vertices.begin()+56,idle.vertices.end(),right.vertices.begin()+56),"turn gait moved chassis or weapon");
+        require(right.vertices==render::walker_model(walking,tick+8,trig,0,1024).vertices,"turn cycle is not deterministic");
+        for(unsigned foot:{24U,48U}) {
+            int bottom=-100,right_z=0,left_z=0;
+            for(unsigned vertex=foot;vertex<foot+8;++vertex) {
+                bottom=std::max(bottom,right.vertices[vertex].y);right_z+=right.vertices[vertex].z;left_z+=left.vertices[vertex].z;
+            }
+            require(bottom>=20 && bottom<=24 && right_z==-left_z,"turning foot lift or direction incorrect");
+        }
+        if(tick%8==2)require(right.vertices!=idle.vertices && right.vertices!=left.vertices,"turn-in-place feet stayed static");
+    }
+    auto inactive=walking;inactive.active=false;
+    require(render::walker_model(inactive,2,trig,0,1024).vertices==render::walker_model(inactive,2,trig,0).vertices,"inactive walker kept turning");
+    auto moving=walking;moving.speed=8*256;
+    require(render::walker_model(moving,2,trig,0,1024).vertices==render::walker_model(moving,2,trig,0).vertices,"turn gait changed forward walking");
+    rejects([&]{static_cast<void>(render::walker_model(walking,2,trig,0,1025));});
     walking.pitch=-4096;const auto aimed=render::walker_model(walking,2,trig,0);
     walking.pitch=4096;const auto lowered=render::walker_model(walking,2,trig,0);
     require(std::equal(aimed.vertices.begin(),aimed.vertices.end()-8,lowered.vertices.begin()),"gun aim moved feet or torso");

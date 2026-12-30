@@ -1544,3 +1544,12 @@ either window backend. The full desktop build, all 21 baseline suites and hidden
 editor round-trip/undo checks pass. Existing flat/terrain pack bytes are unchanged.
 See [walker integration evidence](WALKER-INTERIOR-DESIGN.md#authored-campaign-interiors)
 for receipts and remaining human handling/full-campaign gates.
+
+
+Stationary walker turning now animates each pilot's feet from presentation-only
+snapshot history, including stopping and pausing. No gameplay/save fields change.
+walker-turn-final/receipt.json records matching 30/60/120/240 FPS, GPU geometry,
+checkpoint and independent-stop captures; walker-turn-legacy/receipt.json keeps
+the existing room's exact final save/image. Full build and all 21 baseline suites
+pass in walker-turn-runtime-final-build.log and walker-turn-baseline-final.log.
+See [the turning contract](ALL-RANGE-DESIGN.md#stationary-walker-turning).

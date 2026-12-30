@@ -8,6 +8,7 @@ struct ArenaVisualState {
     std::optional<simulation::AllRangeState> previous;
     std::array<bool,2> blend_pilot{};
     double alpha{1};
+    std::array<int,2> walker_turn{},previous_walker_turn{};
 };
 // Presentation-owned history. Never saved or fed back to simulation. Missed
 // ticks, changed scene identity and discontinuities discard interpolation.
@@ -21,6 +22,7 @@ private:
     std::optional<simulation::AllRangeState> current_,previous_;
     std::optional<simulation::ArenaCombatState> combat_,previous_combat_;
     std::uint64_t scene_{};
+    std::array<int,2> walker_turn_{},previous_walker_turn_{};
     std::array<std::optional<simulation::ArenaMotion>,2> motions_{};
 };
 }
