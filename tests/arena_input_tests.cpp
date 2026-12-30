@@ -11,6 +11,10 @@ namespace {
 void check(bool value,const char* message) {
     if(!value) throw std::runtime_error(std::string(message)+": "+SDL_GetError());
 }
+void pump(app::ArenaInput& input) {
+    SDL_Event event;
+    while(SDL_PollEvent(&event)) input.note_event(event);
+}
 struct SdlLifetime {~SdlLifetime(){SDL_Quit();}};
 struct VirtualPad {
     SDL_JoystickID id{};SDL_Joystick* raw{};
@@ -96,6 +100,36 @@ int main() try {
     second.button(SDL_GAMEPAD_BUTTON_START,true);SDL_UpdateGamepads();
     check(input.sample({}).pause_pressed,"surviving pilot lost future pause edges");
     waiting.reset();second.reset();static_cast<void>(input.sample({}));
+    input.discard_pending_fire();SDL_FlushEvents(SDL_EVENT_FIRST,SDL_EVENT_LAST);
+    // A complete native SDL button tap before one host poll must survive.
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);SDL_UpdateGamepads();
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();pump(input);
+    check(input.sample({}).buttons[0]==0,"released button remained held");
+    for(unsigned frame=0;frame<8;++frame) static_cast<void>(input.sample({}));
+    auto tick_buttons=input.consume_tick();
+    check(tick_buttons[0]==input::b && tick_buttons[1]==0,"short SDL fire tap lost or crossed players");
+    simulation::ArenaCombat tapped;const auto tap_trig=trig_fixture();
+    tapped.tick({input::all_range_controls(tick_buttons[0]),input::all_range_controls(tick_buttons[1])},
+        {bool(tick_buttons[0]&input::b),bool(tick_buttons[1]&input::b)},tap_trig);
+    for(unsigned tick=0;tick<8;++tick) {
+        tick_buttons=input.consume_tick();
+        tapped.tick({input::all_range_controls(tick_buttons[0]),input::all_range_controls(tick_buttons[1])},
+            {bool(tick_buttons[0]&input::b),bool(tick_buttons[1]&input::b)},tap_trig);
+    }
+    check(tapped.state().shots_fired[0]==1 && tapped.state().shots_fired[1]==0,"catch-up repeated a single fire tap");
+    // Trigger transitions use the same event/tick path.
+    second.axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,32767);SDL_UpdateGamepads();
+    second.axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,-32768);SDL_UpdateGamepads();pump(input);
+    static_cast<void>(input.sample({}));tick_buttons=input.consume_tick();
+    check(tick_buttons[0]==0 && tick_buttons[1]==input::b,"short trigger pull lost");
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);SDL_UpdateGamepads();pump(input);
+    static_cast<void>(input.sample({}));
+    check((input.consume_tick()[0]&input::b) && (input.consume_tick()[0]&input::b),"held fire stopped after first tick");
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();pump(input);static_cast<void>(input.sample({}));
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);SDL_UpdateGamepads();
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();pump(input);static_cast<void>(input.sample({}));
+    input.discard_pending_fire();
+    check(input.consume_tick()[0]==0,"paused fire leaked into resumed gameplay");
     simulation::ArenaCombat game;const auto trig=trig_fixture();
     waiting.button(SDL_GAMEPAD_BUTTON_WEST,true); // P1 brakes while P2 cruises
     waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);second.axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,32767);
@@ -104,13 +138,24 @@ int main() try {
         second.axis(SDL_GAMEPAD_AXIS_LEFTX,tick<3?-20000:0);
         // Return to the original heading after the initial independent turn.
         if(tick>=3 && tick<6) {waiting.axis(SDL_GAMEPAD_AXIS_LEFTX,-20000);second.axis(SDL_GAMEPAD_AXIS_LEFTX,20000);}
-        SDL_UpdateGamepads();sampled=input.sample({});
-        game.tick({input::all_range_controls(sampled.buttons[0]),input::all_range_controls(sampled.buttons[1])},
-            {bool(sampled.buttons[0]&input::b),bool(sampled.buttons[1]&input::b)},trig);
+        SDL_UpdateGamepads();pump(input);static_cast<void>(input.sample({}));tick_buttons=input.consume_tick();
+        game.tick({input::all_range_controls(tick_buttons[0]),input::all_range_controls(tick_buttons[1])},
+            {bool(tick_buttons[0]&input::b),bool(tick_buttons[1]&input::b)},trig);
     }
     check(game.state().clear_tick && game.state().damage_dealt[0] && game.state().damage_dealt[1],
         "sampled controllers did not clear the boss with both pilots contributing");
     check(game.state().health[0] && game.state().health[1],"controller clear lost a pilot");
+    waiting.reset();second.reset();pump(input);static_cast<void>(input.sample({}));input.discard_pending_fire();
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,true);second.button(SDL_GAMEPAD_BUTTON_EAST,true);SDL_UpdateGamepads();
+    waiting.button(SDL_GAMEPAD_BUTTON_EAST,false);second.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();
+    pump(input);static_cast<void>(input.sample({}));waiting.detach();static_cast<void>(input.sample({}));
+    tick_buttons=input.consume_tick();
+    check(tick_buttons[0]==0 && tick_buttons[1]==input::b,"disconnect kept stale fire or cleared partner tap");
+    SDL_Event key{};key.type=SDL_EVENT_KEY_DOWN;key.key.scancode=SDL_SCANCODE_C;
+    input.note_event(key);key.type=SDL_EVENT_KEY_UP;input.note_event(key);static_cast<void>(input.sample({}));
+    check(input.consume_tick()[0]==input::b && input.consume_tick()[0]==0,"keyboard fire tap did not consume once");
+    key.type=SDL_EVENT_KEY_DOWN;key.key.scancode=SDL_SCANCODE_SPACE;input.note_event(key);
+    static_cast<void>(input.sample({}));check(input.consume_tick()[1]==0,"keyboard overrode connected P2 pad");
     std::cout<<"arena controller checks passed; clear_tick="<<game.state().clear_tick
         <<" damage="<<game.state().damage_dealt[0]<<','<<game.state().damage_dealt[1]
         <<" hotplug=passed pause=passed\n";

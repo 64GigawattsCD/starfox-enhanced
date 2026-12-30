@@ -200,6 +200,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         const auto started=SDL_GetTicksNS();
         SDL_Event event;
         while(SDL_PollEvent(&event)) {
+            surface.input.note_event(event);
             if(event.type==SDL_EVENT_QUIT) running=false;
             else if(event.type==SDL_EVENT_GAMEPAD_ADDED) surface.add(event.gdevice.which);
             else if(event.type==SDL_EVENT_GAMEPAD_REMOVED) {
@@ -211,7 +212,6 @@ int run_all_range_desktop(int argc,char** argv) try {
         }
         if(!running) break;
         const auto sampled=surface.input.sample(keyboard_buttons());
-        const auto buttons=sampled.buttons;
         if(replay.empty() && sampled.pause_pressed) paused=!paused;
         ++frame;
         const bool scheduled_pause=options.pause_at && frame>=options.pause_at
@@ -226,14 +226,14 @@ int run_all_range_desktop(int argc,char** argv) try {
         const auto before_pause=current();
         const auto combat_before_pause=combat.state();
         if(paused || scheduled_pause) {
-            ++paused_frames;clock.reset();
+            ++paused_frames;clock.reset();surface.input.discard_pending_fire();
         } else {
             const auto batch=clock.advance(elapsed);
             for(unsigned step=0;step<batch.simulation_steps;++step) {
                 if((options.ticks && current().ticks>=options.ticks)
                     || (recording.is_open() && current().ticks>=100000)) break;
                 const auto tick=current().ticks;
-                const auto held=replay.empty()?buttons:replay.at(static_cast<std::size_t>(tick));
+                const auto held=replay.empty()?surface.input.consume_tick():replay.at(static_cast<std::size_t>(tick));
                 if(recording.is_open()) recording<<tick<<' '<<held[0]<<' '<<held[1]<<'\n';
                 const std::array controls{input::all_range_controls(held[0]),input::all_range_controls(held[1])};
                 if(options.boss) combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig);

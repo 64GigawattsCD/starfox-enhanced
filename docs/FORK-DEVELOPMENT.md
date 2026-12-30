@@ -71,6 +71,15 @@ Receipts are `arena-input-test.log`, `arena-input-ctest.log` and
 desktop combat state/captures. Virtual-device coverage is not physical hardware
 or rendered respawn/rejoining validation.
 
+`ArenaInput` also retains fire presses until tick consumption, including a full
+SDL press/release within one presentation poll. The desktop now consumes those
+masks per tick instead of copying one sampled held mask through a catch-up batch.
+The expanded controller test checks one resulting shot, sustained held fire,
+trigger/keyboard events, paused-tap cancellation and per-player disconnect
+cancellation. Receipts are `arena-fire-tap-test.log`, `arena-fire-tap-ctest.log`
+and `arena-fire-tap/receipt.json`; these cover input consumption and the existing
+desktop combat regression without adding campaign or hardware claims.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

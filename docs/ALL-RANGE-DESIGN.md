@@ -110,6 +110,17 @@ test initializes gamepads only, disables physical backends, and opens no window
 or audio device. It is registered in the full runtime CTest suite, separately
 from the asset-free baseline that does not depend on SDL.
 
+Fire transitions are now retained until a simulation tick consumes them. SDL
+button/trigger events and keyboard fire events preserve even a press/release in
+one host event batch. Released taps coalesce into one pending fire input per
+pilot; held fire keeps its normal cadence. Direction/boost/brake still use the
+latest held state. A catch-up batch consumes a pending tap only once, and weapon
+cooldowns still apply. Pausing clears pending taps; disconnect/reassignment
+clears only the affected pilot's tap. The desktop records the consumed tick
+mask, so playback reproduces the same firing decision without changing the
+existing recording format. The virtual-controller tests cover short taps,
+trigger pulls, keyboard priority, single consumption, held fire and cancellation.
+
 Presentation defaults to 60 FPS (`--fps 20..480`); simulation stays at 20 Hz.
 `--record FILE` writes tick-indexed button masks. `--replay FILE` accepts only
 the `ALL_RANGE_V1` recording identity and matching asset manifest. The replay
