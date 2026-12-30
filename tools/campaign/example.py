@@ -8,7 +8,7 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=9
+RECIPE_VERSION=10
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
@@ -17,7 +17,9 @@ TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 
 def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=False, bomb_pickup=False,
           repair_bomb_collector=False, supply=None, supply_pools=False,
-          upgrade_pickup=None, repair_upgrade_collector=False):
+          upgrade_pickup=None, repair_upgrade_collector=False, player_pickups=False, pickup_after_wireframe=False):
+    require(not pickup_after_wireframe or (bomb_pickup or upgrade_pickup=='laser'),
+            'pickup_after_wireframe','choose a raw bomb or laser fixture for the second pickup')
     require(upgrade_pickup in (None,'laser','wireframe'),'upgrade_pickup','choose laser or wireframe')
     require(not upgrade_pickup or (not bomb_pickup and supply is None),'upgrade_pickup','choose one pickup fixture')
     require(not repair_upgrade_collector or upgrade_pickup is not None,
@@ -86,8 +88,14 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
             number=7 if upgrade_pickup=='laser' else 6
             command.update(shape=f'ITEM_{number}',strategy=f'ITEM{number}_ISTRAT')
         commands.insert(at,command)
+        if pickup_after_wireframe:
+            setup=dict(id='wireframe-setup',op='spawn-native',shape='ITEM_6',strategy='ITEM6_ISTRAT',
+                       x=0,y=-150,z=1600,delay=3000)
+            commands.insert(at,setup)
+            project['required_mechanics'].append('ex-wireframe-collector')
     if repair_bomb_collector or supply is not None:project['required_mechanics'].append('ex-bomb-collector')
     if repair_upgrade_collector:project['required_mechanics'].append(f'ex-{upgrade_pickup}-collector')
+    if player_pickups:project['required_mechanics'].append('ex-player-pickups')
     if enemy_pools:project['enemy_pools']=template('enemy-pools.json')
     if supply_pools:project['supply_pools']=template('supply-pools.json')
     project['dialogue']=[{'id':'formation-check','table':'MESSAGES','index':1,'text':'STAY TOGETHER!'}]
@@ -97,6 +105,7 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
     report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,'boss':boss,
             'bomb_pickup':bomb_pickup,'repair_bomb_collector':repair_bomb_collector or supply is not None,'supply':supply,'supply_pools':supply_pools,
             'upgrade_pickup':upgrade_pickup,'repair_upgrade_collector':repair_upgrade_collector,
+            'player_pickups':player_pickups,'pickup_after_wireframe':pickup_after_wireframe,
             'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
             'pack_bytes':len(packed),'pack_sha256':hashlib.sha256(packed).hexdigest(),
             'imported_records':len(source_records),'imported_field_patches':0,
@@ -118,11 +127,13 @@ def main():
     parser.add_argument('--supply-pools',action='store_true',help='Add the example supply count limits for seeded selection')
     parser.add_argument('--upgrade-pickup',choices=('laser','wireframe'),help='Insert a native upgrade regression fixture; not a randomizer template')
     parser.add_argument('--repair-upgrade-collector',action='store_true',help='Opt into the selected upgrade lookup repair')
+    parser.add_argument('--player-pickups',action='store_true',help='Find active P2 by identity for bomb, laser and wireframe pickups')
+    parser.add_argument('--pickup-after-wireframe',action='store_true',help='Collect wireframe before the raw bomb/laser regression fixture')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
         project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup,args.repair_bomb_collector,args.supply,args.supply_pools,
-                                   args.upgrade_pickup,args.repair_upgrade_collector)
+                                   args.upgrade_pickup,args.repair_upgrade_collector,args.player_pickups,args.pickup_after_wireframe)
         args.output.mkdir(parents=True,exist_ok=False)
         (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
         (args.output/'campaign.sfcp').write_bytes(packed)

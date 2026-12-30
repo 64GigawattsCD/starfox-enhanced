@@ -140,8 +140,14 @@ the verified pack; the disabled slot clears on software/GPU. Seeded placement
 supports their coordinates. Supply pools now select bomb/none slots within
 author-defined count bounds, with CLI/editor controls, stable references and
 review reports. Generated enabled/disabled examples clear; the enabled example
-also matches software/GPU. Other pickup types, calibrated campaign resource
-balance and broader generated-campaign playability remain open.
+also matches software/GPU. Laser/wireframe have opt-in collection repairs;
+ex-player-pickups now resolves P2 by active object identity across transformations.
+Controller-driven wireframe-to-bomb and wireframe-to-laser stages collect twice
+and clear with matching software/GPU traces. CPU cases reject stale/reused P2
+pointers. Upgrade progression, wing repair, shield exhaustion/restoration and
+broader lifecycle coverage still gate typed laser/wireframe randomizer options.
+Calibrated campaign resource balance and broader generated-campaign playability
+remain open.
 
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.

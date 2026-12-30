@@ -33,6 +33,8 @@ class MissionTests(unittest.TestCase):
         raw['commands'][0].pop('kind')
         raw['commands'][0].update(op='spawn-native',shape='ITEM_5',strategy='ITEM5_ISTRAT')
         self.assertEqual(typed,mission.assemble(raw,project,IMAGE,symbols))
+        project['required_mechanics']=['ex-player-pickups']
+        self.assertEqual(typed,mission.assemble(p,project,IMAGE,symbols))
         self.assertEqual(p,before)
 
     def test_disabled_supply_preserves_delay_and_continuation(self):

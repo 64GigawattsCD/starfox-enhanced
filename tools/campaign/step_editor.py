@@ -162,7 +162,7 @@ class CommandDraft:
         mechanics=list(project['required_mechanics'])
         if self.programs and capability not in mechanics:mechanics.append(capability)
         if self.kind=='map_programs' and any(c.get('op')=='spawn-pickup' for p in self.programs for c in p['commands']):
-            if 'ex-bomb-collector' not in mechanics:mechanics.append('ex-bomb-collector')
+            if not any(m in mechanics for m in ('ex-bomb-collector','ex-player-pickups')):mechanics.append('ex-bomb-collector')
         if mechanics!=project['required_mechanics']:
             changes.append((project,'required_mechanics',project['required_mechanics'],mechanics))
         self.document.commit(changes)

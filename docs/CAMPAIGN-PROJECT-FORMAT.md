@@ -44,7 +44,7 @@ Required root fields (unknown keys are rejected):
 | id | Stable lowercase campaign ID, 1–64 characters; letters, digits, underscore and hyphen |
 | title, revision | Display title, positive 32-bit content revision |
 | base | experience (original/ex), manifest, crc32 and size of the selected base image |
-| required_mechanics | Implemented dependencies: native-map, native-path, native-path-program, native-map-program; EX additionally supports ex-two-player, native-dialogue, native-route, ex-bomb-collector, ex-laser-collector and ex-wireframe-collector |
+| required_mechanics | Implemented dependencies: native-map, native-path, native-path-program, native-map-program; EX additionally supports ex-two-player, native-dialogue, native-route, ex-bomb-collector, ex-laser-collector, ex-wireframe-collector and ex-player-pickups |
 | players | Unique supported player counts, 1 and/or 2; 2 requires ex-two-player |
 | entry | Existing mission ID |
 | missions | Up to 256 missions; stable IDs, start_symbol, exits and records |
@@ -205,8 +205,8 @@ zero delay adds no wait. Native continuation, boss objectives and other commands
 retain their normal compilation rules. Other kinds and extra native-binding
 operands are rejected.
 
-Both kinds require ex-bomb-collector, including its pinned layout and checked
-native lookup repair. This is an EX-only command. The repair applies to native
+Both kinds require ex-bomb-collector or ex-player-pickups, including the pinned
+layout and checked native lookup repair. This is an EX-only command. The repair applies to native
 bomb pickups throughout the selected pack; disabling one typed slot does not
 remove that dependency. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for shared
 reward, cap and lifecycle behavior, including the inactive counter after P2 removal.
@@ -215,6 +215,13 @@ Original projects reject this mechanic.
 Edit steps offers spawn-pickup and its typed kind/position/delay fields. Applying
 a typed supply draft or importing an encounter containing one adds the collector
 dependency in the same undo transaction. The property inspector also edits kind.
+If ex-player-pickups is already selected, the editor retains that choice without
+adding the older adapter. ex-player-pickups replaces the bomb, laser, wireframe
+and wireframe P2 model lookups with active-player identity checks, independent of
+ship shape. It takes precedence over the three older collector capabilities when
+both are declared, emitting each repaired region once. Existing projects without
+it retain their previous pack bytes. This capability does not add typed laser or
+wireframe kinds; see the pickup audit for the tested sequences and remaining gates.
 Unknown kinds roll back without changing the document. Edit steps opens on the
 selected command. Existing seeded placement varies supply X/Y with stable IDs,
 independently of whether its kind is bomb or none. Supply choice pools below add
@@ -806,5 +813,5 @@ a referenced slot requires repairing its pool first. Stale drafts cannot overwri
 pool changes. Seeded variation displays every selected kind and count against
 its limits. Changing settings invalidates the review and save action. Saving
 creates a separate project/report and leaves the open authoring source unchanged.
-Recipe 9 --supply bomb --supply-pools supplies the reviewed example. Other pickup
+Recipe 10 --supply bomb --supply-pools supplies the reviewed example. Other pickup
 types and broader campaign balance/playability remain outside this adapter.

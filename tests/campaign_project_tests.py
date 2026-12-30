@@ -119,7 +119,7 @@ class CampaignProjectTests(unittest.TestCase):
             pickups.patches(p,before,symbols)
 
     def test_upgrade_adapters_require_ex_and_companion(self):
-        for mechanic in ('ex-laser-collector','ex-wireframe-collector'):
+        for mechanic in ('ex-laser-collector','ex-wireframe-collector','ex-player-pickups'):
             p=fixture();p['required_mechanics'].append(mechanic)
             project.validate(p)
             with self.assertRaisesRegex(project.ProjectError,'existing asset companion'):
@@ -163,6 +163,35 @@ class CampaignProjectTests(unittest.TestCase):
             p['base']['crc32']^=1
             with self.assertRaisesRegex(project.ProjectError,'unsupported EX layout'):
                 pickups.upgrade_patches(p,before,symbols,mechanic)
+
+    def test_identity_pickup_adapter_checks_full_native_layout(self):
+        import pickups
+        from native import offset
+        p=fixture();p['base'].update(manifest=pickups.MANIFEST,crc32=pickups.CRC32)
+        image=bytearray(0xa0000)
+        symbols={'ITEM5_STRAT':[0x13bdfb],'FIND_OBJECT_L':[0x0fea47],'ALLST':[0x152a],
+                 'FOBJ':[0x17b9],'PLAYERTWO1':[0xb3c4],'PLAYER2SHPARWING':[0xcbc0],
+                 'PLAYPTTWO':[0x1d0d],'_NEXT':[0],'AL_STRATPTR':[22],'TWOPLAYER_STRAT':[0x13e516]}
+        sites=[(pickups.START,0x13c07a)]
+        for name,strategy,upgrades in pickups.UPGRADES.values():
+            symbols[name]=[strategy];sites.extend(upgrades)
+        for start,failure in sites:
+            expected=bytearray(pickups.EXPECTED)
+            expected[27:30]=failure.to_bytes(3,'little');expected[47:50]=failure.to_bytes(3,'little')
+            at=offset(start,len(image));image[at:at+50]=expected
+        before=bytes(image)
+        compiled=pickups.player_patches(p,image,symbols)
+        self.assertEqual(image,before);self.assertEqual(len(compiled),4)
+        for (authored,span),(start,failure) in zip(compiled,sites):
+            self.assertEqual(span,(offset(start,len(image)),offset(start,len(image))+50))
+            replacement=bytes.fromhex(authored[0]['replacement'])
+            self.assertEqual(len(replacement),50)
+            self.assertEqual(replacement[-4:],bytes([0x5c])+failure.to_bytes(3,'little'))
+        for name in ('PLAYPTTWO','ALLST','_NEXT','AL_STRATPTR','TWOPLAYER_STRAT'):
+            for values in ([],[symbols[name][0]^1],symbols[name]+[1]):
+                bad=copy.deepcopy(symbols);bad[name]=values
+                with self.subTest(symbol=name,values=values),self.assertRaises(project.ProjectError):
+                    pickups.player_patches(p,before,bad)
 
     def test_field_bounds_alignment_overlap_and_types(self):
         for changes in [{"value": 513}, {"value": -516}, {"value": 3}, {"value": True},

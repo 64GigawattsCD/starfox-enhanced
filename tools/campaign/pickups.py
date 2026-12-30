@@ -19,6 +19,40 @@ UPGRADES = {
                              ((0x13c102,0x13c2c1),(0x13c26c,0x13c2aa))),
 }
 
+PLAYER_MECHANIC='ex-player-pickups'
+
+def player_patches(project,image,symbols):
+    """Find the actual active P2 object, independent of its selected ship model."""
+    # Reuse every old-site guard before replacing any bytes. The wire model
+    # update uses the same identity check as the three collection routines.
+    result=[patches(project,image,symbols)]
+    for mechanic in UPGRADES:result.extend(upgrade_patches(project,image,symbols,mechanic))
+    for name,value in {'PLAYPTTWO':0x1d0d,'ALLST':0x152a,'_NEXT':0,
+                       'AL_STRATPTR':22,'TWOPLAYER_STRAT':0x13e516}.items():
+        require(set(symbols.get(name,[]))=={value},PLAYER_MECHANIC,f'unexpected {name} binding')
+    for authored,span in result:
+        for patch in authored:
+            # A16/I16 entry. Preserve X (the pickup), walk the active list,
+            # compare each pointer to PLAYPTTWO, then require the full 24-bit
+            # player strategy. A retired/reused slot with another strategy is
+            # not P2. Successful Y is the native object pointer; A exits at 8
+            # bits. Failure restores X, clears Y and uses the original jump.
+            # 00 REP #$20; PHX; LDX ALLST
+            # 06 BEQ fail; CPX PLAYPTTWO; BEQ found
+            # 13 LDA _NEXT,X; TAX; BRA 06
+            # 19 found: LDA AL_STRATPTR,X; CMP #$e516; BNE fail
+            # 27 SEP #$20; LDA AL_STRATPTR+2,X; CMP #$13; BNE fail
+            # 36 TXY; PLX; BRA end
+            # 40 fail: PLX; SEP #$20; LDY #0; JML original failure
+            # 50 end: original native distance/model instructions
+            expected=bytes.fromhex(patch['expected'])
+            code=bytes.fromhex('c220daae2a15f020ec0d1df006bd0000aa80f3'
+                'bd1600c916e5d00de220bd1800c913d0049bfa800a'
+                'fae220a000005c')+expected[-3:]
+            require(len(code)==len(expected)==50,PLAYER_MECHANIC,'internal identity lookup size mismatch')
+            patch['replacement']=code.hex()
+    return result
+
 def upgrade_patches(project,image,symbols,mechanic):
     require(mechanic in UPGRADES,mechanic,'unknown pickup adapter')
     base=project['base']

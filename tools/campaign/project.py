@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups"}}
 
 class ProjectError(ValueError):
     pass
@@ -211,7 +211,7 @@ def validate(project):
     for program in map_programs:
         for command in program['commands']:
             if command['op']=='spawn-pickup':
-                require('ex-bomb-collector' in mechanics,command['id'],'typed pickups require ex-bomb-collector')
+                require(any(m in mechanics for m in ('ex-bomb-collector','ex-player-pickups')),command['id'],'typed pickups require ex-bomb-collector or ex-player-pickups')
             if command['op'] in ('spawn-path-boss','spawn-boss-component'):
                 paths=[p for p in programs if p['target']==command['path']]
                 require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],
@@ -255,7 +255,7 @@ def compile_patches(project, *, allow_programs=False):
     """Return minimal changed runs with expected original bytes; no-op yields []."""
     validate(project)
     require(allow_programs or not (project.get("programs") or project.get("map_programs") or project.get("dialogue")
-            or any(m in project['required_mechanics'] for m in ('ex-bomb-collector','ex-laser-collector','ex-wireframe-collector'))), "programs",
+            or any(m in project['required_mechanics'] for m in ('ex-bomb-collector','ex-laser-collector','ex-wireframe-collector','ex-player-pickups'))), "programs",
             "authored programs require compilation with the existing asset companion")
     patches = []
     for mission in project["missions"]:

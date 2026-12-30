@@ -370,3 +370,79 @@ still need coverage. The lookup repair accepts only the two reviewed Arwing
 shapes; a P2 already transformed to wireframe or another ship needs a broader
 collector policy before mixed pickup randomization. These fixtures do not close
 whole-campaign upgrade balance or expose new typed supply kinds.
+
+## Active-player identity collector
+
+The explicit ex-player-pickups capability replaces all four reviewed lookup sites
+with a 50-byte active-list scan. It preserves the pickup's X register, finds the
+object whose pointer equals PLAYPTTWO, and requires its full 24-bit
+TWOPLAYER_STRAT address. Successful Y is that object regardless of shape; failure
+clears Y and takes the original native failure branch. Accumulator width returns
+to 8 bits, index width remains 16 bits, and stack pushes/pops balance. A stale
+pointer, an object removed from the active list or a reused slot running another
+strategy cannot become the collector. No actor positions or resource values are
+written by the lookup. It relies on the native active list's normal integrity.
+
+Manifest, CRC, original instruction bytes and all list/pointer/strategy bindings
+are pinned and checked. When selected together with older collector capabilities,
+this adapter replaces their regions once; it does not layer overlapping patches.
+Typed bomb/none supplies accept it as their dependency. Original rejects it, and
+projects without the capability retain their previous compiled bytes. Native
+proximity and reward rules remain in control. The strategy check intentionally
+identifies the active native P2 strategy, not arbitrary future walker/vehicle
+strategies; those need an explicit adapter update when implemented.
+
+The probe's --check-pickup-identity mode executes the actual emitted bytes in the
+65C816 core with synthetic WRAM and stops before native proximity/reward code.
+Across all four sites, 36 cases cover empty lists, null/missing pointers, reused
+objects, both halves of a 24-bit strategy mismatch, and first/middle/last list
+positions with wireframe and arbitrary shapes. They verify found/missing Y,
+preserved X/data bank, accumulator/index widths and stack balance. This is CPU
+execution evidence, not just a byte-pattern comparison. Receipt:
+pickup-identity-cpu.log.
+
+Recipe 10 adds controller-driven wireframe-to-bomb and wireframe-to-laser stages.
+Both require P2 to collect wireframe first and remain the actual WIREPLAYERTWO
+model when approaching the second pickup. No ship, health or reward fault is
+injected. With the older shape repairs, wireframe collects at 559 but the second
+pickup is missed and the final collection assertion fails. With identity lookup,
+wireframe collects at 559 and the second pickup at 609, with isolated contact
+and exact saved-state restoration before/after each collection.
+
+~~~text
+python tools/campaign/example.py ASSETS.BIN NEW-BOMB --id ex-wireframe-then-bomb --bomb-pickup --repair-bomb-collector --pickup-after-wireframe --player-pickups
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign NEW-BOMB/campaign.sfcp --pickup-player 2 --pickup-after-wireframe --input-at 450:1:128 --input-at 360:2:128 --observe-path-boss BOSS_A_1 --require-clear --record BOMB.inputs
+python tools/campaign/example.py ASSETS.BIN NEW-LASER --id ex-wireframe-then-laser --upgrade-pickup laser --repair-upgrade-collector --pickup-after-wireframe --player-pickups
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign NEW-LASER/campaign.sfcp --upgrade-pickup laser --pickup-player 2 --pickup-after-wireframe --observe-path-boss BOSS_A_1 --require-clear --record LASER.inputs
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign NEW-BOMB/campaign.sfcp --check-pickup-identity
+~~~
+
+Bomb counts change 4,4 to 5,5 while P2 stays wireframe. Laser changes PSHIPFLAGS2
+from 2 to 3, retaining the wire bit while adding double laser. Native
+FLASHPLAYER_ISTRAT removes the item immediately when CURR_SHIP is nonzero, so
+the observer accepts that documented transformed-ship removal only with an
+actual reward transition and isolated contact. The first laser run exposed this
+flash assertion issue; it was not an adapter failure. The corrected 60-FPS replay
+is pickup-identity-laser-final.log, not the earlier diagnostic native.log.
+
+| Identity sequence | Pack bytes | Clear | Native final state | Desktop final state |
+|---|---|---|---|---|
+| Wireframe then bomb | 1306 | 704 | 3eb64c3160b960ba | 42de6bf55eb655d2 |
+| Wireframe then laser | 1307 | 693 | 0e6a40e39b103a54 | 15b428d5c6f7c691 |
+
+Both recorded inputs reproduce at 120 FPS with stalls. Hidden/silent software
+and GPU traces agree at all eight bomb and seven laser checkpoints, with zero
+checkpoint/path errors. Both players remain independently controlled and the
+boss clears. A separate native alternate-Arwing bomb case collects at 559 and
+clears at 648 (3619db9a60e2eea2). Receipts: wireframe-then-{bomb,laser}-{shapes,identity}
+projects/reports/native logs; identity directories' replay.log and desktop/receipt.json;
+pickup-identity-alternate.log. No new alternate-ship desktop claim is made.
+
+All 16 baseline suites pass, including identity binding guards and typed supply
+import/draft/undo compatibility. pickup-identity-compile-receipt.json verifies
+all four overlap rejections, no duplicate patches with legacy declarations,
+identity-only typed supply compilation and exact previous bomb/laser/wireframe
+packs. This resolves the transformed-P2 lookup dependency for the tested sequence.
+Beam progression, wing repair, projectile effects, shield exhaustion/restoration,
+repeated upgrades and broader lifecycle/campaign balance remain separate gates
+before adding more typed randomizer kinds.

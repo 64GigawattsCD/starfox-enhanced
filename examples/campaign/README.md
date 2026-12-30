@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 9 combines authored actor placement, a radio line and trigger,
+Recipe version 10 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -142,3 +142,12 @@ one native upgrade instead of the bomb/typed supply. Add
 fixtures reproduce the P2 collection fixes and wireframe model fix documented in
 [the pickup audit](../../docs/PICKUP-ADAPTER-AUDIT.md). They are not additional
 typed supply/randomizer kinds; mixed upgrades and lifecycle policies remain open.
+
+Use `--player-pickups` for the shape-independent active-P2 collector. It repairs
+bomb, laser, wireframe and P2 wire model lookups and takes precedence over older
+collector declarations. `--pickup-after-wireframe` with `--bomb-pickup` or
+`--upgrade-pickup laser` inserts a repaired wireframe pickup first, then the
+selected pickup 3000 native distance units later. Add `--player-pickups` for the
+passing transformed-P2 fixture; omitting it reproduces the shape-lookup limitation.
+The native probe uses `--pickup-after-wireframe --pickup-player 2` with matching
+`--upgrade-pickup laser` for the laser sequence. See the audit for full commands.

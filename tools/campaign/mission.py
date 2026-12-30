@@ -133,8 +133,8 @@ def assemble(program, project, image, symbols):
         return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
         if command['op']=='spawn-pickup':
-            require('ex-bomb-collector' in project.get('required_mechanics',[]),command['id'],
-                    'typed pickups require ex-bomb-collector')
+            require(any(m in project.get('required_mechanics',[]) for m in ('ex-bomb-collector','ex-player-pickups')),command['id'],
+                    'typed pickups require ex-bomb-collector or ex-player-pickups')
             if command['kind']=='none':
                 if command['delay']:
                     emit(18);emit(command['delay'],2)

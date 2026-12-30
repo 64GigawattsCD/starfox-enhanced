@@ -125,7 +125,7 @@ class Document:
             array(programs,kind,128)
             for program in programs:validate_encounter(program)
             if any(c['op']=='spawn-pickup' for p in programs for c in p['commands']):
-                if 'ex-bomb-collector' not in updated:updated.append('ex-bomb-collector')
+                if not any(m in updated for m in ('ex-bomb-collector','ex-player-pickups')):updated.append('ex-bomb-collector')
         self.commit([(self.project, 'required_mechanics', mechanics, updated),
                      (self.project, kind, old, copy.deepcopy(programs))])
 

@@ -835,3 +835,20 @@ checkpoints. All 16 baseline suites pass. Tests ran hidden and silent. The
 shared-default-laser source evidence and remaining projectile/shield/lifecycle
 coverage. Transformed-P2 pickup lookup is an explicit remaining dependency for
 mixed supply randomization; these adapters do not yet add typed supply kinds.
+
+### Pickup identity across ship transformations
+
+The ex-player-pickups adapter finds the actual active P2 object and verifies its
+24-bit native player strategy instead of matching two ship models. It supersedes
+the older lookup regions only when explicitly selected. Typed bomb supplies and
+editor undo retain this choice. Existing packs and Original remain unchanged.
+Recipe 10 adds real controller-driven wireframe-to-bomb/laser fixtures. Both now
+collect twice and clear with independent players; older shape adapters fail the
+second collection. The probe accounts for native transformed-ship flash suppression.
+
+The emitted code passes 36 native CPU identity/register/stack cases, including
+stale/reused slots and strategy bank mismatches. Sequence replays match at 120 FPS
+with stalls and across hidden/silent software/GPU runs. Alternate-Arwing bomb
+collection also passes. All 16 baseline suites and real pack conflict/compatibility
+checks pass. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for commands, receipts
+and remaining upgrade progression, projectile, shield and lifecycle gates.

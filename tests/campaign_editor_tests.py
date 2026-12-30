@@ -466,6 +466,21 @@ class CommandDraftTests(unittest.TestCase):
         self.assertEqual(doc.project,changed)
         doc.undo();doc.undo();self.assertEqual(doc.project,before)
 
+    def test_typed_supply_retains_selected_identity_adapter(self):
+        from step_editor import CommandDraft,new_command
+        from campaign_mission_tests import example
+        source=fixture();source['required_mechanics'].append('ex-player-pickups')
+        doc=Document(source);doc.replace_programs([example()],'map_programs')
+        before=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'map_programs','encounter')
+        draft.insert(0,new_command('map_programs','spawn-pickup','supply'));draft.apply()
+        self.assertNotIn('ex-bomb-collector',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
+        p=example();p['commands']=[dict(id='supply',op='spawn-pickup',kind='none',x=0,y=0,z=0,delay=0)]
+        doc.replace_programs([p],'map_programs')
+        self.assertNotIn('ex-bomb-collector',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
+
     def test_bulk_typed_supply_import_adds_adapter(self):
         from campaign_mission_tests import example
         doc=Document(fixture());before=copy.deepcopy(doc.project)

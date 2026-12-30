@@ -55,13 +55,17 @@ def encode(project, image, manifest, symbols=None):
         authored,span,metadata=dialogue_patches(line,image,symbols)
         add_program(line,authored,span)
         dialogue.append(metadata)
-    if 'ex-bomb-collector' in project['required_mechanics']:
+    from pickups import PLAYER_MECHANIC,player_patches,UPGRADES,upgrade_patches
+    identity_pickups=PLAYER_MECHANIC in project['required_mechanics']
+    if identity_pickups:
+        for authored,span in player_patches(project,image,symbols):
+            add_program({'id':PLAYER_MECHANIC},authored,span)
+    if not identity_pickups and 'ex-bomb-collector' in project['required_mechanics']:
         from pickups import patches as pickup_patches
         authored,span=pickup_patches(project,image,symbols)
         add_program({'id':'ex-bomb-collector'},authored,span)
-    from pickups import UPGRADES,upgrade_patches
     for mechanic in UPGRADES:
-        if mechanic in project['required_mechanics']:
+        if not identity_pickups and mechanic in project['required_mechanics']:
             for authored,span in upgrade_patches(project,image,symbols,mechanic):
                 add_program({'id':mechanic},authored,span)
     patches.sort(key=lambda p:p['offset'])
