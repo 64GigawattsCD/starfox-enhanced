@@ -394,3 +394,31 @@ rollback for missing references and invalid native-boss strategy changes.
 Receipt: campaign-encounter-controls-receipt.json in local validation scratch.
 This change adds authoring controls only; runtime bytecode and simulation are
 unchanged. Structural command editing remains in the JSON dialog.
+
+### Structured path and encounter command editing
+
+Edit steps now provides typed add/update/delete/reorder/rename controls in a
+separate draft. Path branch and encounter boss references follow local step
+renames. Full-project validation happens before one document undo transaction;
+broken graphs, invalid ordering and stale drafts cannot overwrite the project.
+Program metadata and bulk editing remain available in the JSON dialogs.
+
+The hidden Tk test edited the actual metered boss fixture: inserted a one-tick
+telegraph wait, moved it in both directions, renamed a branch destination and
+the boss actor, deleted/undid a step, rejected a dangling branch and cancelled
+another draft. Compiled bytes survive exact undo/redo; actor/reference renaming
+alone does not change native bytes. The resulting 714-byte pack was saved and
+tested through the native co-op probe and desktop library.
+
+The edited boss changes its timing (slow recovery at 541 and fast windup at 557)
+and still clears at 596 with 411 both-alive ticks and 202 independent-input ticks.
+Mid-boss restore at 550, all 72 meter samples and native death at 590 pass;
+native final state is 2556db312719cba7. Software/GPU match all six checkpoints
+(e60c917fc1cfb527), with no path/checkpoint errors and 316 selector title pixels.
+All windows were hidden and audio silent. Receipts: campaign-step-editor-receipt.json,
+campaign-step-editor-native.{csv,err} and campaign-step-editor-desktop/receipt.json.
+
+The editor suite now has 18 tests and the complete 15-test baseline passes.
+An initial baseline launcher timed out while the native check ran; its process
+and children were confirmed terminal before a tracked batch completed. That
+interrupted attempt is not counted as a passing test run.

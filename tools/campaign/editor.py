@@ -182,6 +182,7 @@ class Editor:
         ttk.Checkbutton(options, text='Hidden test', variable=self.hidden).pack(side='left')
         filters = ttk.Frame(window, padding=(8, 0))
         filters.pack(fill='x')
+        ttk.Button(filters, text='Edit steps', command=lambda:self.safe(self.edit_steps)).pack(side='right', padx=4)
         ttk.Button(filters, text='Routes', command=lambda:self.safe(self.edit_routes)).pack(side='right', padx=8)
         ttk.Button(filters, text='Dialogue', command=lambda:self.safe(lambda:self.edit_programs('dialogue'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Encounters', command=lambda:self.safe(lambda:self.edit_programs('map_programs'))).pack(side='right', padx=8)
@@ -557,6 +558,14 @@ class Editor:
         bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
         ttk.Button(bar,text='Validate and apply',command=lambda:self.safe(apply)).pack(side='right')
         ttk.Button(bar,text='Cancel',command=dialog.destroy).pack(side='right',padx=8)
+
+    def edit_steps(self):
+        if not self.doc:return
+        record=self.selected[1] if self.selected else {}
+        if '_command' not in record:
+            raise ProjectError('Select an authored encounter or path step, then choose Edit steps.')
+        from step_editor import StepEditor
+        return StepEditor(self,'programs' if record.get('_path') else 'map_programs',record['_program']['id'])
 
     def edit_programs(self, kind='programs'):
         if not self.doc:

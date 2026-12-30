@@ -86,6 +86,10 @@ path boss now has tested attack phases, native damage/death signaling and a seri
 objective and native HUD health meter, with software/GPU agreement and mid-fight
 state restoration. Enhanced Original content, composite boss weak points and
 aggregated meters, arbitrary native boss completion and full authoring coverage remain open.
+Typed step drafts now add, reorder, delete and rename path/encounter commands
+with reference updates and atomic undo. A boss edited through these controls
+clears in native and software/GPU co-op replay. Program/route metadata still uses
+the JSON dialogs; this does not close the full authoring gate.
 
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission previews and a two-visit native route are verified; broader host-encounter adapters remain in the tasks below.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.

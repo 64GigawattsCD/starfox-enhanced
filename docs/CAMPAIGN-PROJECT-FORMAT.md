@@ -185,8 +185,33 @@ Shape, strategy and ordinary native path controls suggest symbols already used
 in the project and also accept typed names. Project validation checks their
 syntax and dependencies; compilation with the asset companion checks actual
 native bindings and table membership. These suggestions are not a complete asset
-catalog. Add/remove commands and change their operation through the Encounters
-JSON dialog; stable command IDs are not renamed by operand edits.
+catalog. Select an authored command and choose **Edit steps** to add/remove,
+reorder, rename or change its operation. The Encounters JSON dialog remains
+available for program metadata and bulk editing.
+
+### Structured command drafts
+
+Edit steps works with both authored paths and encounter programs. Select an
+existing step to edit its ID, operation and typed operands. **New step** starts
+a command after the selection; **Store step** puts the form into the draft.
+Move up/down changes execution order. Delete removes the selected step.
+Renaming a path step updates local branch targets; renaming an encounter actor
+updates its boss-objective references. Native symbols and radio IDs are distinct
+references and are not renamed as a side effect.
+
+Drafts may temporarily contain unresolved references or invalid ordering.
+**Validate and apply** stores the current form and validates the whole project
+before making one undoable change. A rejected draft stays open for repair and
+does not modify the document. **Cancel** discards the draft. A draft cannot
+overwrite program changes made since it was opened. Native slot capacity and
+asset bindings are still checked by Compile pack with the existing companion.
+
+Operation changes reset the operand form to that operation's defaults; review
+the values before storing. Path loops still require positive waits, every firing
+path needs weapon initialization, and boss waits must follow their matching
+spawns. Reordering does not automatically rewrite these gameplay rules. Program
+creation, target slots, mission bindings and route metadata remain in the
+Authored paths / Encounters / Routes dialogs.
 The opening-patrol example introduces four actors, then rejoins the native
 Corneria boss. Software and GPU replays clear at tick 1752 with identical traces.
 This is bounded encounter authoring; arbitrary objectives, new boss completion,

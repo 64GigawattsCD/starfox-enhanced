@@ -250,5 +250,73 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(recovery.read_text(encoding='utf-8'), 'recovery')
             self.assertEqual(load(path), doc.project)
 
+class CommandDraftTests(unittest.TestCase):
+    def path_document(self):
+        from campaign_program_tests import authored
+        doc=Document(fixture());doc.replace_programs([authored()])
+        return doc
+
+    def test_draft_builds_and_renames_graph_with_one_undo(self):
+        from step_editor import CommandDraft,new_command
+        doc=self.path_document();before=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'programs','patrol')
+        draft.update(1,dict(draft.commands[1],id='windup'))
+        self.assertEqual(draft.commands[2]['target'],'windup')
+        draft.insert(2,new_command('programs','rotate-z','telegraph'))
+        draft.update(2,dict(draft.commands[2],delta=8))
+        self.assertEqual(doc.project,before)
+        draft.apply();changed=copy.deepcopy(doc.project)
+        self.assertEqual([c['id'] for c in changed['programs'][0]['commands']],['entry','windup','telegraph','repeat'])
+        doc.undo();self.assertEqual(doc.project,before)
+        doc.redo();self.assertEqual(doc.project,changed)
+
+    def test_invalid_delete_reorder_and_repair_do_not_leak(self):
+        from step_editor import CommandDraft
+        doc=self.path_document();before=copy.deepcopy(doc.project);history=len(doc.undo_stack)
+        draft=CommandDraft(doc,'programs','patrol');saved=copy.deepcopy(draft.commands[1])
+        draft.remove(1)
+        with self.assertRaisesRegex(ProjectError,'unknown branch target'):draft.apply()
+        self.assertEqual(doc.project,before);self.assertEqual(len(doc.undo_stack),history)
+        draft.insert(1,saved);draft.move(1,1)
+        with self.assertRaises(ProjectError):draft.apply()
+        self.assertEqual(doc.project,before)
+        draft.move(2,-1);draft.apply()
+        self.assertEqual(doc.project,before);self.assertEqual(len(doc.undo_stack),history)
+
+    def test_duplicate_ids_and_stale_drafts_preserve_document(self):
+        from step_editor import CommandDraft
+        doc=self.path_document();draft=CommandDraft(doc,'programs','patrol')
+        with self.assertRaisesRegex(ProjectError,'Duplicate'):draft.insert(0,draft.commands[0])
+        with self.assertRaisesRegex(ProjectError,'Duplicate'):draft.update(1,dict(draft.commands[1],id='entry'))
+        doc.change_path('patrol','pause',{'ticks':20});changed=copy.deepcopy(doc.project)
+        with self.assertRaisesRegex(ProjectError,'changed while'):draft.apply()
+        self.assertEqual(doc.project,changed)
+
+    def test_boss_rename_updates_objective_without_changing_opaque_records(self):
+        from step_editor import CommandDraft
+        from campaign_mission_tests import BossObjectiveTests
+        doc=Document(fixture());doc.replace_programs([BossObjectiveTests().boss()],'map_programs')
+        before=copy.deepcopy(doc.project);draft=CommandDraft(doc,'map_programs','encounter')
+        draft.update(0,dict(draft.commands[0],id='shield-core'))
+        self.assertEqual(draft.commands[1]['boss'],'shield-core')
+        draft.apply()
+        self.assertEqual(doc.project['missions'],before['missions'])
+        self.assertEqual(doc.project['map_programs'][0]['commands'][1]['boss'],'shield-core')
+        doc.undo();self.assertEqual(doc.project,before)
+
+    def test_operation_templates_drop_old_operands_and_keep_shared_values(self):
+        from step_editor import new_command,operations,operands
+        from program import OPS
+        self.assertEqual(operations('programs'),list(OPS))
+        for op in operations('programs'):
+            command=new_command('programs',op,'step')
+            self.assertEqual(set(command)-{'id','op'},set(operands('programs',op)))
+        spawn=new_command('map_programs','spawn-native','actor')
+        spawn.update(x=300,strategy='BOSS7_ISTRAT')
+        path=new_command('map_programs','spawn-path','actor',spawn)
+        self.assertEqual(path['x'],300);self.assertNotIn('strategy',path)
+        self.assertEqual(path['health'],1)
+        self.assertEqual(new_command('programs','wait','pause')['ticks'],1)
+
 if __name__ == '__main__':
     unittest.main()
