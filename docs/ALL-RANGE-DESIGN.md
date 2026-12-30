@@ -324,8 +324,26 @@ This query is not a general three-dimensional projectile intersection test.
 Asset-free view tests cover both triangle halves, noncoplanar cells, border
 clamping, invalid elevations, normals and dense segment samples in both
 directions. The optional --terrain NEW.bmp argument captures the diagnostic
-mesh. This foundation is not connected to live movement, combat, checkpoints
-or pack authoring yet; existing arenas still use their flat floor. Integration
-must keep landing, grounded movement, takeoff, respawn and camera clearance in
-agreement with the rendered surface, then version terrain-bearing saves and
-packs without changing legacy flat-arena results.
+mesh. The standalone --terrain-hills preview now connects the grid to both pilots,
+landing, walking, takeoff and flight clearance. Grounded centers stay 24 units
+above the sampled surface; takeoff ends 128 units above it. Flight uses the
+conservative segment bound with 24-unit clearance, while the chase camera stays
+48 units above the highest ground toward the pilot. Raised grids require the
+default arena width and room for takeoff under the ceiling. The default flat
+arena keeps its historical floor behavior and presentation. Raised terrain is
+split into 128 independently depth-ordered triangle patches; a single landscape
+object would paint over walkers. This uses the existing painter renderer, not
+a per-pixel depth buffer; complex intersecting geometry remains a renderer limit.
+
+Version/rules 3 flight checkpoints include all 81 elevations after the vehicle
+fields (254 bytes total); non-flat states always retain this version, including
+after takeoff. Versions 1 and 2 remain the canonical encodings for their existing
+flat states. Loading restores the saved grid, so --load cannot be combined with
+--terrain-hills. Terrain also contributes to the runtime state checksum.
+
+Combat currently rejects non-flat terrain explicitly: terrain-aware projectile
+intersection, sentry placement and respawn remain to be integrated. Campaign
+packs/editor terrain authoring also remain open. The preview uses the existing
+ALL_RANGE_V1 input stream; a replay supplies controls, while its initial world
+comes from --terrain-hills or a saved checkpoint. It is not a self-contained
+terrain replay file.

@@ -138,8 +138,10 @@ live partner and return either slot to flight after 60 ticks, with identical
 checkpoint continuation and software captures. The original walker now has
 deterministic leg/foot motion, independent gun elevation and distinct P1/P2
 accents; moving software/GPU frames and checkpoint continuation match.
-A deterministic triangular height sampler and matching mesh now pass isolated
-terrain tests, including ridge crossings; live terrain integration remains open.
+A terrain preview now integrates deterministic triangular heights with landing,
+walking, takeoff, flight and chase-camera clearance, plus version-3 saves.
+Two independent walkers match across software/GPU rendering, frame rates and
+checkpoint resume. Non-flat combat and terrain pack/editor authoring remain open.
 Transformation morphing, pose interpolation, GPU walker respawn and physical
 handling acceptance also remain open.
 

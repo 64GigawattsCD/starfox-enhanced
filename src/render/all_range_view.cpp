@@ -46,7 +46,8 @@ AllRangeInstance all_range_pilot_instance(const assets::Shape& shape,
 }
 
 AllRangeView prepare_all_range_view(const simulation::AllRangePilot& pilot,
-    std::span<const AllRangeInstance> actors, const simulation::TrigTables& trig) {
+    std::span<const AllRangeInstance> actors, const simulation::TrigTables& trig,
+    const simulation::ArenaTerrain* terrain) {
     if (actors.size() > 1024)
         throw std::invalid_argument("all-range view actor limit exceeded");
     AllRangeView view;
@@ -55,6 +56,12 @@ AllRangeView prepare_all_range_view(const simulation::AllRangePilot& pilot,
     for (unsigned axis=0; axis<3; ++axis)
         view.camera[axis] = pilot.position[axis]/256.0
             - view.axes[2][axis]*420 - view.axes[1][axis]*48;
+    if(terrain && !terrain->flat()) {
+        const auto floor=terrain->highest_surface({pilot.position[0],pilot.position[2]},
+            {static_cast<std::int32_t>(std::lround(view.camera[0]*256)),
+             static_cast<std::int32_t>(std::lround(view.camera[2]*256))});
+        view.camera[1]=std::min(view.camera[1],floor/256.0-48);
+    }
     std::unordered_set<std::uint32_t> ids;
     view.draws.reserve(actors.size());
     for (const auto& actor : actors) {

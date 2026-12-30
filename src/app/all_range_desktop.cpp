@@ -28,7 +28,7 @@ namespace {
 struct Options {
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{};
-    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{};
+    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -40,7 +40,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -49,6 +49,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--stalls") options.stalls=true;
         else if (option=="--boss") options.boss=true;
         else if (option=="--gpu") options.gpu=true;
+        else if (option=="--terrain-hills") options.terrain=true;
         else if (option=="--require-clear") options.require_clear=true;
         else if (option=="--retry-on-clear") options.retry_on_clear=true;
         else {
@@ -72,6 +73,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("arena replay and recording are mutually exclusive");
     if(!options.load.empty() && (!options.record.empty() || options.retry_on_clear))
         throw std::invalid_argument("loaded arena sessions cannot record or run automatic retry checks");
+    if(options.terrain && (options.boss || !options.load.empty()))
+        throw std::invalid_argument("terrain-hills is a fresh flight/walker preview; terrain saves carry their own grid");
     if(options.require_clear && !options.boss) throw std::invalid_argument("arena clear check requires --boss");
     if((options.require_respawn || !options.lifecycle_captures.empty() || options.retry_on_clear)
         && (!options.boss || (!options.ticks && options.replay.empty())))
@@ -150,6 +153,10 @@ std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation
         word(0x57414c4b); // Keep historical flight-only replay checksums unchanged.
         for(const auto& pilot:state.pilots) {word(static_cast<unsigned>(pilot.vehicle));word(pilot.transform_held);}
     }
+    if(!state.terrain.flat()) {
+        word(0x54455252);
+        for(auto height:state.terrain.elevations) word(height);
+    }
     if(combat) {
         word(combat->boss_health);word(combat->boss_delay);word(combat->boss_target);word(combat->clear_tick);word(combat->lost);
         for(unsigned p=0;p<2;++p) {
@@ -188,7 +195,13 @@ int run_all_range_desktop(int argc,char** argv) try {
         if(!options.ticks) options.ticks=static_cast<unsigned>(replay.size());
         if(options.ticks>replay.size()) throw std::invalid_argument("arena replay too short");
     }
-    simulation::AllRangeFlight flight;
+    simulation::ArenaTerrain terrain;
+    if(options.terrain) for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x) {
+        // Original preview hills, with different slopes along X and Z.
+        terrain.elevations[z*9+x]=static_cast<std::uint16_t>((4-std::abs(static_cast<int>(x)-4))*48
+            +(4-std::abs(static_cast<int>(z)-4))*64);
+    }
+    simulation::AllRangeFlight flight{2,{},terrain};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
     simulation::ArenaCombat combat;
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};

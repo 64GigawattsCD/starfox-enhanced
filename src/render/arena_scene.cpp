@@ -1,6 +1,7 @@
 #include "starfox/render/arena_scene.hpp"
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/render/walker_model.hpp"
+#include "starfox/render/arena_terrain.hpp"
 #include <stdexcept>
 namespace starfox::render {
 namespace {
@@ -36,7 +37,13 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
  if(split.width()!=448 || split.height()!=192 || split.draw_scale()!=1 || split.command_buffer())
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
         std::array<assets::Shape,2> walkers;
-        std::vector<render::AllRangeInstance> actors{{&grid_,3,{0,0,0}}};
+        std::vector<ArenaTerrainPatch> ground;
+        std::vector<render::AllRangeInstance> actors;
+        if(flight.terrain.flat()) actors.push_back({&grid_,3,{0,0,0}});
+        else {
+            ground=arena_terrain_patches(flight.terrain);
+            for(unsigned i=0;i<ground.size();++i) actors.push_back({&ground[i].shape,200+i,ground[i].position});
+        }
         for(unsigned p=0;p<2;++p) if(flight.pilots[p].active) {
             auto pose=flight.pilots[p];const bool airborne=pose.vehicle==simulation::ArenaVehicle::flight;
             if(!airborne) pose.pitch=0; // Aiming must not lift the walker's feet off the floor.
@@ -53,7 +60,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
         }
         for(unsigned p=0;p<2;++p) {
             render::Framebuffer view(224,192);
-            const auto prepared=render::prepare_all_range_view(flight.pilots[p],actors,trig);
+            const auto prepared=render::prepare_all_range_view(flight.pilots[p],actors,trig,&flight.terrain);
             if(draw_view) draw_view(prepared,view,p);else draw_all_range_view(prepared,view);
             const auto mode=flight.pilots[p].vehicle;
             const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":

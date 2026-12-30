@@ -92,6 +92,12 @@ void terrain_checks(const simulation::TrigTables& trig,const char* capture=nullp
     rejects([&]{static_cast<void>(render::arena_terrain_model(bad));});
     simulation::AllRangePilot pilot;pilot.position={0,-700*256,-3000*256};pilot.pitch=4096;
     const auto scene=render::arena_terrain_model(terrain);
+    auto walker=pilot;walker.vehicle=simulation::ArenaVehicle::walker;
+    walker.position[1]=terrain.surface_y(walker.position[0],walker.position[2])-24*256;
+    const auto ground_view=render::prepare_all_range_view(walker,{},trig,&terrain);
+    const auto bound=terrain.highest_surface({walker.position[0],walker.position[2]},
+        {static_cast<int>(std::lround(ground_view.camera[0]*256)),static_cast<int>(std::lround(ground_view.camera[2]*256))});
+    require(ground_view.camera[1]<=bound/256.0-48,"terrain chase camera went underground");
     for(const auto& face:scene.faces) {
         const auto& a=scene.vertices[face.vertex_indices[0]];
         const auto& b=scene.vertices[face.vertex_indices[1]];
@@ -104,6 +110,25 @@ void terrain_checks(const simulation::TrigTables& trig,const char* capture=nullp
     render::draw_all_range_view(render::prepare_all_range_view(pilot,actors,trig),image);
     require(std::count_if(image.pixels().begin(),image.pixels().end(),[](auto p){return p!=0;})>1000,
         "authored terrain mesh is not visible from the arena camera");
+    simulation::ArenaTerrain hills;
+    for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x)
+        hills.elevations[z*9+x]=static_cast<std::uint16_t>((4-std::abs(static_cast<int>(x)-4))*48
+            +(4-std::abs(static_cast<int>(z)-4))*64);
+    const auto patches=render::arena_terrain_patches(hills);
+    require(patches.size()==128,"terrain patch count changed");
+    for(unsigned p=0;p<2;++p) {
+        simulation::AllRangePilot subject;subject.vehicle=simulation::ArenaVehicle::walker;
+        subject.position={-32*256,0,(p?-1333:1333)*256};subject.yaw=p?32768:0;
+        subject.position[1]=hills.surface_y(subject.position[0],subject.position[2])-24*256;
+        const auto model=render::walker_model(subject,160,trig,p);
+        std::vector<render::AllRangeInstance> visible;
+        for(unsigned i=0;i<patches.size();++i)visible.push_back({&patches[i].shape,200+i,patches[i].position});
+        visible.push_back(render::all_range_pilot_instance(model,p+1,subject));
+        render::Framebuffer composed(224,192);
+        render::draw_all_range_view(render::prepare_all_range_view(subject,visible,trig,&hills),composed);
+        require(std::count(composed.pixels().begin(),composed.pixels().end(),14)>60,
+            "terrain draw order covered the visible walker body");
+    }
     if(capture) {
         require(!std::filesystem::exists(capture),"terrain capture already exists");
         render::write_bmp(image,capture);

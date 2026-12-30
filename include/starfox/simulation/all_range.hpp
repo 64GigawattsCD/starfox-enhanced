@@ -1,6 +1,7 @@
 #pragma once
 
 #include "starfox/simulation/math.hpp"
+#include "starfox/simulation/arena_terrain.hpp"
 
 #include <array>
 #include <cstdint>
@@ -36,6 +37,7 @@ struct AllRangePilot {
 struct AllRangeState {
     std::array<AllRangePilot, 2> pilots{};
     std::uint64_t ticks{};
+    ArenaTerrain terrain{};
     bool operator==(const AllRangeState&) const = default;
 };
 
@@ -46,7 +48,7 @@ struct AllRangeBounds {
 
 class AllRangeFlight {
 public:
-    explicit AllRangeFlight(unsigned players = 2, AllRangeBounds bounds = {});
+    explicit AllRangeFlight(unsigned players = 2, AllRangeBounds bounds = {}, ArenaTerrain terrain = {});
     void tick(const std::array<AllRangeControls, 2>& controls,
               const TrigTables& trig, bool paused = false) noexcept;
     [[nodiscard]] const AllRangeState& state() const noexcept { return state_; }

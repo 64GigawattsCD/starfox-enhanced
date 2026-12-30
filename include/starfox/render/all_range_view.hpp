@@ -39,7 +39,7 @@ struct AllRangeView {
 // left to the existing shape renderer, including objects crossing the camera.
 [[nodiscard]] AllRangeView prepare_all_range_view(
     const simulation::AllRangePilot& pilot, std::span<const AllRangeInstance> actors,
-    const simulation::TrigTables& trig);
+    const simulation::TrigTables& trig, const simulation::ArenaTerrain* terrain = nullptr);
 
 // Each caller-owned target is one 224x192 pilot view. Keeping the surfaces
 // separate prevents one pilot's clipping, draw order or HUD affecting the other.

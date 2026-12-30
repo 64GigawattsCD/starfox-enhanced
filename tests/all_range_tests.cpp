@@ -203,6 +203,58 @@ void walkers(const TrigTables& trig) {
     require(restored.state()==bounded.state(),"mixed vehicle continuation diverged");
 }
 
+
+void terrain_motion(const TrigTables& trig) {
+    ArenaTerrain terrain;
+    for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x)
+        terrain.elevations[z*9+x]=static_cast<std::uint16_t>(x*32+z*16);
+    AllRangeFlight moving(2,{},terrain),partner(2,{},terrain);
+    std::array<AllRangeControls,2> controls{};controls[0].transform=true;
+    for(unsigned tick=0;tick<10;++tick) {
+        moving.tick(controls,trig);partner.tick({},trig);
+        require(moving.state().pilots[1]==partner.state().pilots[1],"terrain landing moved partner");
+        moving.restore(moving.state());
+    }
+    auto p=moving.state().pilots[0];
+    require(p.vehicle==ArenaVehicle::walker && p.position[1]==terrain.surface_y(p.position[0],p.position[2])-24*256,
+        "landing ignored terrain");
+    controls={};controls[0].pitch=-1;
+    for(unsigned tick=0;tick<150;++tick) {
+        moving.tick(controls,trig);p=moving.state().pilots[0];
+        require(p.position[1]==terrain.surface_y(p.position[0],p.position[2])-24*256,"walker lost ground contact");
+        moving.restore(moving.state());
+    }
+    const auto before=moving.state();moving.tick(controls,trig,true);
+    require(moving.state()==before,"terrain pause advanced state");
+    controls={};controls[0].transform=true;
+    for(unsigned tick=0;tick<7;++tick)moving.tick(controls,trig);
+    p=moving.state().pilots[0];
+    require(p.vehicle==ArenaVehicle::flight && p.position[1]==terrain.surface_y(p.position[0],p.position[2])-128*256,
+        "takeoff clearance ignored terrain");
+    auto invalid=moving.state();invalid.terrain.elevations[0]=513;
+    rejects([&]{moving.restore(invalid);});
+    invalid=moving.state();invalid.pilots[0].position[1]=terrain.surface_y(p.position[0],p.position[2]);
+    rejects([&]{moving.restore(invalid);});
+    rejects([&]{AllRangeFlight bad(2,{64,2048},terrain);});
+    rejects([&]{AllRangeFlight bad(2,{4096,256},terrain);});
+    // Cross the peak with both endpoints below it. A flight must retain clearance.
+    ArenaTerrain ridge;for(unsigned z=0;z<9;++z)ridge.elevations[z*9+4]=512;
+    AllRangeFlight crossing(2,{},ridge);auto state=crossing.state();
+    state.pilots[0].position={-10*256,-532*256,0};state.pilots[0].yaw=16384;
+    crossing.restore(state);crossing.tick({},trig);
+    require(crossing.state().pilots[0].position[1]<=-536*256,"flight tunneled through ridge clearance");
+    // Mixed modes restore and continue on noncoplanar ground, including bounds.
+    for(unsigned i=0;i<81;++i)terrain.elevations[i]=static_cast<std::uint16_t>((i*137+i*i*31)%513);
+    AllRangeFlight varied(2,{},terrain),resumed;
+    for(unsigned tick=0;tick<3000;++tick) {
+        auto input=replay(tick);input[0].transform=tick%83==0;input[1].transform=tick%109==0;
+        varied.tick(input,trig);varied.restore(varied.state());
+        if(tick==1499)resumed.restore(varied.state());
+        if(tick>1499)resumed.tick(input,trig);
+    }
+    require(varied.state()==resumed.state(),"terrain restored continuation diverged");
+}
+
 void cadence(const TrigTables& trig) {
     AllRangeFlight reference;
     for (unsigned tick = 0; tick < 400; ++tick) reference.tick(replay(tick), trig);
@@ -239,6 +291,6 @@ int main() {
         "opposing mapped directions did not cancel");
     const auto trig = test_trig();
     require(all_range_controls(a).transform,"transform button mapping missing");
-    motion(trig); limits_and_restore(trig); energy(trig); walkers(trig); cadence(trig);
+    motion(trig); limits_and_restore(trig); energy(trig); walkers(trig); terrain_motion(trig); cadence(trig);
     std::cout << "all-range mechanics core checks passed (arena integration pending)\n";
 }

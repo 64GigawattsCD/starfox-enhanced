@@ -109,6 +109,31 @@ int main() try {
             && life.state().flight.pilots[exposed].vehicle==ArenaVehicle::flight && life.state().flight.pilots[exposed].active,
             "walker respawn did not return the same slot to flight");
     }
+
+    ArenaTerrain hills;for(unsigned i=0;i<81;++i)hills.elevations[i]=static_cast<std::uint16_t>((i*37)%513);
+    AllRangeFlight terrain_flight(2,{},hills),terrain_resume;
+    for(unsigned tick=0;tick<200;++tick) {
+        std::array<AllRangeControls,2> input{};
+        input[0].transform=tick==0 || tick==120;input[1].transform=tick==4 || tick==150;
+        input[0].pitch=-1;input[1].pitch=1;input[1].yaw=1;
+        terrain_flight.tick(input,trig);
+        if(tick==70) {
+            const auto bytes=encode_arena_save(terrain_flight.state(),manifest);
+            check(bytes.size()==254 && bytes[8]==3 && bytes[12]==3,"terrain codec version/size incorrect");
+            const auto saved=decode_arena_save(bytes,manifest,false);
+            check(std::get<AllRangeState>(saved)==terrain_flight.state(),"terrain codec lost grid or pilots");
+            check(encode_arena_save(saved,manifest)==bytes,"terrain codec is not canonical");
+            terrain_resume.restore(std::get<AllRangeState>(saved));
+            auto bad=bytes;bad[84]=1;bad[85]=2;reseal(bad);
+            rejects([&]{decode_arena_save(bad,manifest,false);});
+            for(std::size_t len=80;len<bytes.size();++len)
+                rejects([&]{decode_arena_save(std::span(bytes).first(len),manifest,false);});
+        } else if(tick>70)terrain_resume.tick(input,trig);
+    }
+    check(terrain_flight.state()==terrain_resume.state(),"terrain checkpoint continuation diverged");
+    auto unsupported=ArenaCombat{}.state();unsupported.flight=terrain_flight.state();
+    rejects([&]{encode_arena_save(unsupported,manifest);});
+
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

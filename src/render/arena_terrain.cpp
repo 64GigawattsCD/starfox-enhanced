@@ -27,4 +27,26 @@ assets::Shape arena_terrain_model(const simulation::ArenaTerrain& terrain) {
     }
     return shape;
 }
+std::vector<ArenaTerrainPatch> arena_terrain_patches(const simulation::ArenaTerrain& terrain) {
+    const auto mesh=arena_terrain_model(terrain);
+    std::vector<ArenaTerrainPatch> patches;patches.reserve(mesh.faces.size());
+    for(const auto& face:mesh.faces) {
+        ArenaTerrainPatch patch;assets::Vec3i center{};
+        for(auto index:face.vertex_indices) {
+            const auto& vertex=mesh.vertices[index];
+            center.x+=vertex.x;center.y+=vertex.y;center.z+=vertex.z;
+        }
+        center.x/=3;center.y/=3;center.z/=3;
+        patch.position={center.x*256,center.y*256,center.z*256};
+        patch.shape.colour_words=mesh.colour_words;
+        for(auto index:face.vertex_indices) {
+            const auto& vertex=mesh.vertices[index];
+            patch.shape.vertices.push_back({vertex.x-center.x,vertex.y-center.y,vertex.z-center.z});
+        }
+        patch.shape.word_coordinates.assign(3,true);
+        patch.shape.faces.push_back({-1,face.colour_id,face.normal,{0,1,2}});
+        patches.push_back(std::move(patch));
+    }
+    return patches;
+}
 }

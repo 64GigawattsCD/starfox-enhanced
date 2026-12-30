@@ -9,7 +9,8 @@ namespace starfox::simulation {
 namespace {
 constexpr std::array<std::uint8_t,8> magic{'S','F','E','A','R','E','N','A'};
 // Version/rules 1 remain byte-identical for flight-only states. Version/rules 2
-// add vehicle mode and transform-edge history; both decoders remain supported.
+// add vehicle mode and transform-edge history. Version/rules 3 additionally
+// store the terrain grid; historical flat-state encodings remain unchanged.
 struct Writer {
     std::vector<std::uint8_t> bytes;
     void word(std::uint64_t value,unsigned width) {
@@ -69,13 +70,15 @@ std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::ui
     Writer payload;
     const auto* combat=std::get_if<ArenaCombatState>(&state);
     const auto& flight=combat?combat->flight:std::get<AllRangeState>(state);
-    const bool vehicles=std::any_of(flight.pilots.begin(),flight.pilots.end(),[](const auto& p) {
+    const bool terrain=!flight.terrain.flat();
+    const bool vehicles=terrain || std::any_of(flight.pilots.begin(),flight.pilots.end(),[](const auto& p) {
         return p.vehicle!=ArenaVehicle::flight || p.transform_held;
     });
     write_flight(payload,flight);
     if(vehicles) for(const auto& pilot:flight.pilots) {
         payload.word(static_cast<unsigned>(pilot.vehicle),1);payload.word(pilot.transform_held,1);
     }
+    if(terrain) for(auto height:flight.terrain.elevations) payload.word(height,2);
     if(combat) {
         for(unsigned p=0;p<2;++p) {
             payload.word(combat->health[p],2);payload.word(combat->invulnerability[p],2);
@@ -92,7 +95,8 @@ std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::ui
         }
     }
     Writer out;out.bytes.assign(magic.begin(),magic.end());
-    out.word(vehicles?2:1,2);out.word(combat?1:0,2);out.word(vehicles?2:1,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
+    const unsigned version=terrain?3:vehicles?2:1;
+    out.word(version,2);out.word(combat?1:0,2);out.word(version,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
     out.bytes.insert(out.bytes.end(),payload.bytes.begin(),payload.bytes.end());
     out.word(checksum(out.bytes),8);
     if(out.bytes.size()>arena_save_limit) throw std::length_error("arena save exceeds bound");
@@ -103,7 +107,7 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
         throw std::invalid_argument("invalid arena save header or size");
     Reader header{bytes,8};
     const auto version=header.word(2);
-    if((version!=1 && version!=2) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
+    if((version<1 || version>3) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
         throw std::invalid_argument("arena save version, mode, rules or content mismatch");
     const auto length=header.word(4);
     if(length!=bytes.size()-32) throw std::invalid_argument("arena save length mismatch");
@@ -111,9 +115,10 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
     if(trailer.word(8)!=checksum(bytes.first(bytes.size()-8))) throw std::invalid_argument("arena save checksum mismatch");
     Reader in{bytes.subspan(24,static_cast<std::size_t>(length))};
     auto flight=read_flight(in);
-    if(version==2) for(auto& pilot:flight.pilots) {
+    if(version>=2) for(auto& pilot:flight.pilots) {
         pilot.vehicle=static_cast<ArenaVehicle>(in.word(1));pilot.transform_held=in.flag();
     }
+    if(version==3) for(auto& height:flight.terrain.elevations) height=static_cast<std::uint16_t>(in.word(2));
     ArenaSavedState result=flight;
     if(boss) {
         ArenaCombatState combat;combat.flight=flight;

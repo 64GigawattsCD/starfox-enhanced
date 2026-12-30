@@ -24,14 +24,14 @@ std::int32_t scale(std::int32_t value, std::int32_t q15) noexcept {
 }
 
 void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
-                 const TrigTables& trig,std::int32_t limit) noexcept {
+                 const TrigTables& trig,std::int32_t limit,const ArenaTerrain& terrain) noexcept {
     const auto yaw=std::clamp<int>(input.yaw,-1,1);
     const auto axis=std::clamp<int>(input.pitch,-1,1);
     pilot.bank=0;
     if(pilot.vehicle!=ArenaVehicle::walker) {
         pilot.speed=0;pilot.pitch=0;
         const bool landing=pilot.vehicle==ArenaVehicle::landing;
-        const auto target=(landing?-24:-128)*unit;
+        const auto target=terrain.surface_y(pilot.position[0],pilot.position[2])+(landing?-24:-128)*unit;
         pilot.position[1]=approach(pilot.position[1],target,16*unit);
         if(pilot.position[1]==target) {
             pilot.vehicle=landing?ArenaVehicle::walker:ArenaVehicle::flight;
@@ -54,10 +54,11 @@ void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
     pilot.speed=input.brake?0:approach(pilot.speed,target,2*unit);
     pilot.position[0]=std::clamp(pilot.position[0]+scale(pilot.speed,trig.sin_q15(pilot.yaw)),-limit,limit);
     pilot.position[2]=std::clamp(pilot.position[2]+scale(pilot.speed,trig.cos_q15(pilot.yaw)),-limit,limit);
+    pilot.position[1]=terrain.surface_y(pilot.position[0],pilot.position[2])-24*unit;
 }
 }
 
-AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds)
+AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds, ArenaTerrain terrain)
     : players_(players), bounds_(bounds) {
     if (players < 1 || players > 2 || bounds.half_width < 64
         || bounds.half_width > 8192 || bounds.height < 256 || bounds.height > 8192)
@@ -65,23 +66,32 @@ AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds)
     state_.pilots[0].position = {-32 * unit, -128 * unit, 0};
     state_.pilots[1].position = {32 * unit, -128 * unit, 0};
     state_.pilots[1].active = players == 2;
+    state_.terrain=terrain;
+    for(auto& pilot:state_.pilots) pilot.position[1]+=terrain.surface_y(pilot.position[0],pilot.position[2]);
+    restore(state_);
 }
 
 void AllRangeFlight::restore(const AllRangeState& state) {
+    state.terrain.validate();
+    const bool raised=!state.terrain.flat();
+    if(raised && (bounds_.half_width!=ArenaTerrain::half_width
+        || *std::max_element(state.terrain.elevations.begin(),state.terrain.elevations.end())+128>bounds_.height))
+        throw std::invalid_argument("terrain requires default width and takeoff clearance below ceiling");
     for (unsigned index = 0; index < state.pilots.size(); ++index) {
         const auto& pilot = state.pilots[index];
+        const auto surface=state.terrain.surface_y(pilot.position[0],pilot.position[2]);
         if ((index >= players_ && pilot.active)
             || pilot.position[0] < -bounds_.half_width * unit
             || pilot.position[0] > bounds_.half_width * unit
             || pilot.position[2] < -bounds_.half_width * unit
             || pilot.position[2] > bounds_.half_width * unit
-            || pilot.position[1] < -bounds_.height * unit || pilot.position[1] > 0
+            || pilot.position[1] < -bounds_.height * unit || pilot.position[1] > (raised?surface-24*unit:0)
             || pilot.pitch < -pitch_limit || pilot.pitch > pitch_limit
             || pilot.bank < -bank_limit || pilot.bank > bank_limit
             || pilot.vehicle>ArenaVehicle::taking_off
             || (pilot.vehicle==ArenaVehicle::flight && (pilot.speed<minimum_speed || pilot.speed>maximum_speed))
             || (pilot.vehicle==ArenaVehicle::walker && (pilot.speed< -8*unit || pilot.speed>16*unit
-                || pilot.position[1]!=-24*unit || pilot.bank!=0))
+                || pilot.position[1]!=surface-24*unit || pilot.bank!=0))
             || ((pilot.vehicle==ArenaVehicle::landing || pilot.vehicle==ArenaVehicle::taking_off)
                 && (pilot.speed!=0 || pilot.pitch!=0 || pilot.bank!=0))
             || pilot.boost_energy > 40)
@@ -105,9 +115,10 @@ void AllRangeFlight::tick(const std::array<AllRangeControls, 2>& controls,
             pilot.speed=0;pilot.pitch=0;pilot.bank=0;
         }
         if(pilot.vehicle!=ArenaVehicle::flight) {
-            ground_tick(pilot,input,trig,bounds_.half_width*unit);
+            ground_tick(pilot,input,trig,bounds_.half_width*unit,state_.terrain);
             continue;
         }
+        const auto start=pilot.position;
         const auto yaw = std::clamp<int>(input.yaw, -1, 1);
         const auto pitch = std::clamp<int>(input.pitch, -1, 1);
         pilot.yaw = static_cast<std::uint16_t>(pilot.yaw + yaw * 512);
@@ -142,7 +153,12 @@ void AllRangeFlight::tick(const std::array<AllRangeControls, 2>& controls,
             pilot.position[2] = std::clamp(pilot.position[2], -limit, limit);
             pilot.yaw = static_cast<std::uint16_t>(32768 - static_cast<int>(pilot.yaw));
         }
-        if (pilot.position[1] < -bounds_.height * unit || pilot.position[1] > 0) {
+        if(!state_.terrain.flat()) {
+            const auto floor=state_.terrain.highest_surface({start[0],start[2]},
+                {pilot.position[0],pilot.position[2]})-24*unit;
+            if(pilot.position[1]>floor) {pilot.position[1]=floor;pilot.pitch=static_cast<std::int16_t>(-std::abs(pilot.pitch));}
+            if(pilot.position[1]<-bounds_.height*unit) {pilot.position[1]=-bounds_.height*unit;pilot.pitch=static_cast<std::int16_t>(std::abs(pilot.pitch));}
+        } else if (pilot.position[1] < -bounds_.height * unit || pilot.position[1] > 0) {
             pilot.position[1] = std::clamp(pilot.position[1], -bounds_.height * unit, 0);
             pilot.pitch = static_cast<std::int16_t>(-pilot.pitch);
         }

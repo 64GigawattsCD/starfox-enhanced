@@ -1261,3 +1261,30 @@ The terrain-foundation.bmp diagnostic capture was inspected. Receipts in the
 validation root: terrain-foundation-build.log, terrain-foundation-baseline.log,
 terrain-foundation-view-build.log, terrain-foundation-view-test.log and
 terrain-foundation-runtime-build.log. Tests were windowless and silent.
+
+### Terrain movement and checkpoint preview
+
+The standalone --terrain-hills flight/walker preview now uses the shared height
+field for initial placement, landing, grounded travel, takeoff, flight clearance
+and chase-camera clearance. Version/rules 3 saves retain the grid (254-byte
+flight checkpoints); flat arenas retain the existing formats and behavior.
+Combat rejects non-flat grids until projectile, sentry and respawn integration
+is implemented. Campaign/editor terrain authoring remains open.
+
+The full game builds and all 20 baseline suites pass, including mixed-mode
+terrain continuation, rejected underground states and ridge clearance. The
+first runtime batch exposed whole-landscape painter ordering hiding walkers;
+128 separately sorted triangle patches correct that failure. The view suite
+now checks visible walker bodies from opposite headings. The renderer still
+uses painter ordering, with its existing intersecting-geometry limits.
+
+Hidden/silent terrain-movement-final/receipt.json verifies both independent
+walkers at 30/60/120/240 FPS, pause/stalls, GPU geometry, mid-walk save/resume
+and both pilots returning to flight. State ee6c62a4b66453dc and final image/save
+bytes match across the walking cases; the corrected software capture was
+inspected. terrain-movement-flat/receipt.json verifies unchanged flat-ground
+boss state 8d5ebd4fc84cf4be, legacy save bytes and the prior articulated image.
+The earlier terrain-movement directory is diagnostic evidence of the fixed
+draw-order bug, not the final visual receipt. Build/test logs are
+terrain-movement-runtime-build.log, terrain-movement-patch-runtime-build.log,
+terrain-movement-baseline-final.log and terrain-movement-view-test.log.

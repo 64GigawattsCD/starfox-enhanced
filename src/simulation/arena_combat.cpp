@@ -59,6 +59,8 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
     }
 }
 void ArenaCombat::restore(const ArenaCombatState& next) {
+    if(!next.flight.terrain.flat())
+        throw std::invalid_argument("terrain combat requires terrain-aware projectiles and encounters");
     auto replacement=flight_;replacement.restore(next.flight);
     if(next.boss_health>240 || next.boss_delay>20 || next.boss_target>1
         || (next.boss_health==0)!=(next.clear_tick!=0) || next.clear_tick>next.flight.ticks
