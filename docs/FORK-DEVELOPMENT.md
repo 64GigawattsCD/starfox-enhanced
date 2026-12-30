@@ -722,3 +722,15 @@ All 16 baseline tests pass, including adapter rejection checks; a real-companion
 overlap check also rejects conflicting edits. See the pickup audit for receipts
 and the remaining capped/missed/absent-P2/alternate-ship coverage. Tests were
 hidden and silent. This is not full pickup-randomizer acceptance.
+
+### Bomb cap and miss coverage
+
+The probe now separates collect, capped and miss outcomes and restores state
+before the first pickup encounter. Capped outcomes require the native collection
+flash plus independently clamped counts; misses require passage behind both
+players with no resource change. Both-full and both mixed-inventory cases pass,
+as does a deliberate miss; every case continues through a two-player boss clear.
+Normal, both-full and miss recordings match 120-FPS/stalled replay. A normal
+collection presented as a cap test fails as expected. No game or pack change was
+needed. The pickup audit records commands, receipts and the resulting shared
+resource policy. Alternate-ship and absent/dead-P2 coverage remain open.

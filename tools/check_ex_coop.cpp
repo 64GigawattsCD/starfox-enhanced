@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -38,6 +38,7 @@ int main(int argc, char** argv) try {
     std::string record_path, replay_path, campaign_path, observed_boss_shape, observed_component_shapes;
     unsigned expected_component_groups=1;
     unsigned bomb_pickup_player{};
+    std::string bomb_outcome="collect";
     bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
     std::uint32_t previous_map_cursor{};
     struct TimedInput {unsigned long tick;unsigned player,buttons;};
@@ -45,6 +46,11 @@ int main(int argc, char** argv) try {
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
         if (option == "--require-clear") require_clear = true;
+        else if(option=="--bomb-outcome" && index+1<argc) {
+            bomb_outcome=argv[++index];
+            if(bomb_outcome!="collect" && bomb_outcome!="capped" && bomb_outcome!="miss")
+                throw std::runtime_error("Bomb outcome must be collect, capped or miss");
+        }
         else if(option=="--bomb-pickup-player" && index+1<argc) {
             const std::string player=argv[++index];
             if(player!="1" && player!="2") throw std::runtime_error("Bomb pickup player must be 1 or 2");
@@ -77,6 +83,8 @@ int main(int argc, char** argv) try {
         } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
     }
     std::optional<starfox::campaign::Pack> campaign_pack;
+    if(bomb_outcome!="collect" && !bomb_pickup_player)
+        throw std::runtime_error("Bomb outcome requires a pickup player");
     if(expected_component_groups!=1 && observed_component_shapes.empty())
         throw std::runtime_error("Component group count requires component observation");
     if(!campaign_path.empty()) {
@@ -162,7 +170,9 @@ int main(int argc, char** argv) try {
     bool component_state_checked{};
     unsigned component_meter_max{},component_meter_checks{};
     unsigned completed_component_groups{};
-    bool bomb_collected{};
+    bool bomb_verified{};
+    bool pickup_before_restored{},pickup_seen_ahead{};
+    std::array<unsigned,2> pickup_initial_bombs{};
     std::array<std::array<int,2>,2> pickup_previous_positions{};
     std::array<bool,2> pickup_position_known{};
     starfox::simulation::ObjectHandle previous_pickup_handle{};
@@ -306,7 +316,7 @@ int main(int argc, char** argv) try {
             std::array<unsigned,2> bombs_before{};
             std::array<std::array<int,3>,2> pickup_deltas{};
             int pickup_step_z{};
-            if(bomb_pickup_player) {
+            if(bomb_pickup_player && !bomb_verified) {
                 bombs_before={word("SPECWEPCNTONE"),word("SPECCNTTWO")};
                 for(const auto handle:game->objects().active_handles()) {
                     const auto& item=game->objects().at(handle);
@@ -315,6 +325,7 @@ int main(int argc, char** argv) try {
                     if(handle==previous_pickup_handle && pickup_generation==previous_pickup_generation)
                         pickup_step_z=std::abs(static_cast<std::int16_t>(item.world_z-previous_pickup_z));
                     previous_pickup_handle=handle;previous_pickup_generation=pickup_generation;previous_pickup_z=item.world_z;
+                    if(!pickup_before_restored) pickup_initial_bombs=bombs_before;
                     const std::array ships{first_player,object_handle(word("PLAYPTTWO"))};
                     for(unsigned player=0;player<2;++player) {
                         if(!game->objects().is_active(ships[player])) continue;
@@ -326,7 +337,8 @@ int main(int argc, char** argv) try {
                         pickup_near[player]=std::abs(dx)<=60 && std::abs(dy)<=60 && std::abs(dz)<=120;
                         if(replay_path.empty()) {
                             held[player]=0;
-                            const int target_x=player+1==bomb_pickup_player?item.world_x:(bomb_pickup_player==1?350:-350);
+                            const int target_x=bomb_outcome=="miss"?(player==0?-350:350)
+                                :player+1==bomb_pickup_player?item.world_x:(bomb_pickup_player==1?350:-350);
                             const int predicted_x=ship.world_x+(pickup_position_known[player]?(ship.world_x-pickup_previous_positions[player][0])*4:0);
                             const int predicted_y=ship.world_y+(pickup_position_known[player]?(ship.world_y-pickup_previous_positions[player][1])*4:0);
                             if(predicted_x<target_x-12) held[player]|=starfox::input::right;
@@ -338,8 +350,15 @@ int main(int argc, char** argv) try {
                         if(ticks%20==0) std::cerr<<"pickup-approach tick="<<ticks<<" player="<<player+1
                             <<" delta="<<dx<<','<<dy<<','<<dz<<" bombs="<<bombs_before[player]<<'\n';
                     }
+                    pickup_seen_ahead|=pickup_deltas[0][2]>200 && pickup_deltas[1][2]>200;
                     break;
                 }
+            }
+            if(pickup_handle && !pickup_before_restored) {
+                const auto saved=game->save_state();game=game->restored_state(saved);
+                if(game->save_state()!=saved) throw std::runtime_error("Pre-pickup state round-trip mismatch");
+                pickup_before_restored=true;
+                std::cerr<<"pickup-before state-roundtrip=1 tick="<<ticks<<'\n';
             }
             if(bomb_pickup_player) for(const auto& press:timed_inputs) if(press.tick==ticks)
                 held[press.player-1]=static_cast<starfox::input::ButtonMask>(press.buttons);
@@ -366,7 +385,23 @@ int main(int argc, char** argv) try {
                 const bool item_changed=!game->objects().is_active(pickup_handle)
                     || game->objects().generation(pickup_handle)!=pickup_generation
                     || game->objects().at(pickup_handle).strategy_address!=address("ITEM5_STRAT");
-                if(item_changed && bombs_after[0]==bombs_before[0]+1 && bombs_after[1]==bombs_before[1]+1) {
+                const bool collection_flash=game->objects().is_active(pickup_handle)
+                    && game->objects().generation(pickup_handle)==pickup_generation
+                    && game->objects().at(pickup_handle).strategy_address==address("FLASHPLAYER_STRAT");
+                const bool shared_reward=bombs_after[0]==bombs_before[0]+1 && bombs_after[1]==bombs_before[1]+1;
+                const bool capped_reward=(bombs_before[0]==5 || bombs_before[1]==5)
+                    && bombs_after[0]==std::min(5u,bombs_before[0]+1)
+                    && bombs_after[1]==std::min(5u,bombs_before[1]+1);
+                if(bomb_outcome=="miss") {
+                    if(collection_flash || bombs_after!=pickup_initial_bombs)
+                        throw std::runtime_error("Missed bomb unexpectedly collected or changed resources");
+                    if(!item_changed && pickup_seen_ahead && pickup_deltas[0][2]<-200 && pickup_deltas[1][2]<-200) {
+                        bomb_verified=true; // Expected outcome verified, not a collection.
+                        std::cerr<<"bomb-missed tick="<<ticks+1<<" counts="<<bombs_after[0]<<','<<bombs_after[1]<<'\n';
+                    }
+                }
+                if((bomb_outcome=="collect" && item_changed && shared_reward)
+                    || (bomb_outcome=="capped" && collection_flash && capped_reward)) {
                     // Collection changes the item into a player flash, which
                     // can relocate it. Use the pre-collection neighborhood
                     // expanded by observed one-tick motion, never flash position.
@@ -384,10 +419,11 @@ int main(int argc, char** argv) try {
                     }
                     if(!pickup_near[bomb_pickup_player-1] || pickup_near[2-bomb_pickup_player])
                         throw std::runtime_error("Bomb reward without isolated intended collector contact");
-                    bomb_collected=true;
+                    bomb_verified=true;
                     const auto saved=game->save_state();game=game->restored_state(saved);
                     if(game->save_state()!=saved) throw std::runtime_error("Post-pickup state round-trip mismatch");
                     std::cerr<<"bomb-collected player="<<bomb_pickup_player<<" tick="<<ticks+1
+                        <<" outcome="<<bomb_outcome
                         <<" counts="<<bombs_before[0]<<','<<bombs_before[1]<<"->"<<bombs_after[0]<<','<<bombs_after[1]
                         <<" state-roundtrip=1\n";
                 }
@@ -611,7 +647,8 @@ int main(int argc, char** argv) try {
         std::cerr << "pause-check paused_ticks=" << paused_ticks << " resumed=" << pause_completed << '\n';
         if (!pause_completed || paused_ticks < 100) return 1;
     }
-    if(require_clear && bomb_pickup_player && !bomb_collected) throw std::runtime_error("Expected bomb collection was not observed");
+    if(require_clear && bomb_pickup_player && !bomb_verified)
+        throw std::runtime_error("Expected bomb outcome was not observed: "+bomb_outcome);
     if(game->campaign_active()) {
         if(component_shapes[0]) {
             std::cerr<<"component-meter checks="<<component_meter_checks<<" maximum="<<component_meter_max

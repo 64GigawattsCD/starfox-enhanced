@@ -94,7 +94,7 @@ position is never used as evidence. Post-collection save/restore must be exact.
 - Changing the collector to 2 reproduces a failure: at tick 560 P2's item delta
   is (19,-4,4), while P1's is (347,9,124); both bomb counts remain 4. The stage
   still clears at 649, but `--require-clear` correctly fails with
-  `Expected bomb collection was not observed`. A recorded-input replay repeats
+  `Expected bomb outcome was not observed: collect`. A recorded-input replay repeats
   the failure. This is not a passing P2 pickup test.
 
 The pinned ITEM5_STRAT performs consecutive searches for playertwo1 and
@@ -158,6 +158,54 @@ The 948-byte recipe 6 output reproduces the tested pack exactly:
 
 Receipts: bomb-repair-player-{1,2}.log, bomb-repair-replay.log,
 bomb-repair-desktop/receipt.json and bomb-repair-baseline.log. Tests ran hidden
-and silent. The alternate ship, capped inventories, deliberate misses, absent
-P2 and restoration-before-collection still need gameplay coverage. The passing
-ordinary P2 case does not close those acceptance checks or the pickup randomizer.
+and silent. The cap/miss extension below adds further coverage. Alternate-ship
+and absent/dead-P2 cases remain open; the ordinary P2 case does not close those
+acceptance checks or the pickup randomizer.
+
+## Caps, misses and resource policy
+
+The native probe accepts `--bomb-outcome collect|capped|miss`, defaulting to
+collect. Capped collection requires the same live item to enter FLASHPLAYER_STRAT,
+an isolated intended collector, at least one inventory already at five, and each
+result equal to min(5, previous+1). Disappearance alone cannot pass this check.
+Miss steers both players away and requires the live item to travel from ahead
+of both ships to more than 200 units behind both, with neither resource count
+changing and no collection flash. The normal stage/boss-clear gate still applies.
+
+Every pickup run now also saves/restores when the live item is first observed,
+at tick 525 in this fixture, before either collection or passage. Restoration
+must preserve the serialized state exactly; subsequent gameplay uses the restored
+instance. Collection still checks a second restoration after the reward.
+
+Using the repaired pack, the following controller-driven cases pass:
+
+| Case | Collector | Timed A presses | Counts before / after | Event / stage clear | Native final state |
+|---|---|---|---|---|---|
+| Both capped | P2 | None | 5,5 / 5,5 | 559 / 650 | 7f23ac2861834bbb |
+| P1 capped | P2 | 360:2:128 | 5,4 / 5,5 | 559 / 648 | a0f7fee8569ba89a |
+| P2 capped | P1 | 450:1:128 | 4,5 / 5,5 | 560 / 647 | eaa2056f8dfcdec3 |
+| Capped P1 collects | P1 | 360:2:128 | 5,4 / 5,5 | 560 / 647 | 1826e00e62a2b7cf |
+| Capped P2 collects | P2 | 450:1:128 | 4,5 / 5,5 | 559 / 650 | 254fd61c07114036 |
+| Miss | Neither | 450:1:128 and 360:2:128 | 4,4 / 4,4 | 569 / 660 | b1be1efcae528606 |
+
+Both-capped and miss recordings reproduce their exact final states at 120 FPS
+with presentation stalls. The prior normal P2 collection recording also matches
+c4f3578d1b2e38bb with the new pre-collection restoration. Asking that normal
+4,4-to-5,5 recording to prove a capped outcome correctly exits 1 despite clearing
+the stage. The probe does not credit a merely successful stage as cap coverage.
+
+Receipts: bomb-outcome-{both-capped,p1-capped,p2-capped,miss}.log and .inputs;
+bomb-outcome-{p1-capped-collector,p2-capped-collector}.log and .inputs;
+bomb-outcome-replay-{collect,capped,miss,wrong-capped}.log. The probe target rebuilt
+successfully; these hidden, silent native tests change no runtime or pack bytes.
+Renderer coverage remains the prior repaired P2 software/GPU replay, not a claim
+that every new outcome was separately replayed on both renderers.
+
+For the upcoming pickup randomizer, this establishes one native bomb pickup as
+a shared resource opportunity: with both players alive, each receives up to one bomb,
+independently capped at five. A capped collector does not prevent the other
+player receiving a bomb, and a fully capped team still consumes the pickup.
+Authoring budgets should count placed supply opportunities, while difficulty
+estimates account for zero to two actual inventory increments and missed items.
+Do not assume guaranteed supply from a placement or make collector-owned rewards
+the default. Absent/dead P2 and the alternate ship remain implementation gates.
