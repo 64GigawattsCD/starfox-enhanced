@@ -24,9 +24,95 @@ ArenaShot lethal(const AllRangePilot& pilot) {
     auto position=pilot.position;position[2]+=100*256;
     return {position,{0,0,-100*256},10,2};
 }
+
+void terrain_collision(const TrigTables& trig) {
+    ArenaTerrain ridge;for(unsigned x=0;x<9;++x)ridge.elevations[4*9+x]=512;
+    const std::array<int,3> from{0,-500*256,-64*256},to{0,-500*256,64*256};
+    check(from[1]<ridge.surface_y(from[0],from[2]) && to[1]<ridge.surface_y(to[0],to[2]),"ridge fixture endpoints not clear");
+    const auto hit=ridge.shot_contact(from,to);
+    check(hit && hit->position[2]==-24*256 && hit->position[1]==-500*256,"shot missed interior ridge or wrong first contact");
+    const auto reverse=ridge.shot_contact(to,from);
+    check(reverse && reverse->position[2]==24*256,"reversed shot lost first contact ordering");
+    check(!ridge.shot_contact({0,-513*256,-64*256},{0,-513*256,64*256}),"shot above ridge hit terrain");
+    check(ridge.shot_contact({0,-512*256,0},{0,-512*256,0}).has_value(),"stationary ground contact missed");
+    check(!ridge.shot_contact({0,-513*256,0},{0,-513*256,0}),"stationary clear point hit ground");
+    const auto falling=ridge.shot_contact({5000*256,-520*256,0},{5000*256,-400*256,0});
+    check(falling && falling->position[1]==-512*256,"clamped border terrain was not solid");
+    bool rejected=false;try {ridge.shot_contact({0,0,0},{129*256,0,0});}catch(const std::invalid_argument&){rejected=true;}
+    check(rejected,"unbounded terrain shot accepted");
+    // Noncoplanar cells, both triangle halves, grid edges and border extension.
+    // Compare exact first contact with a dense independent sampler; endpoint-only
+    // checks would miss the ridge test above, and a rounded midpoint can pick
+    // the wrong triangle near a diagonal.
+    ArenaTerrain varied;for(unsigned i=0;i<81;++i)varied.elevations[i]=static_cast<std::uint16_t>((i*137+i*i*31)%513);
+    for(int n=0;n<96;++n) {
+        const int x=(-4100+(n*997)%8200)*256+n,z=(-4100+(n*617)%8200)*256-n;
+        std::array<int,3> start{x,varied.surface_y(x,z)-8*256,z};
+        const std::array<int,3> finish{x+((n*43)%257-128)*256,start[1]+((n*19)%129-64)*256,
+            z+((n*71)%257-128)*256};
+        const auto first=varied.shot_contact(start,finish);
+        int sample_hit=-1;
+        for(int step=0;step<=1024;++step) {
+            std::array<int,3> point{};
+            for(unsigned axis=0;axis<3;++axis)point[axis]=start[axis]+static_cast<int>(std::int64_t{finish[axis]-start[axis]}*step/1024);
+            if(point[1]>varied.surface_y(point[0],point[2])+2){sample_hit=step;break;}
+        }
+        if(sample_hit>=0)check(first.has_value(),"terrain sweep missed dense sampled contact");
+        if(first) {
+            check(first->denominator>0 && first->numerator>=0 && first->numerator<=first->denominator,"invalid terrain contact fraction");
+            if(sample_hit>=0)check(first->numerator*1024<=std::int64_t{sample_hit}*first->denominator,"terrain first contact was late");
+            if(first->numerator)check(std::abs(first->position[1]-varied.surface_y(first->position[0],first->position[2]))<=3,
+                "terrain contact did not lie on its triangle plane");
+        }
+    }
+    // A hill shields a walker even though a full endpoint sweep would hit it.
+    ArenaCombat shield(ridge);auto state=shield.state();
+    auto& pilot=state.flight.pilots[0];pilot.vehicle=ArenaVehicle::walker;pilot.speed=0;
+    pilot.position={0,-504*256,64*256};state.shots[0]={from,{0,0,128*256},10,2};
+    shield.restore(state);shield.tick({}, {},trig);
+    check(shield.state().health[0]==100 && !shield.state().shots[0].life,"enemy shot went through ridge into walker");
+    // The same ground stop must not discard a legitimate hit before the hill.
+    state=shield.state();state.shots[0]={{0,-500*256,-128*256},{0,0,128*256},10,2};
+    state.flight.pilots[0].position={0,-496*256,-80*256};
+    shield.restore(state);shield.tick({}, {},trig);
+    check(shield.state().health[0]==88 && !shield.state().shots[0].life,"terrain stop discarded a preceding pilot hit");
+    ArenaTerrain hills;
+    for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x)
+        hills.elevations[z*9+x]=static_cast<std::uint16_t>((4-std::abs(static_cast<int>(x)-4))*48
+            +(4-std::abs(static_cast<int>(z)-4))*64);
+    ArenaCombat terrain(hills),resumed;
+    check(ArenaCombat::sentry_position(hills)[1]==-704*256,"sentry not above terrain");
+    for(unsigned tick=0;tick<180;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(unsigned p=0;p<2;++p) {input[p].transform=tick==0;input[p].brake=tick>=15;input[p].pitch=tick>=15 && tick<23+p?-1:0;}
+        terrain.tick(input,{tick>=26,tick>=26},trig);
+        if(tick==40)resumed.restore(terrain.state());
+        if(tick>40)resumed.tick(input,{tick>=26,tick>=26},trig);
+    }
+    check(terrain.state()==resumed.state(),"terrain combat restore diverged");
+    check(terrain.state().clear_tick && terrain.state().damage_dealt[0] && terrain.state().damage_dealt[1]
+        && terrain.state().health[0] && terrain.state().health[1],"two terrain walkers did not clear sentry");
+    for(unsigned exposed=0;exposed<2;++exposed) {
+        ArenaCombat life(hills);std::array<AllRangeControls,2> input{};
+        input[exposed].transform=true;input[1-exposed].yaw=exposed?-1:1;
+        life.tick(input,{},trig);input[exposed].transform=false;
+        while(life.state().flight.ticks<900 && !life.state().respawn[exposed])life.tick(input,{},trig);
+        check(life.state().respawn[exposed]==60 && life.state().health[1-exposed],"terrain walker did not naturally die with live partner");
+        const auto dead=life.state().flight.pilots[exposed];
+        for(unsigned tick=0;tick<60;++tick) {
+            life.tick(input,{},trig);
+            if(tick<59)check(life.state().flight.pilots[exposed]==dead,"dead terrain walker moved");
+        }
+        const auto& returned=life.state().flight.pilots[exposed];
+        check(returned.vehicle==ArenaVehicle::flight && returned.active && life.state().health[exposed]==100
+            && returned.position[1]==hills.surface_y(returned.position[0],returned.position[2])-256*256,
+            "respawn lost terrain clearance or pilot slot");
+    }
+}
 }
 int main() try {
     const auto trig=trig_fixture();
+    terrain_collision(trig);
     ArenaCombat game;
     for(unsigned tick=0;tick<30;++tick) fight(game,trig);
     check(game.state().damage_dealt[0]>0 && game.state().damage_dealt[1]>0,"both pilots must damage boss");

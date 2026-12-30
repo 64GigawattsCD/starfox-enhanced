@@ -15,6 +15,7 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--gpu', action='store_true', help='Use GPU geometry with readback composition')
     parser.add_argument('--walker', action='store_true', help='Land the exposed pilot; verify walker death and checkpointed return to flight')
+    parser.add_argument('--terrain', action='store_true', help='Use the terrain-hills preset')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file() or output.exists():
@@ -37,7 +38,7 @@ def main():
                           ''.join(f'{tick} {p1} {p2}\n' for tick, (p1, p2) in enumerate(rows)), encoding='ascii')
         command = [str(exe), '--arena', str(assets), '--boss', '--hidden', '--replay', str(replay),
                    '--fps', str(fps), '--capture', str(folder / 'final.bmp'), '--save', str(folder / 'final.sfe'),
-                   *(['--gpu'] if args.gpu else []), *extra]
+                   *(['--gpu'] if args.gpu else []), *(['--terrain-hills'] if args.terrain and '--load' not in extra else []), *extra]
         with (folder / 'runtime.log').open('w') as log:
             completed = subprocess.run(command, cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT,
                 timeout=180, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -88,10 +89,11 @@ def main():
                 run(prefix_name, rows[:saved_tick])
                 saved = output / prefix_name / 'final.sfe'
                 data = saved.read_bytes()
-                # Version 2's two (vehicle, held-transform) records precede combat.
-                if struct.unpack_from('<H', data, 8)[0] != 2 or data[80 + (player-1)*2] != 2:
+                # Versions 2/3 retain vehicle records; version 3 then carries 81 heights.
+                version = struct.unpack_from('<H', data, 8)[0]
+                if version != (3 if args.terrain else 2) or data[80 + (player-1)*2] != 2:
                     raise RuntimeError('Checkpoint did not preserve the disabled walker.')
-                health = [struct.unpack_from('<H', data, 84 + p*21)[0] for p in range(2)]
+                health = [struct.unpack_from('<H', data, (246 if version == 3 else 84) + p*21)[0] for p in range(2)]
                 if health[player-1] != 0 or health[2-player] == 0:
                     raise RuntimeError('Walker checkpoint lost the live partner or death state.')
                 resumed, _ = run(name + '-resumed', rows, 120, ['--load', str(saved), '--stalls', '--require-respawn', str(player)])
@@ -110,7 +112,7 @@ def main():
                 raise RuntimeError('Retry did not reset health, reserves and boss')
             if fresh['checksum'] != retried['checksum'] or fresh['capture_sha256'] != retried['capture_sha256']:
                 raise RuntimeError('Retried encounter differs from a fresh encounter')
-        receipt = {'passed': True, 'results': results, 'geometry': 'gpu-readback' if args.gpu else 'software',
+        receipt = {'passed': True, 'results': results, 'terrain': args.terrain, 'geometry': 'gpu-readback' if args.gpu else 'software',
                    'scope': 'Natural input-only deaths, rendered respawns and deterministic lifecycle; ' +
                             ('walker checkpoint continuation.' if args.walker else 'flight clear/retry.')}
     except Exception as error:

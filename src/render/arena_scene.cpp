@@ -51,7 +51,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             actors.push_back(render::all_range_pilot_instance(airborne?ship_:walkers[p],p+1,pose));
         }
         if(combat) {
-            if((*combat).boss_health) actors.push_back({&sentry_,4,simulation::ArenaCombat::boss_position});
+            if((*combat).boss_health) actors.push_back({&sentry_,4,simulation::ArenaCombat::sentry_position(flight.terrain)});
             unsigned id=10;
             for(const auto& shot:(*combat).shots) {
                 if(shot.life) actors.push_back({shot.owner==2?&enemy_shot_:&laser_,id,shot.position});

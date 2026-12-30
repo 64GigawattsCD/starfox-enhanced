@@ -341,9 +341,23 @@ after takeoff. Versions 1 and 2 remain the canonical encodings for their existin
 flat states. Loading restores the saved grid, so --load cannot be combined with
 --terrain-hills. Terrain also contributes to the runtime state checksum.
 
-Combat currently rejects non-flat terrain explicitly: terrain-aware projectile
-intersection, sentry placement and respawn remain to be integrated. Campaign
-packs/editor terrain authoring also remain open. The preview uses the existing
-ALL_RANGE_V1 input stream; a replay supplies controls, while its initial world
-comes from --terrain-hills or a saved checkpoint. It is not a self-contained
-terrain replay file.
+The --boss --terrain-hills encounter now uses terrain-relative sentry, initial
+pilot and respawn positions. The sentry and returning ships remain 256 units
+above their local surface. Retry preserves the grid. Combat checkpoints use the
+existing version/rules 3 grid layout (3766 bytes), including both players,
+projectiles, damage ownership and respawn timers. Flat arenas retain their
+historical collision behavior and save encodings.
+
+Raised-terrain shots stop at their earliest surface contact. The bounded sweep
+splits at grid lines and triangle diagonals, selects each intervening plane
+using an exact rational midpoint, then solves that plane with integer arithmetic.
+Damage checks use the clipped segment; moving-player positions are evaluated
+at the same contact fraction. Hits before the hill still count, while targets
+behind it are shielded. Border heights extend outside the arena. Queries reject
+coordinates outside +/-16512 units or axis movement over 128 units per tick.
+Contact coordinates round to Q8; the contact fraction retains the plane result.
+
+Campaign packs/editor terrain authoring remain open. Input streams are still
+ALL_RANGE_V1 for movement and ALL_RANGE_BOSS_V1 for combat; controls alone do not
+carry the terrain grid. The initial world comes from --terrain-hills or a saved
+checkpoint. These are not self-contained terrain replay files.

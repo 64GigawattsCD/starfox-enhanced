@@ -131,8 +131,25 @@ int main() try {
         } else if(tick>70)terrain_resume.tick(input,trig);
     }
     check(terrain_flight.state()==terrain_resume.state(),"terrain checkpoint continuation diverged");
-    auto unsupported=ArenaCombat{}.state();unsupported.flight=terrain_flight.state();
-    rejects([&]{encode_arena_save(unsupported,manifest);});
+    ArenaTerrain plateau;plateau.elevations.fill(128);
+    ArenaCombat terrain_combat(plateau),combat_resume;
+    for(unsigned tick=0;tick<160;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(auto& p:input) {p.transform=tick==0;p.brake=tick>=15;p.pitch=tick>=15 && tick<21?-1:0;}
+        terrain_combat.tick(input,{tick>=22,tick>=22},trig);
+        if(tick==35) {
+            const auto bytes=encode_arena_save(terrain_combat.state(),manifest);
+            check(bytes.size()==3766 && bytes[8]==3,"terrain combat save format mismatch");
+            const auto saved=decode_arena_save(bytes,manifest,true);
+            check(std::get<ArenaCombatState>(saved)==terrain_combat.state(),"terrain combat round trip lost state");
+            check(encode_arena_save(saved,manifest)==bytes,"terrain combat codec not canonical");
+            combat_resume.restore(std::get<ArenaCombatState>(saved));
+            auto bad=bytes;bad[84]=1;bad[85]=2;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,true);});
+        } else if(tick>35)combat_resume.tick(input,{tick>=22,tick>=22},trig);
+    }
+    check(terrain_combat.state()==combat_resume.state() && terrain_combat.state().clear_tick
+        && terrain_combat.state().damage_dealt[0] && terrain_combat.state().damage_dealt[1],
+        "terrain combat checkpoint failed to retain two-player clear");
 
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;

@@ -73,8 +73,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("arena replay and recording are mutually exclusive");
     if(!options.load.empty() && (!options.record.empty() || options.retry_on_clear))
         throw std::invalid_argument("loaded arena sessions cannot record or run automatic retry checks");
-    if(options.terrain && (options.boss || !options.load.empty()))
-        throw std::invalid_argument("terrain-hills is a fresh flight/walker preview; terrain saves carry their own grid");
+    if(options.terrain && !options.load.empty())
+        throw std::invalid_argument("terrain-hills starts a fresh arena; terrain saves carry their own grid");
     if(options.require_clear && !options.boss) throw std::invalid_argument("arena clear check requires --boss");
     if((options.require_respawn || !options.lifecycle_captures.empty() || options.retry_on_clear)
         && (!options.boss || (!options.ticks && options.replay.empty())))
@@ -203,7 +203,7 @@ int run_all_range_desktop(int argc,char** argv) try {
     }
     simulation::AllRangeFlight flight{2,{},terrain};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
-    simulation::ArenaCombat combat;
+    simulation::ArenaCombat combat{terrain};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
@@ -287,7 +287,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             else paused=!paused;
         }
         if(retry_requested) {
-            combat=simulation::ArenaCombat{};clock.reset();paused=false;
+            combat=simulation::ArenaCombat{combat.state().flight.terrain};clock.reset();paused=false;
             downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }

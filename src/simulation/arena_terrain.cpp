@@ -52,4 +52,62 @@ std::int32_t ArenaTerrain::highest_surface(std::array<std::int32_t,2> from,
         crossing(std::int64_t{from[0]}+from[1],std::int64_t{to[0]}+to[1],line*cell);
     return highest;
 }
+
+std::optional<ArenaTerrainContact> ArenaTerrain::shot_contact(
+    std::array<std::int32_t,3> from,std::array<std::int32_t,3> to) const {
+    constexpr std::int64_t edge=half_width*unit,cell=spacing*unit;
+    std::array<std::int64_t,3> delta{};
+    for(unsigned i=0;i<3;++i) {
+        delta[i]=std::int64_t{to[i]}-from[i];
+        if(from[i]<-16512*unit || from[i]>16512*unit || to[i]<-16512*unit || to[i]>16512*unit
+            || delta[i]<-128*unit || delta[i]>128*unit)
+            throw std::invalid_argument("terrain shot query outside bounded coordinates or velocity");
+    }
+    struct Fraction {std::int64_t n,d;};
+    std::array<Fraction,35> cuts{};unsigned count=2;cuts[0]={0,1};cuts[1]={1,1};
+    const auto crossing=[&](std::int64_t start,std::int64_t change,std::int64_t boundary) {
+        if(!change)return;
+        auto n=boundary-start,d=change;if(d<0){d=-d;n=-n;}
+        if(n>0 && n<d)cuts[count++]={n,d};
+    };
+    for(int line=-4;line<=4;++line) {
+        crossing(from[0],delta[0],line*cell);crossing(from[2],delta[2],line*cell);
+    }
+    for(int line=-7;line<=7;++line)crossing(std::int64_t{from[0]}+from[2],delta[0]+delta[2],line*cell);
+    std::sort(cuts.begin(),cuts.begin()+count,[](auto a,auto b){return a.n*b.d<b.n*a.d;});
+    const auto contact=[&](Fraction t) {
+        ArenaTerrainContact hit;hit.numerator=t.n;hit.denominator=t.d;
+        for(unsigned i=0;i<3;++i)hit.position[i]=from[i]+static_cast<std::int32_t>(delta[i]*t.n/t.d);
+        return hit;
+    };
+    // Between grid/diagonal crossings, ground clearance is affine in t.
+    // Pick that triangle using the exact rational midpoint; then solve its
+    // plane directly, avoiding rounded endpoint heights and missed thin ridges.
+    for(unsigned i=1;i<count;++i) {
+        const auto lo=cuts[i-1],hi=cuts[i];
+        if(lo.n*hi.d==hi.n*lo.d)continue;
+        const Fraction mid{lo.n*hi.d+hi.n*lo.d,2*lo.d*hi.d};
+        std::array<std::int64_t,2> origin{},velocity{},cell_index{},fraction{};
+        for(unsigned axis=0;axis<2;++axis) {
+            const auto source=axis==0?0:2;
+            auto coordinate=std::int64_t{from[source]}*mid.d+delta[source]*mid.n;
+            origin[axis]=from[source];velocity[axis]=delta[source];
+            if(coordinate<=-edge*mid.d) {coordinate=-edge*mid.d;origin[axis]=-edge;velocity[axis]=0;}
+            if(coordinate>=edge*mid.d) {coordinate=edge*mid.d;origin[axis]=edge;velocity[axis]=0;}
+            const auto shifted=coordinate+edge*mid.d;
+            cell_index[axis]=std::min<std::int64_t>(shifted/(cell*mid.d),7);
+            fraction[axis]=shifted-cell_index[axis]*cell*mid.d;
+        }
+        const auto at=static_cast<unsigned>(cell_index[1]*side+cell_index[0]);
+        const std::int64_t a=elevations[at],b=elevations[at+1],c=elevations[at+side],d=elevations[at+side+1];
+        const bool lower=fraction[0]+fraction[1]<=cell*mid.d;
+        const auto base=lower?a:b+c-d,cx=lower?b-a:d-c,cz=lower?c-a:d-b;
+        const auto intercept=std::int64_t{from[1]}*cell+unit*(base*cell
+            +cx*(origin[0]+edge-cell_index[0]*cell)+cz*(origin[1]+edge-cell_index[1]*cell));
+        const auto slope=delta[1]*cell+unit*(cx*velocity[0]+cz*velocity[1]);
+        if(intercept*lo.d+slope*lo.n>=0)return contact(lo);
+        if(intercept*hi.d+slope*hi.n>=0)return contact({-intercept,slope});
+    }
+    return std::nullopt;
+}
 }

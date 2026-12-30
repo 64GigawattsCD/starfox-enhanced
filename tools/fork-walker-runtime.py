@@ -14,6 +14,7 @@ def main():
     for key in ('exe', 'assets', 'output'):
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--motion', action='store_true', help='Exercise moving articulated walkers instead of the stationary boss clear')
+    parser.add_argument('--terrain', action='store_true', help='Fight above the terrain-hills preset')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, k).resolve() for k in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file() or output.exists():
@@ -30,9 +31,9 @@ def main():
             mask = 128 if tick == 0 else 0
             if tick >= 15:
                 mask |= 16384  # plant feet / vertical aiming
-            if 15 <= tick < 21 + pilot:
+            if 15 <= tick < (23 if args.terrain else 21) + pilot:
                 mask |= 2048
-            if tick >= 22:
+            if tick >= (26 if args.terrain else 22):
                 mask |= 32768
             if args.motion and tick >= 15:
                 mask = (2048 | (64 if tick < 40 else 0)) if pilot == 0 else (1024 | 256)
@@ -51,7 +52,7 @@ def main():
         with (output / (name + '.log')).open('w') as log:
             result = subprocess.run([str(exe), '--arena', str(assets), '--boss', '--hidden',
                 '--replay', str(recording), '--ticks', str(ticks), '--capture', str(capture),
-                '--save', str(save), *(['--require-clear'] if ticks == ending and not args.motion else []), *extra],
+                '--save', str(save), *(['--terrain-hills'] if args.terrain and '--load' not in extra else []), *(['--require-clear'] if ticks == ending and not args.motion else []), *extra],
                 cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         text = (output / (name + '.log')).read_text(errors='replace')
@@ -60,7 +61,7 @@ def main():
             raise RuntimeError(f'{name} failed: {text[-2000:]}')
         data = save.read_bytes()
         version = struct.unpack_from('<H', data, 8)[0]
-        vehicles = [data[80], data[82]] if version == 2 else [0, 0]
+        vehicles = [data[80], data[82]] if version >= 2 else [0, 0]
         receipt = dict(case=name, ticks=ticks, state=match[2], vehicles=vehicles,
                        capture=hashlib.sha256(capture.read_bytes()).hexdigest(),
                        save=hashlib.sha256(data).hexdigest())
@@ -77,6 +78,12 @@ def main():
         compared = run(name, extra)
         if any(compared[key] != reference[key] for key in ('state', 'capture', 'save')):
             raise RuntimeError(name + ' diverged from the reference.')
+    if args.terrain and not args.motion:
+        retried = run('retry', ['--fps', '60', '--retry-on-clear'])
+        if any(retried[key] != reference[key] for key in ('state', 'capture', 'save')):
+            raise RuntimeError('Terrain retry did not reproduce a fresh encounter.')
+        if 'arena_retry count=1' not in (output / 'retry.log').read_text():
+            raise RuntimeError('Terrain retry did not execute.')
     run('midfight', ['--fps', '60'], ticks=30)
     resumed = run('resumed', ['--fps', '120', '--stalls', '--load', str(output / 'midfight.sfe')])
     if any(resumed[key] != reference[key] for key in ('state', 'capture', 'save')):
@@ -90,7 +97,7 @@ def main():
     if airborne['vehicles'] != [0, 0]:
         raise RuntimeError('Both walkers failed to return to flight.')
     (output / 'receipt.json').write_text(json.dumps(dict(runs=results, matched=True,
-        scenario='articulated-motion' if args.motion else 'walker-boss-clear'), indent=2) + '\n')
+        scenario='articulated-motion' if args.motion else 'walker-boss-clear', terrain=args.terrain), indent=2) + '\n')
 
 
 if __name__ == '__main__':

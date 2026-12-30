@@ -141,7 +141,10 @@ accents; moving software/GPU frames and checkpoint continuation match.
 A terrain preview now integrates deterministic triangular heights with landing,
 walking, takeoff, flight and chase-camera clearance, plus version-3 saves.
 Two independent walkers match across software/GPU rendering, frame rates and
-checkpoint resume. Non-flat combat and terrain pack/editor authoring remain open.
+checkpoint resume. Terrain combat now clips shots at hills, raises the sentry
+and respawn points, and preserves the grid through saves/retry. Both walkers
+clear with matching runtime traces, and either slot naturally dies/rejoins with
+checkpoint continuation. Terrain pack/editor authoring remains open.
 Transformation morphing, pose interpolation, GPU walker respawn and physical
 handling acceptance also remain open.
 

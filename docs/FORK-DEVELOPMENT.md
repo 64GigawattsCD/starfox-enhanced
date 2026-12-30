@@ -1288,3 +1288,35 @@ The earlier terrain-movement directory is diagnostic evidence of the fixed
 draw-order bug, not the final visual receipt. Build/test logs are
 terrain-movement-runtime-build.log, terrain-movement-patch-runtime-build.log,
 terrain-movement-baseline-final.log and terrain-movement-view-test.log.
+
+### Terrain-aware two-player combat
+
+The --boss --terrain-hills encounter now places the sentry and pilot spawn/respawn
+points above their local ground. Retry retains the terrain. Integer shot sweeps
+find the first triangle-plane contact, clip damage tests to that point, and
+interpolate moving targets to the same contact fraction. Tests cover a ridge
+with clear endpoints, reversed travel, ground shielding, damage before a hill,
+border extension and 96 varied sweeps across noncoplanar cells. Both players
+clear on terrain and naturally respawn in the core tests. Version-3 combat
+checkpoints round-trip all fields in 3766 bytes.
+
+The full game and all 20 baseline suites pass. Hidden/silent
+terrain-combat/receipt.json verifies both walkers clearing at tick 84, damage
+120/120 and HP 88/88. State dc39284186410f2c, final save bytes and images match
+at 30/60/120/240 FPS, pause/stalls, GPU geometry, retry and mid-fight resume.
+Takeoff also returns both slots to flight. Mid-fight and clear software captures
+were inspected; the GPU comparison covers the final clear frame.
+
+terrain-combat-lifecycle/receipt.json verifies natural P1 down/return at 375/435
+and P2 at 395/455, each consuming one reserve with a live partner. Software
+checkpoint resumes during either death delay reproduce subsequent events, final
+state and image; P1 also matches under pause/stalls. Returning-ship captures
+were inspected for both slots. Final states are 59d53b497b383eca (P1 case) and
+ad386f68cabedfba (P2 case). GPU terrain respawn remains unverified.
+
+terrain-combat-flat/receipt.json loads the older flat walker checkpoint and
+reproduces its exact final save/image and state 8d5ebd4fc84cf4be. Build and source
+receipts: terrain-combat-runtime-build.log, terrain-combat-baseline-final.log
+and terrain-combat-sweep-build.log. Terrain campaign-pack/editor integration
+and human handling remain open; this closes the previous non-flat-combat
+restriction, not the full all-range/walker milestone.
