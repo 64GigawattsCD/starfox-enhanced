@@ -474,3 +474,41 @@ boss defeat in both visited missions. Receipts: campaign-route-editor-{fade,alte
 All tests ran hidden and silent; the 26 editor tests and complete 15-test baseline
 pass. Runtime rendering code is unchanged, and no additional renderer replay
 was needed for this route-authoring change.
+
+### Reproducible combined authoring stage
+
+tools/campaign/example.py builds recipe version 1 from the existing reviewed EX
+companion, using the authored encounter/path fragments and an original radio
+line. It writes a local editable project, compiled pack and provenance report.
+The reviewed layout is explicitly pinned; other layouts and existing output
+directories are rejected. No complete ROM, companion or soundtrack is copied.
+The recipe retains 2888 imported records, including 1461 without editable fields,
+and reports 153 conservative import warnings. It creates no imported-field edits.
+
+Repeated construction produces identical project/pack bytes. The hidden editor
+then changes the left interceptor X from -400 to -480, slow windup from 15 to 16,
+and radio text to STAY IN PAIRS!. Source records remain identical, save/load
+works, and undo/redo restores exact compiled bytes. Both packs are 786 bytes.
+Receipts: authoring-stage/report.json and authoring-stage/editor-receipt.json.
+
+Both generated and edited stages clear at native tick 647 with 462 both-alive
+ticks, 250 independent-input ticks, native death at 641 and 75 correct meter
+samples. Mid-fight restoration at 601 and wrong-pack rejection pass. Original
+recipe state is b3ff992b457772e6; edited state is 2f07401ae11735d7. The edited pack
+matches all seven software/GPU checkpoints through 647 (ef5756641572ba51), with
+228 selector title pixels and no checkpoint/path errors. Receipts:
+authoring-stage/{original,edited}-native.{csv,err} and
+authoring-stage-desktop/receipt.json. The complete 15-test baseline passes.
+
+Frame 1000 in authoring-stage-radio shows STAY IN PAIRS! with both HUDs;
+frame 1900 in authoring-stage-visual-two-player shows the enemy meter and boss.
+The earlier frame-1200 capture showed later native chatter, so it was not counted
+as proof of the authored text. A first capture helper omitted --players 2 and
+was rejected before gameplay. The final radio-only run intentionally stops at
+1050 presentation frames and reports incomplete replay; it is visual evidence
+only, not another passing stage test. Full-stage passes are the receipts above.
+All windows were hidden and audio silent.
+
+This closes the M2 single editable-level prototype item together with the pinned
+SFView source audit. It does not establish SFView export support, complete G05,
+multipart weak points, a finished campaign or human whole-route acceptance.

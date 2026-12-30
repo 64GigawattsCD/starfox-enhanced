@@ -1,4 +1,30 @@
-# Authored path examples
+# Campaign authoring examples
+
+Build a complete editable example from your existing local asset companion:
+
+```text
+python tools/campaign/example.py PATH/TO/Starfox-Assets.BIN NEW-LOCAL-DIRECTORY
+python tools/campaign/editor.py NEW-LOCAL-DIRECTORY/project.json
+```
+
+Use a new directory under local validation storage. The command refuses to
+overwrite an existing directory. It writes project.json, campaign.sfcp and
+report.json; keep these generated files local, outside the tracked examples.
+No ROM, companion or soundtrack is copied into the output.
+
+Recipe version 1 combines authored actor placement, a radio line and trigger,
+the two-phase path boss, native defeat objective, HUD meter and explicit route
+outcomes in one EX stage. It uses the reviewed companion layout (manifest
+4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
+template hashes, pack hash and conservative-import warnings. Unknown source
+records stay in the editable project unchanged.
+
+Open the project, edit an actor coordinate, a path wait or the radio text, then
+Compile pack / Preview. Edit steps and Program metadata provide typed commands
+and bindings; Routes → Mission editor provides exits. The example supports
+one or two players. Both native-11 and native-12 end this demonstration; it is
+not an Enhanced Original campaign, a full generated campaign or a multipart boss.
+The reusable JSON fragments below are also available independently.
 
 These JSON files contain newly authored commands, not game assets. Load one with
 the editor's Authored paths / Load program file, then validate and apply. Compile

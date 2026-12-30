@@ -98,7 +98,7 @@ close the full authoring gate or the remaining campaign-production work.
 
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission previews and a two-visit native route are verified; broader host-encounter adapters remain in the tasks below.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.
-- [ ] Evaluate SFView round-trip support; prototype a single editable level with spawn, path, trigger, dialogue and boss phase.
+- [x] Evaluate SFView round-trip support; prototype a single editable level with spawn, path, trigger, dialogue and boss phase. The [pinned audit](MOD-CANDIDATE-AUDIT.md) retains SFView as an inspection reference; the fork's [reproducible example](../examples/campaign/README.md) preserves imported records and passes edited native/software/GPU co-op replay. This is the prototype gate, not full G05 acceptance.
 - [ ] Separate Original, Enhanced Original and EX configuration/progression. Add content validation and preview launching.
 
 ### M3 — Mechanics and SF64 demake slice

@@ -293,6 +293,13 @@ verified by launching a pack preview; the editor preview is for text review.
 
 ## Authored campaign routes
 
+For a reproducible combined stage with placement, a radio trigger, a two-phase
+boss, health meter and route outcomes, run tools/campaign/example.py with the
+existing reviewed EX companion and a new local output directory. See
+[campaign examples](../examples/campaign/README.md). Its editable project retains
+all imported source records, and its report records the recipe/template identity
+and conservative importer warnings.
+
 EX projects declaring native-route execute the mission graph. Route metadata
 was introduced in SFECPK03; the compiler emits SFECPK04, or SFECPK05 for authored boss meters. Every mission needs clear as its default outcome. Optional native-N keys
 select an exact native completion signal (1–7 or 11–16); null ends the campaign.

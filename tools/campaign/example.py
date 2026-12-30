@@ -1,0 +1,71 @@
+"""Build the authored co-op stage example from an existing local asset companion."""
+import argparse
+import copy
+import hashlib
+import json
+from pathlib import Path
+from compile import encode
+from native import import_project, read_bundle
+from project import require, compile_patches
+
+RECIPE_VERSION=1
+# This recipe binds the reviewed EX layout, including its map continuation and
+# native path slot. A different layout needs an explicit recipe update.
+BASE_MANIFEST=4133128257
+BASE_CRC32=3852125214
+TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
+
+def build(bundle, campaign_id='ex-authoring-stage'):
+    image,symbols,manifest=read_bundle(bundle,'ex')
+    import zlib
+    require(manifest==BASE_MANIFEST and zlib.crc32(image)==BASE_CRC32,
+            'example','this recipe requires the reviewed EX companion layout; no files were written')
+    project,warnings=import_project(bundle,'ex',campaign_id,'LEVEL1_1',['MAP1_1B'])
+    source_records=copy.deepcopy(project['missions'][0]['records'])
+    hashes={}
+    def template(name):
+        data=(TEMPLATES/name).read_bytes();hashes[name]=hashlib.sha256(data).hexdigest()
+        return json.loads(data)
+    project['title']='Co-op authoring stage'
+    project['required_mechanics']+=['native-path-program','native-map-program','native-dialogue','native-route']
+    project['missions'][0]['exits']={'clear':None,'native-11':None,'native-12':None}
+    project['programs']=[template('two-phase-boss.program.json')]
+    encounter=template('authored-path-boss.encounter.json')
+    # Give the line time to appear before the first authored wave. Native
+    # portrait/chatter remain selected by the user's original radio slot.
+    encounter['commands'][:0]=[
+        {'id':'formation-radio','op':'say','dialogue':'formation-check','channel':1},
+        {'id':'radio-spacing','op':'wait-distance','distance':3000}]
+    project['map_programs']=[encounter]
+    project['dialogue']=[{'id':'formation-check','table':'MESSAGES','index':1,'text':'STAY TOGETHER!'}]
+    require(project['missions'][0]['records']==source_records,'example','imported records changed')
+    require(not compile_patches(project,allow_programs=True),'example','unexpected imported-field edits')
+    packed=encode(project,image,manifest,symbols)
+    report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,
+            'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
+            'pack_bytes':len(packed),'pack_sha256':hashlib.sha256(packed).hexdigest(),
+            'imported_records':len(source_records),'imported_field_patches':0,
+            'records_without_editable_fields':sum(not r['fields'] for r in source_records),
+            'import_warnings':warnings,
+            'scope':'One editable EX stage; both native-11 and native-12 end this example. Not a full campaign.'}
+    return project,packed,report
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('bundle',type=Path,help='Existing Starfox-Assets.BIN; read only')
+    parser.add_argument('output',type=Path,help='New local directory for project.json, campaign.sfcp and report.json')
+    parser.add_argument('--id',default='ex-authoring-stage')
+    args=parser.parse_args()
+    try:
+        require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
+        project,packed,report=build(args.bundle,args.id)
+        args.output.mkdir(parents=True,exist_ok=False)
+        (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
+        (args.output/'campaign.sfcp').write_bytes(packed)
+        (args.output/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+        print(f"Built {project['id']}: {len(packed)} bytes; {report['imported_records']} imported records")
+        print(f"Open {args.output/'project.json'} in the campaign editor.")
+    except (OSError,ValueError) as error:
+        parser.exit(1,str(error)+'\n')
+
+if __name__=='__main__':main()
