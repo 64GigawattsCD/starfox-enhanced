@@ -208,6 +208,8 @@ def validate(project):
     line_ids={line['id'] for line in lines}
     for program in map_programs:
         for command in program['commands']:
+            if command['op']=='spawn-pickup':
+                require('ex-bomb-collector' in mechanics,command['id'],'typed pickups require ex-bomb-collector')
             if command['op'] in ('spawn-path-boss','spawn-boss-component'):
                 paths=[p for p in programs if p['target']==command['path']]
                 require(len(paths)==1 and paths[0].get('defeat_signal') is True,command['id'],

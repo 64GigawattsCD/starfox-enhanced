@@ -447,5 +447,38 @@ class CommandDraftTests(unittest.TestCase):
         self.assertEqual(path['health'],1)
         self.assertEqual(new_command('programs','wait','pause')['ticks'],1)
 
+    def test_typed_supply_draft_adds_adapter_and_undoes_atomically(self):
+        from step_editor import CommandDraft,new_command
+        from campaign_mission_tests import example
+        doc=Document(fixture());doc.replace_programs([example()],'map_programs')
+        before=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'map_programs','encounter')
+        supply=new_command('map_programs','spawn-pickup','supply',dict(x=100,shape='OLD_SHAPE'))
+        self.assertEqual(supply['kind'],'bomb');self.assertNotIn('shape',supply)
+        draft.insert(0,supply);draft.apply()
+        self.assertIn('ex-bomb-collector',doc.project['required_mechanics'])
+        self.assertEqual(doc.project['missions'],before['missions'])
+        doc.change_encounter('encounter','supply',{'kind':'none'})
+        self.assertEqual(doc.project['map_programs'][0]['commands'][0]['kind'],'none')
+        changed=copy.deepcopy(doc.project)
+        with self.assertRaisesRegex(ProjectError,'unsupported pickup kind'):
+            doc.change_encounter('encounter','supply',{'kind':'laser'})
+        self.assertEqual(doc.project,changed)
+        doc.undo();doc.undo();self.assertEqual(doc.project,before)
+
+    def test_bulk_typed_supply_import_adds_adapter(self):
+        from campaign_mission_tests import example
+        doc=Document(fixture());before=copy.deepcopy(doc.project)
+        p=example();p['commands']=[dict(id='supply',op='spawn-pickup',kind='none',x=0,y=0,z=0,delay=0)]
+        doc.replace_programs([p],'map_programs')
+        self.assertIn('ex-bomb-collector',doc.project['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before)
+        original=fixture();original['base']['experience']='original'
+        original['players']=[1];original['required_mechanics']=['native-map']
+        doc=Document(original)
+        with self.assertRaisesRegex(ProjectError,'adapter unavailable: ex-bomb-collector'):
+            doc.replace_programs([p],'map_programs')
+        self.assertEqual(doc.project,original);self.assertFalse(doc.undo_stack)
+
 if __name__ == '__main__':
     unittest.main()

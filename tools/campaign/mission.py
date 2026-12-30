@@ -23,10 +23,10 @@ def validate(program):
     completed=set()
     components=[]
     for index,command in enumerate(program['commands']):
-        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','spawn-path-boss','spawn-boss-component','wait-boss-components','wait-distance','wait-native-boss','wait-path-boss','say','branch-byte','finish-branch'),
+        require(type(command) is dict and command.get('op') in ('spawn-pickup','spawn-native','spawn-path','spawn-path-boss','spawn-boss-component','wait-boss-components','wait-distance','wait-native-boss','wait-path-boss','say','branch-byte','finish-branch'),
                 program['id'],'unsupported encounter operation')
         op=command['op']
-        keys=('id op left right' if op=='wait-boss-components' else 'id op field equals then_exit else_exit' if op=='finish-branch' else 'id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op in ('wait-native-boss','wait-path-boss') else 'id op distance' if op=='wait-distance'
+        keys=('id op x y z delay kind' if op=='spawn-pickup' else 'id op left right' if op=='wait-boss-components' else 'id op field equals then_exit else_exit' if op=='finish-branch' else 'id op field equals then_record' if op=='branch-byte' else 'id op dialogue channel' if op=='say' else 'id op boss' if op in ('wait-native-boss','wait-path-boss') else 'id op distance' if op=='wait-distance'
               else COMMON+(' strategy' if op=='spawn-native' else ' path health damage slot' if op=='spawn-boss-component' else ' path health damage'))
         obj(command,keys,program['id'])
         ident(command['id'],program['id']+'.actor/step')
@@ -85,6 +85,9 @@ def validate(program):
         for axis in ('x','y','z'):
             integer(command[axis],-32768,32767,command['id']+'.'+axis)
         integer(command['delay'],0,32767,command['id']+'.delay')
+        if op=='spawn-pickup':
+            require(command['kind'] in ('bomb','none'),command['id'],'unsupported pickup kind; choose bomb or none')
+            continue
         for name in ('shape', 'strategy' if op=='spawn-native' else 'path'):
             require(type(command[name]) is str and SYMBOL.fullmatch(command[name]), command['id'],
                     'invalid '+name+' symbol')
@@ -129,6 +132,18 @@ def assemble(program, project, image, symbols):
     def map_pointer(at):
         return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
+        if command['op']=='spawn-pickup':
+            require('ex-bomb-collector' in project.get('required_mechanics',[]),command['id'],
+                    'typed pickups require ex-bomb-collector')
+            if command['kind']=='none':
+                if command['delay']:
+                    emit(18);emit(command['delay'],2)
+                continue
+            # Lower the reviewed type to native bindings without changing the
+            # source command or allowing model/strategy mismatches. A disabled
+            # supply retains its stable ID and travel delay in the project.
+            command={key:value for key,value in command.items() if key!='kind'}
+            command.update(op='spawn-native',shape='ITEM_5',strategy='ITEM5_ISTRAT')
         if command['op']=='wait-boss-components':
             marker=symbol('MAPVAR4')
             require(0<=marker<0x1fff,command['id'],'component signals must bind native low WRAM')

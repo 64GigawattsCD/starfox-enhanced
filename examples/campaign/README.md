@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 6 combines authored actor placement, a radio line and trigger,
+Recipe version 7 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -73,6 +73,14 @@ into the checked native lookup repair; P1 and P2 then pass collection and the
 boss clear. See the [pickup audit](../../docs/PICKUP-ADAPTER-AUDIT.md) for commands,
 evidence and remaining cap/miss/alternate-ship cases. These options are separate
 from pickup randomization, which remains unavailable.
+
+Use `--supply bomb --id ex-bomb-collector-repair` for the typed supply command.
+It selects the reviewed bomb bindings and enables the EX collector adapter.
+`--supply none --id ex-bomb-supply-none` keeps the supply slot and delay in the
+editable project but emits no pickup. Do not combine --supply with --bomb-pickup;
+the latter retains the raw regression fixture. In Edit steps, choose spawn-pickup
+and set kind to bomb or none. Seeded placement already handles its X/Y coordinates;
+seeded supply selection and opportunity budgets are the next implementation.
 
 These JSON files contain newly authored commands, not game assets. Load one with
 the editor's Authored paths / Load program file, then validate and apply. Compile

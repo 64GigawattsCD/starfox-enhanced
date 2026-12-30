@@ -189,6 +189,37 @@ catalog. Select an authored command and choose **Edit steps** to add/remove,
 reorder, rename or change its operation. The Encounters JSON dialog remains
 available for bulk editing.
 
+### Typed supplies
+
+EX encounters support a stable supply slot with the following command:
+
+```json
+{"id":"supply-item","op":"spawn-pickup","kind":"bomb","x":0,"y":-150,"z":1600,"delay":0}
+```
+
+The supported kinds are bomb and none. Bomb lowers to the reviewed ITEM_5 /
+ITEM5_ISTRAT bindings; authors do not pair an arbitrary shape with a pickup
+strategy. None emits no spawn but preserves the command ID, coordinates and
+post-command travel delay. A positive delay still emits the native distance wait;
+zero delay adds no wait. Native continuation, boss objectives and other commands
+retain their normal compilation rules. Other kinds and extra native-binding
+operands are rejected.
+
+Both kinds require ex-bomb-collector, including its pinned layout and checked
+native lookup repair. This is an EX-only command. The repair applies to native
+bomb pickups throughout the selected pack; disabling one typed slot does not
+remove that dependency. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for shared
+reward, cap and lifecycle behavior, including the inactive counter after P2 removal.
+Original projects reject this mechanic.
+
+Edit steps offers spawn-pickup and its typed kind/position/delay fields. Applying
+a typed supply draft or importing an encounter containing one adds the collector
+dependency in the same undo transaction. The property inspector also edits kind.
+Unknown kinds roll back without changing the document. Edit steps opens on the
+selected command. Existing seeded placement varies supply X/Y with stable IDs,
+independently of whether its kind is bomb or none. Seeded supply selection and
+resource-opportunity budgets are not yet implemented.
+
 ### Structured command drafts
 
 Edit steps works with both authored paths and encounter programs. Select an

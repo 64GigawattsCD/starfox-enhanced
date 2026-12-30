@@ -91,7 +91,7 @@ def generate(source, campaign_id, seed, options):
     if radius:
         for program in result.get('map_programs',[]):
             for command in program['commands']:
-                if command['op'] not in ('spawn-native','spawn-path','spawn-path-boss','spawn-boss-component'):continue
+                if command['op'] not in ('spawn-pickup','spawn-native','spawn-path','spawn-path-boss','spawn-boss-component'):continue
                 for axis in ('x','y'):
                     where=['map_programs',program['id'],command['id']]
                     value=command[axis]+draw(seed,where+[axis],-radius,radius)

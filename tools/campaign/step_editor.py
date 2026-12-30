@@ -3,6 +3,7 @@ import copy
 from project import ProjectError, ident
 
 MAP_OPERANDS = {
+    'spawn-pickup': 'x y z delay kind',
     'spawn-native': 'x y z delay shape strategy',
     'spawn-path': 'x y z delay shape path health damage',
     'spawn-path-boss': 'x y z delay shape path health damage',
@@ -13,7 +14,7 @@ MAP_OPERANDS = {
     'branch-byte': 'field equals then_record',
     'finish-branch': 'field equals then_exit else_exit',
 }
-TEXT_FIELDS = {'shape','strategy','path','boss','dialogue','field','then_record','target','name','left','right'}
+TEXT_FIELDS = {'shape','strategy','path','boss','dialogue','field','then_record','target','name','left','right','kind'}
 
 def operations(kind):
     if kind=='programs':
@@ -33,7 +34,7 @@ def new_command(kind, operation, command_id, previous=None):
     defaults={'shape':'SHAPE_NAME','strategy':'STRATEGY_NAME','path':'PATH_NAME',
               'boss':'boss','dialogue':'radio','field':'players','then_record':'record-000000',
               'target':'step','name':'relslowelaser','health':1,'distance':1,'ticks':1,
-              'channel':1,'then_exit':11,'else_exit':12}
+              'channel':1,'then_exit':11,'else_exit':12,'kind':'bomb'}
     defaults.update(left='left-component',right='right-component')
     if operation in ('set-health','if-health-at-most'):defaults['value']=1
     old=previous or {}
@@ -152,8 +153,12 @@ class CommandDraft:
                 raise ProjectError('Enemy pools changed while this draft was open. Reopen the step editor.')
             changes.append((project,'enemy_pools',project.get('enemy_pools',MISSING),pools))
         capability='native-path-program' if self.kind=='programs' else 'native-map-program'
-        if self.programs and capability not in project['required_mechanics']:
-            changes.append((project,'required_mechanics',project['required_mechanics'],project['required_mechanics']+[capability]))
+        mechanics=list(project['required_mechanics'])
+        if self.programs and capability not in mechanics:mechanics.append(capability)
+        if self.kind=='map_programs' and any(c.get('op')=='spawn-pickup' for p in self.programs for c in p['commands']):
+            if 'ex-bomb-collector' not in mechanics:mechanics.append('ex-bomb-collector')
+        if mechanics!=project['required_mechanics']:
+            changes.append((project,'required_mechanics',project['required_mechanics'],mechanics))
         self.document.commit(changes)
 
 class StepEditor:

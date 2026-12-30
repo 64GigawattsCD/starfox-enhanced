@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -63,8 +63,8 @@ int main(int argc, char** argv) try {
         }
         else if(option=="--bomb-outcome" && index+1<argc) {
             bomb_outcome=argv[++index];
-            if(bomb_outcome!="collect" && bomb_outcome!="capped" && bomb_outcome!="miss")
-                throw std::runtime_error("Bomb outcome must be collect, capped or miss");
+            if(bomb_outcome!="collect" && bomb_outcome!="capped" && bomb_outcome!="miss" && bomb_outcome!="absent")
+                throw std::runtime_error("Bomb outcome must be collect, capped, miss or absent");
         }
         else if(option=="--bomb-pickup-player" && index+1<argc) {
             const std::string player=argv[++index];
@@ -371,6 +371,7 @@ int main(int argc, char** argv) try {
                 for(const auto handle:game->objects().active_handles()) {
                     const auto& item=game->objects().at(handle);
                     if(item.strategy_address!=address("ITEM5_STRAT")) continue;
+                    if(bomb_outcome=="absent") throw std::runtime_error("Unexpected native bomb pickup in absent-supply fixture");
                     pickup_handle=handle;pickup_generation=game->objects().generation(handle);
                     if(handle==previous_pickup_handle && pickup_generation==previous_pickup_generation)
                         pickup_step_z=std::abs(static_cast<std::int16_t>(item.world_z-previous_pickup_z));
@@ -741,7 +742,7 @@ int main(int argc, char** argv) try {
         std::cerr << "pause-check paused_ticks=" << paused_ticks << " resumed=" << pause_completed << '\n';
         if (!pause_completed || paused_ticks < 100) return 1;
     }
-    if(require_clear && bomb_pickup_player && !bomb_verified)
+    if(require_clear && bomb_pickup_player && bomb_outcome!="absent" && !bomb_verified)
         throw std::runtime_error("Expected bomb outcome was not observed: "+bomb_outcome);
     if(require_clear && !bomb_p2_knockout_ticks.empty()
         && (bomb_p2_knockouts!=bomb_p2_knockout_ticks.size() || bomb_p2_deaths!=bomb_p2_knockouts

@@ -115,9 +115,10 @@ remain open, alongside the P2 repair.
 The directly bound bomb pickup now has the coverage recorded below: isolated
 P1/P2 collection with resource effects, caps, misses, lifecycle cases, state
 restoration and replay. The ordinary two-player collection also matches across
-software/GPU rendering. Disappearance alone never proves collection. The next implementation is
-typed bomb supply placement/choices and opportunity budgets for the reviewed
-EX configuration. Laser/wireframe policies still need separate validation before
+software/GPU rendering. Disappearance alone never proves collection. Typed
+spawn-pickup commands now expose bomb/none supply slots in the editor and compiler;
+see the [project format](CAMPAIGN-PROJECT-FORMAT.md). Seeded supply choices and
+opportunity budgets are next. Laser/wireframe policies still need separate validation before
 those types can join the choices. This is not approval of arbitrary native items.
 
 ## Opt-in EX bomb collector repair

@@ -31,6 +31,22 @@ def pooled_source():
     return p
 
 class VariationTests(unittest.TestCase):
+    def test_typed_supply_placement_is_independent_of_enabled_kind(self):
+        p=source();p['required_mechanics'].append('ex-bomb-collector')
+        p['map_programs'][0]['commands'].append(dict(id='supply',op='spawn-pickup',kind='bomb',x=0,y=-150,z=1600,delay=90))
+        original=copy.deepcopy(p)
+        options=dict(placement_radius=64,wait_percent=0,route_exits=False)
+        result,report=generate(p,'generated',42,options)
+        supply=result['map_programs'][0]['commands'][-1]
+        self.assertEqual(p,original)
+        self.assertEqual((supply['kind'],supply['z'],supply['delay']),('bomb',1600,90))
+        self.assertTrue(-64<=supply['x']<=64 and -214<=supply['y']<=-86)
+        self.assertTrue(any(c['target'][-1]=='supply' for c in report['changes']))
+        p['map_programs'][0]['commands'][-1]['kind']='none'
+        other,_=generate(p,'generated',42,options)
+        self.assertEqual((other['map_programs'][0]['commands'][-1]['x'],other['map_programs'][0]['commands'][-1]['y']),
+                         (supply['x'],supply['y']))
+
     def test_enemy_budget_fills_all_targets_without_exceeding_limit(self):
         p=pooled_source();pool=p['enemy_pools'][0]
         p['map_programs'][0]['commands'].append(dict(p['map_programs'][0]['commands'][0],id='enemy-two'))

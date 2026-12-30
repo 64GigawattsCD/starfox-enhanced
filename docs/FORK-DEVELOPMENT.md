@@ -763,3 +763,29 @@ supply, reproduction commands and receipts. Tests were hidden, silent and
 explicitly fault-injected; runtime and pack bytes remain unchanged. The reviewed
 bomb matrix now supports typed supply-option work. Other pickup policies and
 whole-campaign resource balance remain open.
+
+### Typed bomb supply authoring
+
+spawn-pickup adds a stable supply command with bomb/none kinds and position/delay
+fields. Bomb lowers to the verified native binding; none omits the spawn while
+preserving travel delay. Both require the checked EX collector adapter. Typed
+drafts and bulk encounter imports add that dependency atomically with undo;
+Original rejects it. Seeded placement handles supply coordinates without changing
+kind. Edit steps now opens on the selected command rather than the first step.
+
+Recipe 7 --supply bomb reproduces the existing 948-byte repaired pack exactly.
+Default and raw regression examples also remain byte-identical. The hidden editor
+converts the raw spawn to typed, verifies exact pack bytes and undo/redo, saves
+none, rejects an unsupported kind and preserves the source file. All 16 baseline
+tests pass, including typed lowering, disabled delays, rollback and placement
+checks. Receipts: typed-supply-receipt.json, typed-supply-editor-receipt.json and
+typed-supply-baseline.log.
+
+The disabled example compiles to 895 bytes and clears with two players at 647;
+native final state 960d440f97726263. The probe's absent outcome rejects any live
+native bomb during this fixture; it correctly rejects the enabled reference pack.
+Receipts: typed-supply-none.log and typed-supply-unexpected-bomb.log. Typed supply
+software/GPU runs also match all seven checkpoints, final f5ccea6e443e9ffe, with
+no checkpoint or path-dispatch errors (typed-supply-none-desktop/receipt.json).
+Tests were hidden and silent. Seeded supply choices and opportunity budgets remain the next implementation; this is not full
+pickup randomization or campaign balance acceptance.

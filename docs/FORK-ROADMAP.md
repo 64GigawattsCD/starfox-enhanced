@@ -134,9 +134,12 @@ clear; normal, capped and missed recordings also pass stalled timing replay.
 The native alternate ship and P1 collection during an explicitly injected P2
 death/respawn cycle also pass timing replay. Exhausting P2's lives now verifies
 actual removal, P1 collection and boss completion, including a reused-slot guard
-and a negative removal assertion. The bomb matrix supports implementing its
-typed supply option; other pickup policies and campaign resource balance remain
-open, and no pickup-randomizer option is exposed yet.
+and a negative removal assertion. Typed bomb/none supply slots now compile and
+edit with automatic collector dependencies and undo. The enabled slot reproduces
+the verified pack; the disabled slot clears on software/GPU. Seeded placement
+supports their coordinates, while seeded supply choices and opportunity budgets
+remain to implement. Other pickup policies and campaign resource balance remain
+open, and no pickup-selection randomizer option is exposed yet.
 
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.

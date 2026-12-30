@@ -8,8 +8,8 @@ from project import load, validate, compile_patches, ProjectError
 MISSING = object()
 ENCOUNTER_FIELDS = ('x','y','z','delay','shape','strategy','path','health','damage',
                     'distance','boss','dialogue','channel','field','equals',
-                    'then_record','then_exit','else_exit','slot','left','right')
-ENCOUNTER_TEXT = {'shape','strategy','path','boss','dialogue','field','then_record','left','right'}
+                    'then_record','then_exit','else_exit','slot','left','right','kind')
+ENCOUNTER_TEXT = {'shape','strategy','path','boss','dialogue','field','then_record','left','right','kind'}
 
 class Document:
     def __init__(self, project):
@@ -119,6 +119,13 @@ class Document:
         updated = list(mechanics)
         if programs and capability is not None and capability not in updated:
             updated.append(capability)
+        if kind=='map_programs':
+            from project import array
+            from mission import validate as validate_encounter
+            array(programs,kind,128)
+            for program in programs:validate_encounter(program)
+            if any(c['op']=='spawn-pickup' for p in programs for c in p['commands']):
+                if 'ex-bomb-collector' not in updated:updated.append('ex-bomb-collector')
         self.commit([(self.project, 'required_mechanics', mechanics, updated),
                      (self.project, kind, old, copy.deepcopy(programs))])
 
@@ -311,6 +318,7 @@ class Editor:
         if field=='field':
             from mission import BRANCH_FIELDS
             return list(BRANCH_FIELDS), True
+        if field=='kind':return ['bomb','none'],True
         if field=='dialogue':
             return [line['id'] for line in project.get('dialogue',[])], True
         if field=='channel':
@@ -595,7 +603,10 @@ class Editor:
         if '_command' not in record:
             raise ProjectError('Select an authored encounter or path step, then choose Edit steps.')
         from step_editor import StepEditor
-        return StepEditor(self,'programs' if record.get('_path') else 'map_programs',record['_program']['id'])
+        steps=StepEditor(self,'programs' if record.get('_path') else 'map_programs',record['_program']['id'])
+        index=next(i for i,c in enumerate(steps.draft.commands) if c['id']==record['_command']['id'])
+        steps.refresh(index)
+        return steps
 
     def new_program(self, kind):
         if not self.doc:return
