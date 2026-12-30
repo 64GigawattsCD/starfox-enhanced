@@ -1,6 +1,7 @@
 #include "starfox/render/walker_model.hpp"
 #include <algorithm>
 #include <cstdlib>
+#include <cmath>
 #include <stdexcept>
 
 namespace starfox::render {
@@ -46,4 +47,43 @@ assets::Shape walker_model(const simulation::AllRangePilot& pilot,
     shape.word_coordinates.resize(shape.vertices.size(),true);
     return shape;
 }
+namespace {
+void check_deployment(double value) {
+    if(!std::isfinite(value) || value<0 || value>1)
+        throw std::invalid_argument("walker deployment must be in [0,1]");
+}
+}
+double walker_deployment(const simulation::AllRangePilot& pilot,const simulation::ArenaTerrain& terrain) {
+    if(pilot.vehicle==simulation::ArenaVehicle::flight)return 0;
+    if(pilot.vehicle==simulation::ArenaVehicle::walker)return 1;
+    const auto height=(double(terrain.surface_y(pilot.position[0],pilot.position[2]))-pilot.position[1])/256.;
+    return std::clamp((128.-height)/104.,0.,1.);
+}
+assets::Shape folding_ship_model(const assets::Shape& source,double deployment) {
+    check_deployment(deployment);
+    auto shape=source;
+    const auto remaining=1.-deployment;
+    for(auto& vertex:shape.vertices) {
+        // Fold the wings down/in toward the chassis, then retract the flight
+        // shell as the walker body deploys. At zero the native mesh is exact.
+        vertex.y=static_cast<int>(std::lround((vertex.y+std::abs(double(vertex.x))*deployment*.35)*remaining));
+        vertex.x=static_cast<int>(std::lround(vertex.x*remaining*remaining));
+        vertex.z=static_cast<int>(std::lround(vertex.z*remaining));
+    }
+    return shape;
+}
+assets::Shape deploying_walker_model(const assets::Shape& source,double deployment) {
+    check_deployment(deployment);
+    auto shape=source;
+    for(unsigned i=0;i<shape.vertices.size();++i) {
+        auto& vertex=shape.vertices[i];
+        const bool limb=i>=8 && i<56;
+        const auto extent=limb?deployment:std::min(1.,deployment*2.);
+        vertex.x=static_cast<int>(std::lround(vertex.x*extent));
+        vertex.y=static_cast<int>(std::lround(-8+(vertex.y+8)*extent));
+        vertex.z=static_cast<int>(std::lround(vertex.z*extent));
+    }
+    return shape;
+}
+
 }

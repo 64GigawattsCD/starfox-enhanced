@@ -1378,3 +1378,14 @@ Final 600-tick state, save and image match the prior software terrain runs
 exactly: 59d53b497b383eca and ad386f68cabedfba. Both down/respawn capture pairs
 were inspected. This reuses the interpolation build and existing input streams;
 no additional rebuild was needed. Physical-controller acceptance remains open.
+
+Walker transformation now uses height-driven flight-shell folding/retraction and
+chassis/leg deployment in the shared arena scene. The full game builds and all
+20 baseline suites pass. walker-deployment/receipt.json covers eleven hidden,
+silent cases: software/GPU landing, fractional landing (including pause/stalls),
+takeoff, terrain landing, checkpoint continuation and unchanged full-walking/
+full-flight endpoints. Landing tick12 is 98b3ba4c3acef604, takeoff tick94 is
+f3811c62d17d75d3, and terrain landing is d66b5145aa22c8b2. Final old motion/takeoff
+saves and images remain exact. Three representative transition captures were
+inspected. Logs use walker-deployment prefixes. Vehicle-mode boundaries still
+snap; human animation/handling and walker-interior acceptance remain open.

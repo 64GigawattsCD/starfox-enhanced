@@ -169,8 +169,9 @@ the gun barrel follows the weapon's vertical aim. P1 uses blue accents and P2
 green. Geometry is derived from the saved tick, speed and aim without a separate
 animation clock, so pause and checkpoint continuation retain the same pose.
 Idle pilots stop stepping. Terrain height/collision and smooth pose interpolation
-are now integrated as described below. Turn-in-place animation and visual
-transformation morphing remain open. This is new
+are now integrated as described below. Transformation now folds/retracts the
+flight shell while the walker body and legs deploy. Turn-in-place animation
+and smoothing across vehicle-mode boundaries remain open. This is new
 prototype tuning inspired by the requested mechanic, not an SF2 physics port.
 The standalone bindings above and arena campaign SNES A input select transform.
 Native rail missions retain their existing A-button behavior. Checkpoints retain
@@ -394,3 +395,28 @@ Use --capture-alpha 0..1000 with --capture and a finite tick limit or replay to
 sample the preceding/current pair explicitly; 500 captures the midpoint.
 This diagnostic option changes the final picture only. It does not change
 recordings, simulation ticks or saved state.
+
+## Flight shell and walker deployment
+
+The shared arena scene now shows a geometric transformation instead of swapping
+to the complete walker at the start of landing. Between 128 and 24 units above
+the local terrain, the flight shell folds inward/down and retracts while the
+walker chassis and legs extend. Takeoff follows the same height-driven sequence
+in reverse. Higher approaches retain the native flight mesh until reaching that
+height band. The two meshes keep independent face indices and temporary actor
+IDs, avoiding native topology changes. Fully flying/walking endpoints retain
+their previous models and actor ordering.
+
+Deployment comes from the presented pilot position and local ground; no timer,
+physics field or save version is added. Existing interpolation supplies the
+between-tick positions during each transition mode. As documented above, a
+vehicle-mode boundary still snaps; very low starting altitudes can therefore
+show a short or immediate deployment. This is an original geometric animation,
+not an imported SF2 model or a vertex-for-vertex morph of its assets.
+
+walker-deployment/receipt.json records matching software/GPU landing, takeoff,
+fractional landing and terrain frames, plus mid-landing save continuation into
+takeoff. Fully walking and returned-to-flight saves/images match the prior
+walker-animation receipts exactly. All 20 baseline suites and the full desktop
+build pass. Runtime checks remained hidden and silent. Human animation/handling
+review and the broader walker-interior acceptance remain open.

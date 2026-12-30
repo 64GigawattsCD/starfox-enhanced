@@ -7,4 +7,8 @@ namespace starfox::render {
 // the same pilot/tick snapshot always produces the same articulated geometry.
 assets::Shape walker_model(const simulation::AllRangePilot& pilot,
     std::uint64_t ticks,const simulation::TrigTables& trig,unsigned player);
+// Height-driven deployment is reconstructible from any checkpoint.
+double walker_deployment(const simulation::AllRangePilot&,const simulation::ArenaTerrain&);
+assets::Shape folding_ship_model(const assets::Shape&,double deployment);
+assets::Shape deploying_walker_model(const assets::Shape&,double deployment);
 }

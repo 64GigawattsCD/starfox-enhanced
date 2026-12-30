@@ -39,7 +39,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
         const auto& poses=visual?visual->flight:flight;
         const auto* render_combat=visual && visual->combat?&*visual->combat:combat;
-        std::array<assets::Shape,2> walkers;
+        std::array<assets::Shape,2> walkers,folding_ships;
         std::vector<ArenaTerrainPatch> ground;
         std::vector<render::AllRangeInstance> actors;
         if(flight.terrain.flat()) actors.push_back({&grid_,3,{0,0,0}});
@@ -62,7 +62,18 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                     }
                 }
             }
-            actors.push_back(render::all_range_pilot_instance(airborne?ship_:walkers[p],p+1,pose));
+            const auto deployment=walker_deployment(poses.pilots[p],flight.terrain);
+            if(airborne || deployment==0) actors.push_back(render::all_range_pilot_instance(ship_,p+1,pose));
+            else {
+                if(deployment<1) {
+                    folding_ships[p]=folding_ship_model(ship_,deployment);
+                    actors.push_back(render::all_range_pilot_instance(folding_ships[p],p+1,pose));
+                    walkers[p]=deploying_walker_model(walkers[p],deployment);
+                }
+                // Separate IDs keep both shapes valid without merging native
+                // face indices, and draw the deployed chassis over its shell.
+                actors.push_back(render::all_range_pilot_instance(walkers[p],deployment==1?p+1:1000+p,pose));
+            }
         }
         if(combat) {
             if((*combat).boss_health) actors.push_back({&sentry_,4,simulation::ArenaCombat::sentry_position(flight.terrain)});

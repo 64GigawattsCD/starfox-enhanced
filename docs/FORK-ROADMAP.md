@@ -152,8 +152,10 @@ without changing simulation/save data. Fractional frames match across software/G
 30/60/120/240 FPS, pause/stalls and checkpoint resume; terrain and campaign traces
 retain their previous results. GPU geometry now also passes both natural walker
 deaths/respawns on raised terrain, with matching software final saves and images.
-Transformation morphing, turn-in-place animation and physical handling acceptance
-remain open.
+Flight-to-walker presentation now folds/retracts the ship shell and deploys the
+walker chassis/legs, with matching software/GPU and checkpoint continuation.
+Turn-in-place animation, mode-boundary smoothing, walker interiors and physical
+handling acceptance remain open.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless

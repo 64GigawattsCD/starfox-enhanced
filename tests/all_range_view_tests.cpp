@@ -208,6 +208,34 @@ void checks(const simulation::TrigTables& trig,const char* terrain_capture=nullp
     auto walking=flight.state().pilots[0];walking.vehicle=simulation::ArenaVehicle::walker;
     walking.position={0,-24*256,0};walking.speed=8*256;
     const auto before_walking=walking;
+    auto transitioning=walking;transitioning.vehicle=simulation::ArenaVehicle::landing;
+    simulation::ArenaTerrain deployment_ground;
+    for(unsigned n=0;n<=13;++n) {
+        transitioning.position[1]=(-128+int(n)*8)*256;
+        const auto amount=render::walker_deployment(transitioning,deployment_ground);
+        close(amount,n/13.);
+        auto taking_off=transitioning;taking_off.vehicle=simulation::ArenaVehicle::taking_off;
+        require(render::walker_deployment(taking_off,deployment_ground)==amount,"takeoff deployment differs from landing");
+        auto raised=transitioning;deployment_ground.elevations.fill(100);raised.position[1]-=100*256;
+        require(render::walker_deployment(raised,deployment_ground)==amount,"terrain shifted transformation phase");
+        deployment_ground={};
+        const auto base=render::walker_model(walking,0,trig,0);
+        const auto deployed=render::deploying_walker_model(base,amount);
+        for(const auto& vertex:deployed.vertices)require(vertex.y<=24,"deploying leg went below standing floor");
+        if(n==13) require(deployed.vertices==base.vertices,"full deployment changed walker endpoint");
+        if(n==0) for(const auto& vertex:deployed.vertices)
+            require(vertex.x==0 && vertex.y==-8 && vertex.z==0,"stowed walker did not retract");
+    }
+    require(render::walker_deployment(walking,deployment_ground)==1,"ground walker was retracted");
+    auto flying=walking;flying.vehicle=simulation::ArenaVehicle::flight;
+    require(render::walker_deployment(flying,deployment_ground)==0,"flight had deployed walker");
+    const auto native_marker=marker();
+    require(render::folding_ship_model(native_marker,0).vertices==native_marker.vertices,"fold altered flying endpoint");
+    for(const auto& vertex:render::folding_ship_model(native_marker,1).vertices)
+        require(vertex.x==0 && vertex.y==0 && vertex.z==0,"flight shell did not retract");
+    require(render::folding_ship_model(native_marker,.5).vertices!=native_marker.vertices,"ship has no intermediate fold");
+    rejects([&]{static_cast<void>(render::folding_ship_model(native_marker,-.1));});
+    rejects([&]{static_cast<void>(render::deploying_walker_model(native_marker,std::numeric_limits<double>::infinity()));});
     const auto stride0=render::walker_model(walking,0,trig,0);
     const auto stride2=render::walker_model(walking,2,trig,0);
     require(stride0.vertices!=stride2.vertices,"walking mesh has no animated stride");
