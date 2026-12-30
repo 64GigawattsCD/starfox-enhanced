@@ -1,5 +1,9 @@
 # Star Fox Enhanced
 
+> **64GigawattsCD development fork:** start with [fork development](docs/FORK-DEVELOPMENT.md)
+> and the [goals/mod tracker](docs/FORK-ROADMAP.md). Upstream feature descriptions
+> below describe the inherited port, not completion of our planned additions.
+
 A native C++/SDL3 port of [UltraStarFox](https://github.com/Sunlitspace542/ultrastarfox),
 with **Original Star Fox** and **Star Fox EX** experiences, high-frame-rate
 presentation, widescreen support, and optional visual enhancements using Codex AI (5.6 Sol, 6 Astra, 6 Sol).

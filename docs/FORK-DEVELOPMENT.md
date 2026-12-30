@@ -1,0 +1,112 @@
+# Working on this fork
+
+## Repository
+
+- Fork: https://github.com/64GigawattsCD/starfox-enhanced
+- Upstream: https://github.com/kandowontu2/starfox-enhanced
+- Initial upstream baseline: `05f76d782ce37485504f6a3fd09ddcb84b721d44` (2026-12-29).
+- Local source: `E:\dev\starfox-enhanced`.
+- Installed comparison build: `E:\NativePorts\StarFoxSNES\game` (v0.0.9).
+- Goals, existing mods, gaps and acceptance criteria: [FORK-ROADMAP.md](FORK-ROADMAP.md).
+
+`main` holds the fork's shared baseline. Use `codex/<feature>` branches for
+implementation and push to `origin`. `upstream` is read-only for our workflow.
+The local Git configuration defaults pushes to origin and pulls to fast-forward
+only. Preserve upstream credits and third-party license notices; review each
+mod's license before importing it.
+
+## Fast check
+
+From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
+
+```powershell
+Set-Location E:\dev\starfox-enhanced
+.\tools\fork-dev.ps1 -Action Check
+```
+
+This compiles existing upstream timing/input/interpolation, bit representation
+and palette tests using a small standalone CMake project. It downloads nothing
+and needs no ROM, SDL, soundtrack or game assets. GitHub's `Fork baseline`
+workflow runs it on main and codex branches and relevant pull requests.
+It is a quick development check, not complete game or renderer validation.
+
+MSVC uses standard C++20 bit_cast; GCC/Clang also exercise the builtin fallback.
+The fork corrects the inherited test configuration that forced the unsupported
+builtin on MSVC. No gameplay behavior was changed by that correction.
+
+## Configure / build the desktop game
+
+```powershell
+.\tools\fork-dev.ps1 -Action Configure
+.\tools\fork-dev.ps1 -Action Build
+```
+
+The helper keeps this machine's build/validation outputs under
+`%USERPROFILE%\Documents\ChatGPT\Media\build\validation\starfox-fork`.
+It reuses the same output set, checks available space and never deletes work.
+Monitor the existing 1 GiB scratch budget during larger builds; the preflight
+check is not a hard quota. `-BuildDirectory` supports a different authorized
+location. Default parallelism is two jobs; `-Jobs` can adjust it.
+
+The `fork-windows` preset uses MSVC x64, enables desktop runtime/tests, disables
+optional soundtrack downloading/packaging, and leaves VR/Leia integrations out
+of the initial desktop build. Enhanced backdrop artwork remains external to
+reduce executable duplication. Use `cmake --install <runtime-build> --config
+Release --prefix <development-package>` when preparing a runnable package with
+that companion artwork; don't install over the comparison game.
+
+Source builds can use the checked-in BPS/symbol inputs. Do not use the inherited
+`play-starfox.ps1` as the fork bootstrap: that launcher currently requires
+assembled Original and EX submodule outputs and uses different defaults.
+Game execution requires the user's own supported ROM/imported data; the fast
+check does not. Do not copy private assets into the repository or CI.
+
+Full runtime compilation, all game tests and physical-controller co-op require
+separate validation. Passing the lightweight check does not establish those.
+
+## Clone without packaged downloads
+
+```powershell
+$env:GIT_LFS_SKIP_SMUDGE = '1'
+git clone --filter=blob:none https://github.com/64GigawattsCD/starfox-enhanced.git
+Set-Location starfox-enhanced
+git sparse-checkout set --no-cone '/*' '!/dist/'
+git remote add upstream https://github.com/kandowontu2/starfox-enhanced.git
+git config remote.pushDefault origin
+git config pull.ff only
+git config lfs.fetchexclude '*'
+git config filter.lfs.smudge 'git-lfs smudge --skip -- %f'
+git config filter.lfs.process 'git-lfs filter-process --skip'
+Remove-Item Env:GIT_LFS_SKIP_SMUDGE
+```
+
+The existing checkout already uses these LFS exclusions and excludes `dist/`.
+Source history is preserved; this is a partial clone that retrieves old source
+blobs when needed. Do not run `git lfs pull` or recursive submodule initialization
+as routine setup. Initialize a particular source dependency only when an actual
+task requires rebuilding it. ROMs, generated BINs, saves, local settings and
+environment files are ignored. Inherited tracked files remain upstream history;
+ignore rules do not remove them from that history.
+
+## Upstream updates
+
+```powershell
+git fetch upstream main
+git switch -c codex/upstream-sync
+git merge upstream/main
+.\tools\fork-dev.ps1 -Action Check
+git push -u origin HEAD
+```
+
+Resolve conflicts and run checks appropriate to upstream changes before merging
+into fork main. Do not reset the fork to upstream or force-push shared history.
+Upstream's packaged updater still targets upstream releases; do not use it to
+update custom fork packages. Fork release identity/updater routing must be
+handled before our first distributable release.
+
+## Tracking
+
+Use goal IDs G01–G10 from the roadmap in issues and PRs. Record candidate mod URL,
+revision/license, integration status, acceptance criteria and test evidence.
+Keep documented, installed and tested separate. Preserve Original behavior
+while new rules live in explicitly selectable modes/campaigns.

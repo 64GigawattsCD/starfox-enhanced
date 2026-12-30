@@ -1,0 +1,23 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 22, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "fork-windows",
+      "displayName": "Fork Windows development (no optional soundtrack)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build/fork-windows",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "STARFOX_BUILD_TESTS": "ON",
+        "STARFOX_BUILD_RUNTIME": "ON",
+        "STARFOX_BUILD_VR": "OFF",
+        "STARFOX_PACKAGE_MSU1_MUSIC": "OFF",
+        "STARFOX_EMBED_ENHANCED_BACKDROPS": "OFF",
+        "STARFOX_ENABLE_DISPLAYXR": "OFF",
+        "STARFOX_ENABLE_LEIASR": "OFF"
+      }
+    }
+  ]
+}

@@ -1,5 +1,22 @@
 # Project working rules
 
+## This fork
+
+Read `docs/FORK-DEVELOPMENT.md` and `docs/FORK-ROADMAP.md` for fork scope and
+workflow. The owner's fork is `64GigawattsCD/starfox-enhanced`; `origin` is
+the fork and `upstream` is `kandowontu2/starfox-enhanced`. Push feature work
+to `codex/*` branches on origin. Do not push upstream or rewrite shared history.
+Routine implementation, local builds, tests, commits and feature-branch pushes
+are part of the development workflow. Do not publish releases automatically.
+
+Keep gameplay deterministic and independent of presentation FPS. Preserve
+the selectable Original experience while adding new campaign/mechanics packs.
+Use `tools/fork-dev.ps1 -Action Check` for the fast source-only baseline;
+it is not a substitute for targeted gameplay/renderer tests after those changes.
+Use the fork CMake preset/helper: optional soundtrack packaging stays OFF.
+Do not run Git LFS pull or initialize source submodules unless the task needs
+those specific inputs. User ROMs, generated asset bundles and saves stay local.
+
 ## Storage
 
 The owner explicitly requires careful disk-space use. New validation scratch

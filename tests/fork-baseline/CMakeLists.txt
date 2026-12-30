@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.22)
+project(starfox_fork_baseline LANGUAGES CXX)
+enable_testing()
+find_package(Threads REQUIRED)
+get_filename_component(STARFOX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
+# Exercise the real upstream timing/input/interpolation tests without SDL,
+# cartridge data, generated shaders, downloads, or a complete game build.
+add_executable(starfox_fork_timing_tests
+    "${STARFOX_ROOT}/tests/timing_tests.cpp"
+    "${STARFOX_ROOT}/src/timing/fixed_step.cpp"
+    "${STARFOX_ROOT}/src/simulation/math.cpp"
+    "${STARFOX_ROOT}/src/assets/rom.cpp"
+    "${STARFOX_ROOT}/src/render/presentation_history.cpp")
+target_include_directories(starfox_fork_timing_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_timing_tests PRIVATE cxx_std_20)
+target_link_libraries(starfox_fork_timing_tests PRIVATE Threads::Threads)
+add_test(NAME starfox_fork_timing_tests COMMAND starfox_fork_timing_tests)
+
+foreach(check IN ITEMS bit_cast_compat irq_palette)
+    add_executable(starfox_fork_${check}_tests "${STARFOX_ROOT}/tests/${check}_tests.cpp")
+    target_include_directories(starfox_fork_${check}_tests PRIVATE "${STARFOX_ROOT}/include")
+    target_compile_features(starfox_fork_${check}_tests PRIVATE cxx_std_20)
+    add_test(NAME starfox_fork_${check}_tests COMMAND starfox_fork_${check}_tests)
+endforeach()
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    target_compile_definitions(starfox_fork_bit_cast_compat_tests PRIVATE STARFOX_FORCE_BIT_CAST_BUILTIN=1)
+endif()

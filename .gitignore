@@ -34,3 +34,20 @@ Starfox-Assets.BIN
 __pycache__/
 *.pyc
 .DS_Store
+
+# Fork-local configuration, private game data and test/run state.
+/CMakeUserPresets.json
+/.env
+/.env.*
+!/.env.example
+*.srm
+*.sav
+*.state
+*.z64
+*.n64
+*.v64
+Starfox-MSU1.PAK
+/pregame.cfg
+/input-bindings.cfg
+/hud-layout.cfg
+/local/

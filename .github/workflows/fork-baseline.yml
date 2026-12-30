@@ -1,0 +1,36 @@
+name: Fork baseline
+on:
+  push:
+    branches: [main, 'codex/**']
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - '.github/workflows/fork-baseline.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - '.github/workflows/fork-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fork-baseline-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  baseline:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          submodules: false
+      - name: Configure source-only baseline
+        run: cmake -S tests/fork-baseline -B build/fork-baseline -G "Visual Studio 17 2022" -A x64
+      - name: Build source-only baseline
+        run: cmake --build build/fork-baseline --config Release --parallel 2
+      - name: Test source-only baseline
+        run: ctest --test-dir build/fork-baseline -C Release --output-on-failure

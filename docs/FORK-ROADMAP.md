@@ -1,0 +1,124 @@
+# Star Fox fork: goals and existing-mod tracker
+
+Updated: 2026-12-29. Planning baseline; nothing marked verified below implies a new playtest.
+
+## Located project
+
+- Installed port: `E:\NativePorts\StarFoxSNES`; executable: `game\starfox_pc.exe`.
+- Local setup records Star Fox Enhanced v0.0.9, release commit `2c3655e79c429bdec48651ce30957de8052cf69d`.
+- The installed folder has release binaries, upstream documentation and selected `.reference.cpp/.hpp` files. The development fork is now at `E:\dev\starfox-enhanced`, with origin https://github.com/64GigawattsCD/starfox-enhanced and upstream https://github.com/kandowontu2/starfox-enhanced. Initial source baseline: `05f76d782ce37485504f6a3fd09ddcb84b721d44`.
+- Existing backup/customization records: `E:\NativePorts\Customizations\star-fox`.
+- Separate SF64 installation: `E:\StarShip`. Do not confuse that engine with the SNES port.
+- Existing setup receipts cover Original intro/gameplay smoke tests, not a whole campaign or physical-controller co-op.
+
+## Direction
+
+Use Star Fox Enhanced as the proposed base. Keep an Original campaign, an Enhanced Original campaign, the existing EX campaigns, an SF64 demake campaign, and new campaigns as separate selectable content packs. EX is an existing alternate campaign; it is not automatically the enhanced retelling of Original we want.
+
+Assume PC first, SNES visual style, and local two-player co-op first. Online play is a separate extension. These are planning defaults, not final restrictions. SNES-style appearance does not require running the finished fork on real SNES hardware.
+
+## Goal list
+
+| ID | Want | Existing coverage | Work remaining / completion gate |
+|---|---|---|---|
+| G01 | 2P co-op | Enhanced documents EX two-player/multitap input, including controller + keyboard. Installed, not locally co-op tested. | Verify two independently controlled ships, then make co-op work in each supported campaign. Decide camera, player death/respawn, checkpoints, shared resources, score and boss targeting. Complete one full route with two people. |
+| G02 | Original and enhanced campaign | Original and EX already ship in Enhanced. | Preserve Original rules; author Enhanced Original as its own pack with explicit gameplay changes. Separate saves/progression. EX remains independently selectable. |
+| G03 | SF64 campaign demade in SNES style | No ready-to-integrate complete SNES-style SF64 campaign verified in this research. SF64-style HUD mod is a useful visual reference. | Start with Corneria, a boss and alternate exit. Then implement route graph, all-range battles, Star Wolf encounters, Landmaster and Blue-Marine-style sections, endings and stage-specific objectives. Track every stage individually. |
+| G04 | SF2 mechanics | Project Arwing 2 is a separate SF2 recompilation, not an Enhanced plug-in. Miyu/Fay character mods are partial references only. | Split into all-range flight, walker transformation, ship classes/wingman switching, lock-on, strategic map/time pressure, interception and base interiors. Prototype one arena and one walker interior before attempting a full strategic campaign. |
+| G05 | Robust level editing | SFView provides source/asset inspection and map visualization; UltraStarFox-related tools are relevant. Full modern authoring coverage is unverified. | Deliver placement, paths/timeline, triggers, objectives, dialogue, route links and boss-phase authoring; undo/redo, validation, save/load, preview launch and useful errors. Prove an edited stage round-trips without losing unsupported commands. |
+| G06 | Randomizer options | Kando's Star Fox Randomizer exists. Peppy's Tool is an additional procedural-level lead. Neither is verified integrated with this installed port. | Seed + generator-version recording, independent route/enemy/pickup/boss options, solvable route constraints, difficulty bounds, reproducible saves and co-op agreement. Distinguish level shuffling from generating new levels. |
+| G07 | Optional AI speech with SF64-like delivery | No integrated TTS feature verified. | Dialogue IDs and per-character voice profiles; pre-generated/cached speech, radio treatment, subtitles, volume and interruption priority. Keep original chatter selectable. Use original synthetic character voices with the energetic radio style; exact actor imitation is not needed. Generation must never block simulation. |
+| G08 | Synthesize a whole new campaign, complete with bosses | EX and other authored campaigns demonstrate custom content; no end-to-end campaign generator verified. | Generate a campaign graph and mission briefs into the same editable format as G05. Compose tested encounter templates; create bosses from explicit phase/state-machine templates, weak points and telegraphed attacks. Validate paths, objectives, checkpoints and boss reachability. Require human playtest before calling a campaign complete. |
+| G09 | Unlocked frame rate and frame-rate-independent physics | Enhanced separates fixed gameplay from interpolated presentation; documented selectable render rates reach 480 FPS. | Verify current cap and add true uncapped/VRR presentation if missing. Preserve deterministic simulation; render FPS must not alter movement, collision, firing, boss timers or RNG. A higher physics tick rate is a separate gameplay change, not a prerequisite. |
+| G10 | Fancy lighting where supported | Enhanced already exposes lighting, bloom and optional hardware ray-traced shadows with fallback. | Reuse existing rendering features. Add capability-based presets and per-pack light/material metadata where needed. Test retro/off fallback, visual readability and performance; effects must not change gameplay state. |
+
+## Existing mods and projects to track
+
+Status vocabulary: **installed/documented**, **external candidate**, **reference only**, **not found**. Move to **validated** only with a concrete test receipt. Before importing code, record its commit/tag, license and attribution, engine compatibility, and the actual files being reused. A publicly visible project is not automatically merge-compatible.
+
+| Project | Relevant goals | Integration assessment | Evidence |
+|---|---|---|---|
+| Star Fox Enhanced / embedded Star Fox EX 1.11.03 | G01, G02, G09, G10 | Installed/documented foundation. Keep its native C++/65C816 boundary in mind when planning new actors and mechanics. | [Repository](https://github.com/kandowontu2/starfox-enhanced), [v0.0.9](https://github.com/kandowontu2/starfox-enhanced/releases/tag/v0.0.9), local UPSTREAM-SETTINGS.md and SETUP-NOTES.md |
+| Star Fox EX | G01, G02, G08 | Existing alternate content and mechanics; inventory exactly what its two-player mode supports before extending Original. | [Contributor portfolio](https://sunlitspace542.github.io/romhacks.html), [port controls](https://github.com/kandowontu2/starfox-enhanced/blob/main/docs/SETTINGS-AND-CONTROLS.md) |
+| SFView / StarfoxView | G05 | External candidate. Assembly-oriented editor/viewer with limited format support; evaluate before deciding to extend it or build a new editor. | [Source and compatibility](https://github.com/JDrocks450/StarfoxView) |
+| Kando's Star Fox Randomizer | G06 | External candidate; published v1.2 attachment. Inspect patch/source availability and behavior before choosing an integration approach. | [Author release](https://www.patreon.com/Kandowontu/posts/star-fox-92309645) |
+| Peppy's Tool | G06, G08 | Research lead for randomized level construction. Compatibility, source availability and licensing not checked. | [Resource listing](https://sites.google.com/site/gamerandomizers/snes/starfox) |
+| Project Arwing 2 | G04 | Reference/possible code candidate after license and architecture review. Recompiled SF2 runtime cannot be treated as a drop-in mechanics library. | [Repository](https://github.com/carl0srmz/arwing2) |
+| Miyu and Fay in Star Fox; SF2 Improvement Patch | G04 | Partial character/gameplay references. Neither establishes walker/strategy-map integration in Enhanced. | [Author portfolio](https://sunlitspace542.github.io/romhacks.html) |
+| Star Fox 64 Style HUD | G03 | Visual reference or candidate adaptation; does not provide the SF64 campaign. | [Author portfolio](https://sunlitspace542.github.io/romhacks.html) |
+| Star Fox CD; The Next Generation | G05, G08 | Author lists custom-campaign projects in development. Track tools and techniques, not promised finished content. | [Author portfolio](https://sunlitspace542.github.io/romhacks.html) |
+| Starship Co-op | G01 | SF64-engine reference for co-op behavior/networking, not directly mergeable into the SNES engine. Author labels it pre-alpha; no downloadable release. | [Repository and testing caveats](https://github.com/Clodmony/starship-coop) |
+
+Absence means no suitable implementation was verified in this research, not proof that none exists. No third-party mods were installed or imported during planning.
+
+## Build order
+
+### M0 — Establish the fork and baseline
+
+- [x] Create the source fork/check-out with upstream tracking. Based on upstream main, including the newer Vulkan hard-route fix; installed v0.0.9 remains the comparison build.
+- [ ] Record upstream/local commit, licenses and asset/tool boundaries; keep generated user assets out of source control.
+- [ ] Reproduce Original and EX launch from source. Follow the existing storage rules and disable optional remote music packaging for this baseline build.
+- [ ] Audit EX 2P, timing and renderer features against G01/G09/G10; mark tested versus merely documented.
+
+### M1 — Two-player playable slice
+
+- [ ] Two players complete one stage and boss with clear health/death/checkpoint rules.
+- [ ] Replay identical tick-indexed inputs at 30/60/120/240 FPS and compare gameplay state. Include stalls and pause/resume.
+- [ ] Test graphics off/on without changing outcomes. Exercise controller disconnect/reconnect.
+
+### M2 — Content tools and campaign packs
+
+- [ ] Define a versioned campaign/mission schema and adapters to existing map/strategy execution.
+- [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.
+- [ ] Evaluate SFView round-trip support; prototype a single editable level with spawn, path, trigger, dialogue and boss phase.
+- [ ] Separate Original, Enhanced Original and EX configuration/progression. Add content validation and preview launching.
+
+### M3 — Mechanics and SF64 demake slice
+
+- [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
+- [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
+- [ ] Establish vehicle adapters for tank/underwater sections before committing the whole SF64 stage list.
+- [ ] Prototype strategic interception and time pressure as a separate SF2-inspired campaign mode.
+
+### M4 — Randomization, voices and new campaign generation
+
+- [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
+- [ ] Optional cached speech with subtitles and original-chatter fallback.
+- [ ] Generate a small branching campaign with several missions and a final boss from validated templates.
+- [ ] Human review in the editor, automated structural checks, then solo and 2P playtests.
+
+### M5 — Full campaign production and polish
+
+- [ ] Expand the SF64 demake and authored Enhanced Original using the proven tools.
+- [ ] Expand SF2 strategic mechanics and generated boss variety.
+- [ ] Tune optional lighting presets on low/high hardware; profile before adding new effects.
+- [ ] Publish compatibility and validation tables for every campaign, player count and mechanics combination.
+
+## Recommended first deliverable
+
+A source-built fork with one polished two-player stage and boss, editable through the campaign tools, with verified render-independent gameplay. This proves the foundations needed by almost every later goal before scaling up content.
+
+## Decisions to settle during implementation
+
+- Local-only co-op initially, or is online a release requirement? Shared camera or split-screen for all-range play?
+- Does Enhanced Original mean revised encounters/routes, audiovisual upgrades, or both? This plan assumes both, selectable separately from Original.
+- Does SF2 integration need the full strategic campaign loop, or mainly flight/walker mechanics? Both are tracked separately here.
+- Generated campaigns should initially be authored offline and reviewed. On-demand player generation can follow once validation is reliable.
+- Target hardware beyond this PC and minimum acceptable frame rate remain to be chosen.
+
+## Tracking template
+
+For each future mod candidate or implementation: goal IDs; URL; pinned revision; license/credits; installed status; compatible campaigns; implementation notes; test receipt; unresolved gaps; next action; last checked date. Do not label an entire goal complete because one related mod exists.
+
+## GitHub goal issues
+
+- [G01](https://github.com/64GigawattsCD/starfox-enhanced/issues/1) — 2P co-op
+- [G02](https://github.com/64GigawattsCD/starfox-enhanced/issues/2) — Original and enhanced campaign
+- [G03](https://github.com/64GigawattsCD/starfox-enhanced/issues/3) — SF64 campaign demade in SNES style
+- [G04](https://github.com/64GigawattsCD/starfox-enhanced/issues/4) — SF2 mechanics
+- [G05](https://github.com/64GigawattsCD/starfox-enhanced/issues/5) — Robust level editing
+- [G06](https://github.com/64GigawattsCD/starfox-enhanced/issues/6) — Randomizer options
+- [G07](https://github.com/64GigawattsCD/starfox-enhanced/issues/7) — Optional AI speech with SF64-like delivery
+- [G08](https://github.com/64GigawattsCD/starfox-enhanced/issues/8) — Synthesize a whole new campaign, complete with bosses
+- [G09](https://github.com/64GigawattsCD/starfox-enhanced/issues/9) — Unlocked frame rate and frame-rate-independent physics
+- [G10](https://github.com/64GigawattsCD/starfox-enhanced/issues/10) — Fancy lighting where supported
