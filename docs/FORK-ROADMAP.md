@@ -144,7 +144,9 @@ Two independent walkers match across software/GPU rendering, frame rates and
 checkpoint resume. Terrain combat now clips shots at hills, raises the sentry
 and respawn points, and preserves the grid through saves/retry. Both walkers
 clear with matching runtime traces, and either slot naturally dies/rejoins with
-checkpoint continuation. Terrain pack/editor authoring remains open.
+checkpoint continuation. Version-8 packs now carry authored mission terrain,
+with a typed height grid, atomic undo, bulk-JSON preservation and checked
+campaign saves. A native-to-terrain-walker route clears through the runtime.
 Transformation morphing, pose interpolation, GPU walker respawn and physical
 handling acceptance also remain open.
 

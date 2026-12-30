@@ -251,6 +251,28 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(load(path), doc.project)
 
 class RouteDraftTests(unittest.TestCase):
+    def test_terrain_draft_and_bulk_preservation_are_atomic(self):
+        from route_editor import RouteDraft
+        from compile import encode
+        from campaign_project_tests import IMAGE
+        doc=Document(fixture());before=copy.deepcopy(doc.project)
+        draft=RouteDraft(doc);mid=draft.add('arena-sentry')
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        for bad in ([1]*80,[513]*81,[True]*81):
+            with self.assertRaises(ProjectError):draft.set_terrain(mid,bad)
+            self.assertNotIn('terrain',draft.mission(mid))
+        with self.assertRaises(ProjectError):draft.set_terrain('stage',[128]*81)
+        draft.set_terrain(mid,[128]*81);draft.update(mid,'hills','',{'clear':None});draft.apply()
+        changed=copy.deepcopy(doc.project);self.assertIn('arena-terrain',changed['required_mechanics'])
+        packed=encode(changed,IMAGE,123);self.assertEqual(packed[:8],b'SFECPK08')
+        doc.undo();self.assertEqual(doc.project,before);doc.redo();self.assertEqual(doc.project,changed)
+        routes=[{k:m[k] for k in ('id','start_symbol','exits')} for m in changed['missions']]
+        doc.replace_routes('stage',routes);self.assertEqual(encode(doc.project,IMAGE,123),packed)
+        draft=RouteDraft(doc);draft.set_terrain('hills',None);draft.apply()
+        self.assertNotIn('terrain',doc.project['missions'][1]);self.assertEqual(encode(doc.project,IMAGE,123)[:8],b'SFECPK07')
+        doc.undo();self.assertEqual(encode(doc.project,IMAGE,123),packed)
+
+
     def test_arena_creation_rename_dependencies_and_undo_are_atomic(self):
         from route_editor import RouteDraft
         from compile import encode

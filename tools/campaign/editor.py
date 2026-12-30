@@ -79,12 +79,14 @@ class Document:
         previous={m['id']:m for m in self.project['missions']}
         updated=[]
         for mission in missions:
-            obj(mission,'id start_symbol exits'+(' kind' if isinstance(mission,dict) and 'kind' in mission else ''),'route mission')
+            obj(mission,'id start_symbol exits'+(' kind' if isinstance(mission,dict) and 'kind' in mission else '')+(' terrain' if isinstance(mission,dict) and 'terrain' in mission else ''),'route mission')
             item=copy.deepcopy(mission)
             ident(item['id'],'route mission.id')
             item['records']=previous.get(item['id'],{}).get('records',[])
             if 'kind' not in item and 'kind' in previous.get(item['id'],{}):
                 item['kind']=previous[item['id']]['kind']
+            if 'terrain' not in item and 'terrain' in previous.get(item['id'],{}):
+                item['terrain']=copy.deepcopy(previous[item['id']]['terrain'])
             updated.append(item)
         settings=route_settings(self.project,updated)
         self.commit([(self.project,'entry',self.project['entry'],entry),
@@ -599,7 +601,7 @@ class Editor:
         ttk.Label(dialog,text='Edit entry and mission links. clear is the default exit; native-N selects a native completion signal. null ends the campaign. Existing source records stay attached to their mission IDs. Sentry arenas use kind arena-sentry, an empty start symbol and only clear; applying them makes the campaign two-player only.',wraplength=720,padding=10).pack(fill='x')
         text=self.tk.Text(dialog,wrap='none',undo=True);text.pack(fill='both',expand=True,padx=10)
         value={'entry':self.doc.project['entry'],'missions':[
-            {k:m[k] for k in ('id','start_symbol','exits','kind') if k in m} for m in self.doc.project['missions']]}
+            {k:m[k] for k in ('id','start_symbol','exits','kind','terrain') if k in m} for m in self.doc.project['missions']]}
         text.insert('1.0',json.dumps(value,indent=2))
         def apply():
             from project import obj

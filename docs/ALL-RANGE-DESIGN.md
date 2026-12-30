@@ -357,7 +357,12 @@ behind it are shielded. Border heights extend outside the arena. Queries reject
 coordinates outside +/-16512 units or axis movement over 128 units per tick.
 Contact coordinates round to Q8; the contact fraction retains the plane result.
 
-Campaign packs/editor terrain authoring remain open. Input streams are still
+Version-8 campaign packs now carry per-mission terrain, with an explicit
+arena-terrain capability and a typed 9-by-9 grid in the route editor. The
+campaign initializes each mission from its grid and checks saved terrain
+against that mission. See [the format guide](CAMPAIGN-PROJECT-FORMAT.md).
+Arbitrary encounter authoring and broader mechanics acceptance remain open.
+Standalone input streams are still
 ALL_RANGE_V1 for movement and ALL_RANGE_BOSS_V1 for combat; controls alone do not
 carry the terrain grid. The initial world comes from --terrain-hills or a saved
 checkpoint. These are not self-contained terrain replay files.

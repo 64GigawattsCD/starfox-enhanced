@@ -39,13 +39,14 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
     constexpr std::string_view magic = "SFECPK0";
-    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'7')) fail();
+    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'8')) fail();
     const bool version2=data[7]>='2';
     const bool version3=data[7]=='3';
     const bool version4=data[7]>='4';
     const bool version5=data[7]>='5';
     const bool version6=data[7]=='6';
-    const bool version7=data[7]=='7';
+    const bool version7=data[7]>='7';
+    const bool version8=data[7]=='8';
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -123,6 +124,11 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         for(std::uint32_t i=0;i<count;++i) {
             Mission m;m.id=text(64);
             if(version7) {const auto kind=u32();if(kind>1) fail();m.kind=static_cast<MissionKind>(kind);}
+            if(version8) {
+                const auto count=u32();if(count!=0 && count!=81) fail();
+                if(count && m.kind!=MissionKind::arena_sentry) fail();
+                for(unsigned j=0;j<count;++j) {const auto h=u32();if(h>512) fail();m.terrain[j]=static_cast<std::uint16_t>(h);}
+            }
             m.start_symbol=text(128,m.kind==MissionKind::arena_sentry);
             if(m.kind==MissionKind::native && (!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
                 || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
@@ -135,11 +141,12 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         const auto& first=route.missions[route.entry];
         if((first.kind==MissionKind::native?first.start_symbol:std::string{"LEVEL1_1"})!=pack.start_symbol) fail();
         if(version7 && (!route.has_arena() || pack.player_counts!=2)) fail();
+        if(version8 && !route.has_terrain()) fail();
         pack.route=std::move(route);
     }
     if(version5) {
         const auto features=u32();
-        if(!pack.route || (version7?(features!=0 && features!=1 && features!=3):features!=(version6?3U:1U))) fail();
+        if(!pack.route || (version8?(features!=4 && features!=5 && features!=7):version7?(features!=0 && features!=1 && features!=3):features!=(version6?3U:1U))) fail();
         pack.route->authored_boss_meter=(features&1)!=0;
         pack.route->authored_component_meter=(features&2)!=0;
     }

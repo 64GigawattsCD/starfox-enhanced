@@ -163,5 +163,25 @@ int main(int argc,char** argv) try {
     rejected([&]{(void)starfox::campaign::decode(version7(0,2,0,"LEVEL1_1"));});
     for(std::size_t length=0;length<v7.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v7).first(length));});
+    const auto version8=[&](unsigned height=128,unsigned count=81,unsigned features=4,unsigned kind=1) {
+        std::vector<std::uint8_t> data{'S','F','E','C','P','K','0','8'};
+        word(data,123);word(data,starfox::assets::crc32(source));word(data,static_cast<std::uint32_t>(source.size()));
+        word(data,1);word(data,1);word(data,2);text(data,"terrain");text(data,"Terrain");text(data,"LEVEL1_1");
+        word(data,0);word(data,0);word(data,1);word(data,0);word(data,1);
+        text(data,"stage");word(data,kind);word(data,count);
+        for(unsigned i=0;i<count;++i)word(data,height);
+        text(data,kind==1?"":"LEVEL1_1");word(data,1);text(data,"clear");word(data,starfox::campaign::ending);
+        word(data,features);word(data,starfox::assets::crc32(data));return data;
+    };
+    const auto v8=version8();const auto terrain=starfox::campaign::decode(v8);
+    check(terrain.route->has_terrain() && terrain.route->missions[0].terrain[80]==128);
+    for(unsigned flags:{4U,5U,7U})check(starfox::campaign::decode(version8(512,81,flags)).route->has_terrain());
+    for(unsigned flags:{0U,1U,3U,6U,8U})rejected([&]{(void)starfox::campaign::decode(version8(128,81,flags));});
+    for(unsigned count:{0U,80U,82U})rejected([&]{(void)starfox::campaign::decode(version8(128,count));});
+    for(unsigned height:{0U,513U,65536U})rejected([&]{(void)starfox::campaign::decode(version8(height));});
+    rejected([&]{(void)starfox::campaign::decode(version8(128,81,4,0));});
+    for(std::size_t length=0;length<v8.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v8).first(length));});
+    auto bad_terrain=*terrain.route;bad_terrain.missions[0].terrain[0]=513;rejected([&]{bad_terrain.validate();});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

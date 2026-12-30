@@ -25,7 +25,8 @@ def encode(project, image, manifest, symbols=None):
     metered=any('boss_meter' in p for p in project.get('programs',[]))
     components=any('boss_component' in p for p in project.get('programs',[]))
     arena=any(m.get('kind')=='arena-sentry' for m in project['missions'])
-    output = bytearray(b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
+    terrain=any(any(m.get('terrain',[])) for m in project['missions'])
+    output = bytearray(b"SFECPK08" if terrain else b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     output.extend(struct.pack("<I",sum(1 << (count-1) for count in project["players"])))
@@ -95,12 +96,16 @@ def encode(project, image, manifest, symbols=None):
         for m in project['missions']:
             text(m['id'])
             if arena: output.extend(struct.pack('<I',int(m.get('kind')=='arena-sentry')))
+            if terrain:
+                heights=m.get('terrain',[])
+                output.extend(struct.pack('<I',81 if any(heights) else 0))
+                if any(heights):output.extend(struct.pack('<81I',*heights))
             text(m['start_symbol'])
             output.extend(struct.pack('<I',len(m['exits'])))
             for name,target in sorted(m['exits'].items()):
                 text(name);output.extend(struct.pack('<I',0xffffffff if target is None else indices[target]))
     if metered or arena:
-        output.extend(struct.pack('<I',3 if components else 1 if metered else 0))
+        output.extend(struct.pack('<I',(3 if components else 1 if metered else 0) | (4 if terrain else 0)))
     require(len(output)+4 <= 1024*1024, "pack", "compiled pack exceeds 1 MiB")
     output.extend(struct.pack("<I", zlib.crc32(output)))
     return output

@@ -58,6 +58,21 @@ int main(int argc,char** argv) try {
                 arena_seen=true;
                 check(!arena->state().lost,"arena team lost");
                 masks={input::b|input::y,input::b};
+                const auto& authored=pack->route->missions[game->campaign_mission()].terrain;
+                check(arena->state().flight.terrain.elevations==authored,"campaign did not load authored terrain");
+                if(!arena->state().flight.terrain.flat()) {
+                    const auto step=arena->state().flight.ticks;
+                    for(unsigned p=0;p<2;++p) {
+                        masks[p]=step==0?input::a:0;
+                        if(step>=15)masks[p]|=input::y;
+                        if(step>=15 && step<23+p)masks[p]|=input::up;
+                        if(step>=26)masks[p]|=input::b;
+                    }
+                    if(step==30) {
+                        auto saved=game->restored_state(game->save_state());
+                        check(saved->campaign_arena()->state()==arena->state(),"authored terrain checkpoint lost state");
+                    }
+                }
                 if(arena->state().clear_tick) {
                     check(arena->state().damage_dealt[0] && arena->state().damage_dealt[1],"both pilots must damage arena boss");
                     std::cout<<"arena-clear tick="<<tick<<" damage="<<arena->state().damage_dealt[0]<<','<<arena->state().damage_dealt[1]<<'\n';
@@ -80,6 +95,24 @@ int main(int argc,char** argv) try {
     route.missions={{"first","",{{"clear",1}},campaign::MissionKind::arena_sentry},
                     {"finale","",{{"clear",campaign::ending}},campaign::MissionKind::arena_sentry}};
     route.validate();
+    {
+        auto terrain_route=route;terrain_route.missions[0].terrain.fill(128);terrain_route.missions[1].terrain.fill(256);
+        auto terrain_game=make();terrain_game->configure_campaign_route(terrain_route);
+        for(unsigned i=0;i<30;++i)tick(*terrain_game);
+        const auto snapshot=terrain_game->save_state();auto resumed_terrain=terrain_game->restored_state(snapshot);
+        check(resumed_terrain->campaign_arena()->state()==terrain_game->campaign_arena()->state(),"terrain campaign save lost state");
+        auto mismatch=make();terrain_route.missions[0].terrain.fill(64);mismatch->configure_campaign_route(terrain_route);
+        bool rejected=false;try {static_cast<void>(mismatch->restored_state(snapshot));}catch(const std::runtime_error&){rejected=true;}
+        check(rejected,"campaign save accepted different terrain with the same route identity");
+        for(unsigned i=0;i<100 && !terrain_game->campaign_arena()->state().clear_tick;++i) {
+            tick(*terrain_game);tick(*resumed_terrain);
+        }
+        check(terrain_game->campaign_arena()->state().clear_tick && terrain_game->campaign_arena()->state()==resumed_terrain->campaign_arena()->state(),
+            "terrain campaign combat continuation diverged");
+        tick(*terrain_game,0,0,input::start);
+        check(terrain_game->campaign_mission()==1 && terrain_game->campaign_arena()->state().flight.terrain.elevations[0]==256
+            && terrain_game->campaign_arena()->state().flight.ticks==0,"arena transition retained previous terrain");
+    }
     auto cadence=make();cadence->configure_campaign_route(route);
     cadence->set_timing_mode(simulation::TimingMode::original_speed);
     const auto cadence_native=cadence->map().save_state();

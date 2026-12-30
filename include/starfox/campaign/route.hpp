@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -9,7 +10,7 @@ namespace starfox::campaign {
 inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
 struct Exit {std::string name;std::uint32_t target{ending};};
 enum class MissionKind : std::uint8_t {native,arena_sentry};
-struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
@@ -17,6 +18,11 @@ struct Route {
     bool authored_component_meter{};
     [[nodiscard]] bool has_arena() const noexcept {
         return std::any_of(missions.begin(),missions.end(),[](const auto& mission) {return mission.kind==MissionKind::arena_sentry;});
+    }
+    [[nodiscard]] bool has_terrain() const noexcept {
+        return std::any_of(missions.begin(),missions.end(),[](const auto& m) {
+            return std::any_of(m.terrain.begin(),m.terrain.end(),[](auto h){return h!=0;});
+        });
     }
     static bool valid_id(const std::string& id) {
         return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
@@ -35,6 +41,7 @@ struct Route {
         std::vector<bool> reached(missions.size()),finishes(missions.size());
         for(std::size_t i=0;i<missions.size();++i) {
             const auto& m=missions[i];
+            if(std::any_of(m.terrain.begin(),m.terrain.end(),[&](auto h){return h>512 || (h && m.kind!=MissionKind::arena_sentry);})) fail();
             if(!valid_id(m.id) || m.start_symbol.size()>128
                 || m.exits.empty() || m.exits.size()>16) fail();
             const auto letter=[](char c) {return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';};

@@ -188,6 +188,8 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
             if(expected) {
                 result->campaign_arena_.emplace();
                 result->campaign_arena_->restore(std::get<ArenaCombatState>(decode_arena_save(arena,campaign_route_->identity,true)));
+                if(result->campaign_arena_->state().flight.terrain.elevations!=campaign_route_->missions[result->campaign_mission_].terrain)
+                    throw std::runtime_error("Saved arena terrain does not match this mission");
                 if(result->flow_state_!=GameFlowState::gameplay && result->flow_state_!=GameFlowState::finished)
                     throw std::runtime_error("Invalid saved arena flow state");
                 if(result->campaign_complete_ && !result->campaign_arena_->state().clear_tick)

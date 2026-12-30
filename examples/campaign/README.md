@@ -222,3 +222,19 @@ The observer resets boss identity, damage/death and state-restoration evidence a
 each mission handoff. Every visited mission must independently prove its boss
 fight and living, independently controlled players. Unvisited branches do not
 count as tested; run another seed or exit outcome to cover them.
+
+### Authored terrain arena
+
+Add --terrain to the native-to-arena recipe to create editable hills in the
+sentry mission:
+
+```powershell
+python tools/campaign/arena_example.py "E:/NativePorts/StarFoxSNES/game/Starfox-Assets.BIN" NEW_OUTPUT --id ex-terrain-route --terrain
+```
+
+Open its project.json in the campaign editor, choose Routes, select sentry-arena
+and use Edit terrain heights. Store the grid, then Validate and apply. The
+compiled version-8 pack carries the grid through launch, combat and checkpoints.
+The source bundle stays external; generated project/pack files belong in local
+scratch or the chosen authoring output. See the campaign format guide for bounds
+and the remaining sentry-adapter limitations.

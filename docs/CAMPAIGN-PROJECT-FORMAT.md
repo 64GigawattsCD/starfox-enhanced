@@ -13,8 +13,8 @@ EX projects may declare `arena-sentry` together with `native-route` and
 `ex-two-player`. Such missions use `kind: "arena-sentry"`, an empty
 `start_symbol`, empty `records`, and exactly one `clear` exit. The project
 must declare `players: [2]`. Native missions retain their normal fields and
-may omit `kind` or set it to `native`. Walker and arbitrary arena encounter
-configurations are not implied by this adapter. The existing native-map base
+may omit `kind` or set it to `native`. Walker transformation uses the arena
+controls; arbitrary encounter configuration remains separate work. The existing native-map base
 capability remains required.
 
 A clear arena waits for a fresh Start press to follow its route exit. Start
@@ -24,7 +24,7 @@ health, respawn countdowns and route progress. The main game uses the same
 448x192 software scene/HUD as the standalone prototype; GPU campaign geometry,
 lighting and other platform presentation remain separate work.
 
-Packs with at least one arena use `SFECPK07`. The version-4 body remains,
+Packs with flat arenas use `SFECPK07`; non-flat terrain uses version 8 below. The version-4 body remains,
 except each routed mission stores a u32 kind after its ID and before its start
 symbol: 0 native, 1 arena sentry. Only an arena may have a zero-length start
 symbol. A trailing u32 feature word accepts 0 (no native boss meter), 1 (boss
@@ -915,3 +915,37 @@ This constructs routing from authored content. It does not generate new geometry
 mechanics, encounter templates or boss phases, and does not certify difficulty.
 Compile against the local companion and playtest each distinct branch before
 publishing a generated campaign.
+
+## Arena terrain and pack version 8
+
+An EX sentry mission may include an optional terrain array of exactly 81 integer
+elevations, from 0 through 512 world units. Declare arena-terrain in addition
+to arena-sentry, native-route and ex-two-player, with players [2]. Values are
+row-major: Z rows and X columns both run from -4096 to +4096 in steps of 1024.
+The runtime uses the same triangular surface for rendering, movement and shots.
+Native missions cannot declare terrain. Missing terrain means the legacy flat
+arena; an explicitly all-zero array also compiles to the existing flat format.
+
+The Routes window provides Edit terrain heights for sentry missions, with a
+9-by-9 grid, a Hills preset, Zero heights and Use flat arena. Store heights
+updates the route draft; Validate and apply commits it together with dependencies
+and route edits as one undoable operation. Use flat arena removes the mission
+field. Previously declared capabilities remain recorded. Bulk route JSON includes
+the array and preserves existing terrain when the field is omitted. Mission
+renames retain the terrain and imported native records.
+
+A pack with any nonzero terrain uses SFECPK08. Its version-7 mission layout gains
+a u32 terrain count immediately after mission kind and before start_symbol.
+Count is 0 or 81; when 81, it is followed by 81 little-endian u32 elevations.
+Only sentry missions can have a nonzero count. The trailing feature word sets
+bit 2 for terrain, so supported values are 4, 5 and 7 (with the existing boss
+and component meter bits). Version 8 requires at least one non-flat arena;
+legacy flat and native-only packs keep their prior encoding. The existing
+1 MiB pack limit and CRC32 cover the terrain bytes.
+
+Mission entry and retry construct combat from that mission's grid. A campaign
+checkpoint includes the grid in the bounded arena codec and is rejected if it
+differs from the current mission, even when the outer route identity matches.
+Handoffs to another arena initialize its own grid; native missions release arena
+ownership. Terrain authoring does not add new enemy types or encounter placement
+controls; the current arena remains the two-player sentry adapter.

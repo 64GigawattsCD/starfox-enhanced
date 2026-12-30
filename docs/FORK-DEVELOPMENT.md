@@ -1320,3 +1320,39 @@ receipts: terrain-combat-runtime-build.log, terrain-combat-baseline-final.log
 and terrain-combat-sweep-build.log. Terrain campaign-pack/editor integration
 and human handling remain open; this closes the previous non-flat-combat
 restriction, not the full all-range/walker milestone.
+
+### Authored campaign terrain and typed height editing
+
+Version-8 packs now carry per-mission terrain with an explicit arena-terrain
+capability. Native missions reject terrain; elevations are 81 bounded integers.
+Flat packs retain their existing encoding, including an exact 832-byte match
+against the prior native-to-arena example. Campaign entry/retry initializes the
+mission grid, and restored arena terrain must match that mission.
+
+Routes now offers a typed 9-by-9 height grid, Hills preset, Zero heights and
+Use flat arena. Grid edits remain in the route draft until its atomic Apply.
+Renaming, undo/redo and bulk JSON retain terrain and imported native records.
+The hidden Tk test in terrain-pack-editor/receipt.json rejected invalid input
+without mutation and recreated the 1166-byte example pack exactly. The
+reproducible arena_example.py recipe accepts --terrain.
+
+The full game/probe build and all 20 baseline suites pass. The headless campaign
+probe verifies terrain checkpoint continuation, rejection of different terrain
+under the same route identity, and a fresh grid on the next arena. The mixed
+native-to-terrain-walker route enters the arena at tick 647, clears it at global
+tick 731 with 120 damage from each pilot, and completes at tick 732.
+
+terrain-pack-desktop/receipt.json records matching software/GPU desktop traces
+(all eight checkpoints), final state a7a80ebaebf45643, and no checkpoint or path
+dispatch errors. Campaign arena geometry still uses the shared software scene
+under either window backend. The frame-2100 mid-fight capture was inspected.
+terrain-pack-resume/receipt.json resumes the entry checkpoint at 647, matches
+the uninterrupted trace through completion, and reproduces the exact final
+image. The deliberate prefix run ends before clear and returns the expected
+incomplete-stage status; its receipt/log are retained separately.
+
+Other receipts: terrain-pack-baseline.log, terrain-pack-runtime-build.log,
+terrain-pack-core-check.log, terrain-pack-route-check.log and
+terrain-pack-legacy-encoding.log. Checks were hidden and silent. This adds
+terrain authoring to the fixed sentry adapter; arbitrary arena encounters,
+transformation polish and the full mechanics/campaign goals remain open.

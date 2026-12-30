@@ -16,6 +16,22 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
+    def test_terrain_capability_bounds_and_version(self):
+        p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-terrain']
+        arena=p['missions'][1];arena.update(kind='arena-sentry',start_symbol='',terrain=[128]*81)
+        data=encode(p,IMAGE,123);self.assertEqual(data[:8],b'SFECPK08')
+        self.assertEqual(struct.unpack_from('<I',data,len(data)-8)[0],4)
+        for values in ([0]*80,[0]*82,[513]*81,[-1]*81,[True]*81,[1.5]*81):
+            q=copy.deepcopy(p);q['missions'][1]['terrain']=values
+            with self.assertRaises(ProjectError):validate(q)
+        q=copy.deepcopy(p);q['required_mechanics'].remove('arena-terrain')
+        with self.assertRaisesRegex(ProjectError,'capability'):validate(q)
+        q=copy.deepcopy(p);q['missions'][0]['terrain']=[0]*81
+        with self.assertRaisesRegex(ProjectError,'arena mission'):validate(q)
+        arena['terrain']=[0]*81
+        flat=encode(p,IMAGE,123);self.assertEqual(flat[:8],b'SFECPK07')
+        del arena['terrain'];self.assertEqual(encode(p,IMAGE,123),flat)
+
     def test_pack_version4_carries_routes_without_dialogue(self):
         p=routed();data=encode(p,IMAGE,123)
         self.assertEqual(data[:8],b'SFECPK04')

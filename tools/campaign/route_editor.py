@@ -1,6 +1,6 @@
 """Mission and exit drafts with source-preserving reference updates."""
 import copy
-from project import ProjectError, ident
+from project import ProjectError, ident, integer, require
 
 EXITS=['clear']+[f'native-{n}' for n in range(1,17) if n not in (8,9,10)]
 ENDING='(Campaign end)'
@@ -16,6 +16,7 @@ def route_settings(project, missions):
         for capability in ('ex-two-player','arena-sentry'):
             if capability not in mechanics:mechanics.append(capability)
         players=[2]
+    if any('terrain' in m for m in missions) and 'arena-terrain' not in mechanics:mechanics.append('arena-terrain')
     return {'required_mechanics':mechanics,'players':players}
 
 class RouteDraft:
@@ -54,6 +55,16 @@ class RouteDraft:
             for program in self.encounters:
                 if program['mission']==old_id:program['mission']=new_id
             if self.entry==old_id:self.entry=new_id
+
+    def set_terrain(self, mid, heights):
+        mission=self.mission(mid)
+        require(mission.get('kind')=='arena-sentry',mid,'terrain requires a sentry arena')
+        if heights is None:
+            mission.pop('terrain',None)
+            return
+        require(type(heights) is list and len(heights)==81,mid,'expected 81 terrain heights')
+        checked=[integer(h,0,512,f'{mid}.terrain[{i}]') for i,h in enumerate(heights)]
+        mission['terrain']=checked
 
     def remove(self, mid):
         if any(p['mission']==mid for p in self.encounters):
@@ -109,6 +120,8 @@ class RouteEditor:
         ttk.Label(right,text='Mission ID').pack(anchor='w');ttk.Entry(right,textvariable=self.mid).pack(fill='x')
         ttk.Label(right,text='Native start symbol').pack(anchor='w')
         self.start_entry=ttk.Entry(right,textvariable=self.start);self.start_entry.pack(fill='x')
+        self.terrain_button=ttk.Button(right,text='Edit terrain heights',command=lambda:editor.safe(self.edit_terrain))
+        self.terrain_button.pack(fill='x',pady=6)
         ttk.Label(right,text='Exit → destination').pack(anchor='w',pady=(10,0))
         self.exit_form=ttk.Frame(right);self.exit_form.pack(fill='x')
         self.exit_values={};self.loaded=None;self.snapshot=None
@@ -158,11 +171,49 @@ class RouteEditor:
         arena=mission.get('kind')=='arena-sentry'
         self.kind.set('Sentry arena · two players · clear exit only' if arena else 'Native mission')
         self.start_entry.configure(state='disabled' if arena else 'normal')
+        self.terrain_button.configure(state='normal' if arena else 'disabled')
         self.exit_choice.configure(state='disabled' if arena else 'readonly')
         self.exit_button.configure(state='disabled' if arena else 'normal')
         self.mid.set(mid);self.start.set(mission['start_symbol'])
         self.exit_values={name:self.tk.StringVar(value=ENDING if target is None else target) for name,target in mission['exits'].items()}
         self.render_exits();self.snapshot=self.state()
+
+    def edit_terrain(self):
+        if self.loaded is None:return
+        if self.dirty():self.store()
+        from tkinter import ttk
+        mission=self.draft.mission(self.loaded)
+        if mission.get('kind')!='arena-sentry':raise ProjectError('Terrain requires a sentry arena.')
+        dialog=self.tk.Toplevel(self.window);dialog.title('Arena terrain heights');dialog.geometry('780x500')
+        dialog.transient(self.window)
+        ttk.Label(dialog,text='World-unit elevations: 0–512. Columns are X; rows are Z, from -4096 to +4096. '
+                  'Spacing is 1024 units. Applying the route adds the terrain capability. '
+                  'These heights affect movement, shots, the sentry and respawns.',wraplength=750,padding=10).pack(fill='x')
+        grid=ttk.Frame(dialog,padding=10);grid.pack(fill='both',expand=True)
+        values=[self.tk.StringVar(value=str(h)) for h in mission.get('terrain',[0]*81)]
+        for i in range(9):
+            ttk.Label(grid,text=str(-4096+i*1024)).grid(row=0,column=i+1)
+            ttk.Label(grid,text=str(-4096+i*1024)).grid(row=i+1,column=0)
+        for z in range(9):
+            for x in range(9):ttk.Spinbox(grid,from_=0,to=512,increment=16,textvariable=values[z*9+x],width=5).grid(row=z+1,column=x+1,padx=2,pady=2)
+        def fill(hills):
+            for z in range(9):
+                for x in range(9):values[z*9+x].set(str((4-abs(x-4))*48+(4-abs(z-4))*64 if hills else 0))
+        def store(flat=False):
+            try:heights=None if flat else [int(v.get()) for v in values]
+            except ValueError:raise ProjectError('Every terrain height must be a whole number.')
+            self.draft.set_terrain(self.loaded,heights)
+            dialog.destroy();self.window.grab_set()
+            self.message.set('Terrain stored in route draft. Validate and apply to commit it with undo.')
+        bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
+        ttk.Button(bar,text='Hills preset',command=lambda:fill(True)).pack(side='left')
+        ttk.Button(bar,text='Zero heights',command=lambda:fill(False)).pack(side='left')
+        ttk.Button(bar,text='Use flat arena',command=lambda:self.editor.safe(lambda:store(True))).pack(side='left')
+        ttk.Button(bar,text='Store heights',command=lambda:self.editor.safe(store)).pack(side='right')
+        def cancel():dialog.destroy();self.window.grab_set()
+        ttk.Button(bar,text='Cancel',command=cancel).pack(side='right')
+        dialog.protocol('WM_DELETE_WINDOW',cancel);dialog.grab_set()
+        return dialog,values,store
 
     def render_exits(self):
         from tkinter import ttk
