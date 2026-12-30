@@ -51,6 +51,8 @@ class CommandDraft:
         self.original_encounters=copy.deepcopy(document.project.get('map_programs',[]))
         self.original_pools=copy.deepcopy(document.project.get('enemy_pools',[]))
         self.pools=copy.deepcopy(self.original_pools)
+        self.original_supplies=copy.deepcopy(document.project.get('supply_pools',[]))
+        self.supplies=copy.deepcopy(self.original_supplies)
         self.original_target=None
         if program_id is None:
             ids={p['id'] for category in ('programs','map_programs') for p in document.project.get(category,[])}
@@ -75,7 +77,7 @@ class CommandDraft:
         allowed={'id','target','defeat_signal','boss_meter','boss_component'} if self.kind=='programs' else {'id','target','mission','resume_record'}
         if set(values)-allowed:raise ProjectError('Unsupported program metadata')
         if self.kind=='map_programs' and 'id' in values and values['id']!=self.program['id']:
-            for pool in self.pools:
+            for pool in self.pools+self.supplies:
                 for target in pool['targets']:
                     if target['encounter']==self.program['id']:target['encounter']=values['id']
         for key,value in values.items():
@@ -107,7 +109,7 @@ class CommandDraft:
         self.commands[index]=copy.deepcopy(command)
         if command['id']!=old:
             if self.kind=='map_programs':
-                for pool in self.pools:
+                for pool in self.pools+self.supplies:
                     for target in pool['targets']:
                         if target=={'encounter':self.program['id'],'actor':old}:target['actor']=command['id']
             for step in self.commands:
@@ -152,6 +154,10 @@ class CommandDraft:
             if project.get('enemy_pools',[])!=self.original_pools:
                 raise ProjectError('Enemy pools changed while this draft was open. Reopen the step editor.')
             changes.append((project,'enemy_pools',project.get('enemy_pools',MISSING),pools))
+        if self.supplies!=self.original_supplies:
+            if project.get('supply_pools',[])!=self.original_supplies:
+                raise ProjectError('Supply pools changed while this draft was open. Reopen the step editor.')
+            changes.append((project,'supply_pools',project.get('supply_pools',MISSING),copy.deepcopy(self.supplies)))
         capability='native-path-program' if self.kind=='programs' else 'native-map-program'
         mechanics=list(project['required_mechanics'])
         if self.programs and capability not in mechanics:mechanics.append(capability)

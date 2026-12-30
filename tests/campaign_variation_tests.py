@@ -31,6 +31,86 @@ def pooled_source():
     return p
 
 class VariationTests(unittest.TestCase):
+    def supply_source(self):
+        p=source();p['required_mechanics'].append('ex-bomb-collector')
+        p['map_programs'][0]['commands'] += [dict(id='supply-'+str(i),op='spawn-pickup',kind='bomb',
+            x=i*100,y=-150,z=1600,delay=100) for i in range(3)]
+        p['supply_pools']=[dict(id='supplies',min_count=1,max_count=2,
+            targets=[dict(encounter='encounter',actor='supply-'+str(i)) for i in range(3)])]
+        return p
+
+    def test_supply_limits_reproducibility_and_option_independence(self):
+        p=self.supply_source();before=copy.deepcopy(p)
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,supply_choices=True)
+        seen=set();counts=set()
+        for seed in range(64):
+            result,report=generate(p,'generated',seed,options)
+            supplies=result['map_programs'][0]['commands'][1:]
+            count=sum(c['kind']=='bomb' for c in supplies);counts.add(count)
+            self.assertTrue(1<=count<=2)
+            self.assertEqual(result['generation']['version'],4)
+            self.assertEqual(report['supply_budgets'],[dict(pool='supplies',minimum=1,maximum=2,placed=count,slots=3)])
+            self.assertEqual(len(report['supply_selections']),3)
+            self.assertTrue(all(c['delay']==100 and c['z']==1600 for c in supplies))
+            seen.update(c['id'] for c in supplies if c['kind']=='bomb')
+            reordered=copy.deepcopy(p);reordered['supply_pools'][0]['targets'].reverse()
+            other,again=generate(reordered,'generated',seed,options)
+            self.assertEqual(result['map_programs'],other['map_programs'])
+            self.assertEqual(report['supply_selections'],again['supply_selections'])
+            varied,extra=generate(p,'generated',seed,dict(options,placement_radius=64,wait_percent=25,route_exits=True))
+            self.assertEqual(report['supply_selections'],extra['supply_selections'])
+        self.assertEqual(counts,{1,2});self.assertEqual(seen,{'supply-0','supply-1','supply-2'})
+        self.assertEqual(p,before);self.assertNotIn('enemy_choices',options)
+        combined=copy.deepcopy(p);combined['enemy_pools']=pooled_source()['enemy_pools']
+        _,both=generate(combined,'generated',42,dict(options,enemy_choices=True))
+        enemy_only=dict(placement_radius=0,wait_percent=0,route_exits=False,enemy_choices=True)
+        _,enemies=generate(combined,'generated',42,enemy_only)
+        self.assertEqual(both['enemy_selections'],enemies['enemy_selections'])
+        _,supplies=generate(combined,'generated',42,options)
+        self.assertEqual(both['supply_selections'],supplies['supply_selections'])
+        for count in (0,3):
+            p['supply_pools'][0].update(min_count=count,max_count=count)
+            result,report=generate(p,'generated',42,options)
+            self.assertEqual(sum(c['kind']=='bomb' for c in result['map_programs'][0]['commands'][1:]),count)
+
+    def test_supply_pool_rejection_and_disabled_option(self):
+        for low,high in [(-1,2),(2,1),(0,4),(True,2),(0,False)]:
+            p=self.supply_source();p['supply_pools'][0].update(min_count=low,max_count=high)
+            with self.subTest(low=low,high=high),self.assertRaises(ProjectError):validate(p)
+        for actor in ('missing','enemy'):
+            p=self.supply_source();p['supply_pools'][0]['targets'][0]['actor']=actor
+            with self.subTest(actor=actor),self.assertRaises(ProjectError):validate(p)
+        p=self.supply_source();p['supply_pools'].append(dict(p['supply_pools'][0],id='duplicate-targets'))
+        with self.assertRaisesRegex(ProjectError,'assigned more than once'):validate(p)
+        p=self.supply_source();p['supply_pools'][0]['targets']=[]
+        with self.assertRaisesRegex(ProjectError,'no supply slots'):validate(p)
+        options=dict(placement_radius=1,wait_percent=0,route_exits=False)
+        p=self.supply_source();result,report=generate(p,'generated',42,options)
+        self.assertNotIn('supply_selections',report)
+        self.assertTrue(all(c['kind']=='bomb' for c in result['map_programs'][0]['commands'][1:]))
+        with self.assertRaisesRegex(ProjectError,'define supply_pools'):
+            generate(source(),'generated',42,dict(options,supply_choices=True))
+
+    def test_supply_references_rename_atomically_and_reject_stale_drafts(self):
+        from editor import Document
+        from step_editor import CommandDraft
+        doc=Document(self.supply_source());before=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'map_programs','encounter')
+        draft.update(1,dict(draft.commands[1],id='first-supply'))
+        draft.metadata({'id':'renamed-encounter'});draft.apply()
+        targets=doc.project['supply_pools'][0]['targets']
+        self.assertEqual(targets[0],dict(encounter='renamed-encounter',actor='first-supply'))
+        self.assertTrue(all(t['encounter']=='renamed-encounter' for t in targets))
+        doc.undo();self.assertEqual(doc.project,before)
+        draft=CommandDraft(doc,'map_programs','encounter');draft.remove(1)
+        with self.assertRaisesRegex(ProjectError,'unknown target supply'):draft.apply()
+        self.assertEqual(doc.project,before)
+        draft=CommandDraft(doc,'map_programs','encounter');draft.update(1,dict(draft.commands[1],id='renamed'))
+        pools=copy.deepcopy(doc.project['supply_pools']);pools[0]['max_count']=3
+        doc.replace_programs(pools,'supply_pools');changed=copy.deepcopy(doc.project)
+        with self.assertRaisesRegex(ProjectError,'Supply pools changed'):draft.apply()
+        self.assertEqual(doc.project,changed)
+
     def test_typed_supply_placement_is_independent_of_enabled_kind(self):
         p=source();p['required_mechanics'].append('ex-bomb-collector')
         p['map_programs'][0]['commands'].append(dict(id='supply',op='spawn-pickup',kind='bomb',x=0,y=-150,z=1600,delay=90))

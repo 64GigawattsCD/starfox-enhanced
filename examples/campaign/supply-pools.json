@@ -1,0 +1,8 @@
+[
+  {
+    "id": "approach-supplies",
+    "min_count": 0,
+    "max_count": 1,
+    "targets": [{"encounter": "authored-path-boss", "actor": "supply-item"}]
+  }
+]

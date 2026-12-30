@@ -3,7 +3,8 @@
 This audit narrows G06 pickup work using the existing local companion and the
 previously pinned EX source. The bomb fixture establishes P1 collection and
 exposes a P2 collection failure in unmodified EX; the opt-in repair below now
-passes both collectors. No pickup randomizer option is enabled.
+passes both collectors. Seeded supply pools now select reviewed bomb/none slots
+within authored opportunity counts; other pickup types remain unexposed.
 
 ## Checked inputs
 
@@ -35,7 +36,8 @@ explicitly marks collection as untested.
 | Small health | ITEM_3 / ITEM3_ISTRAT | Shape absent; initializer unbound | Rejects missing shape binding |
 | Extra life | MYSHIP_4 / ITEM0_ISTRAT | 2 / unbound | Rejects initializer outside native table |
 
-The first three are spawn candidates, not yet approved pickup templates.
+Bomb now has a reviewed typed template and collection coverage below. Wireframe
+and laser/wing repair remain spawn candidates, not approved pickup templates.
 The unsupported entries need a different native/host adapter; bypassing the
 compiler's table checks would not make them ordinary native map spawns.
 Local receipts: pickup-binding-audit.json and pickup-compile-check.json in the
@@ -117,8 +119,8 @@ P1/P2 collection with resource effects, caps, misses, lifecycle cases, state
 restoration and replay. The ordinary two-player collection also matches across
 software/GPU rendering. Disappearance alone never proves collection. Typed
 spawn-pickup commands now expose bomb/none supply slots in the editor and compiler;
-see the [project format](CAMPAIGN-PROJECT-FORMAT.md). Seeded supply choices and
-opportunity budgets are next. Laser/wireframe policies still need separate validation before
+see the [project format](CAMPAIGN-PROJECT-FORMAT.md). Supply pools now provide
+seeded bomb/none choices and bounds on enabled slots. Laser/wireframe policies still need separate validation before
 those types can join the choices. This is not approval of arbitrary native items.
 
 ## Opt-in EX bomb collector repair

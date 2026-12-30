@@ -10,16 +10,18 @@ GENERATOR='native-variation'
 VERSION=1
 
 def validate_options(options, version=1):
-    obj(options,'placement_radius wait_percent route_exits'+(' enemy_choices' if version>=2 else ''),'generation.options')
+    obj(options,'placement_radius wait_percent route_exits'+(' enemy_choices' if version>=2 else '')
+        +(' supply_choices' if version>=4 else ''),'generation.options')
     integer(options['placement_radius'],0,512,'generation.options.placement_radius')
     integer(options['wait_percent'],0,50,'generation.options.wait_percent')
     require(type(options['route_exits']) is bool,'generation.options.route_exits','expected boolean')
     if version>=2:require(type(options['enemy_choices']) is bool,'generation.options.enemy_choices','expected boolean')
+    if version>=4:require(type(options['supply_choices']) is bool,'generation.options.supply_choices','expected boolean')
 
 def validate_metadata(metadata):
     obj(metadata,'generator version seed source_sha256 options','generation')
     require(metadata['generator']==GENERATOR,'generation.generator','unsupported generator')
-    integer(metadata['version'],1,3,'generation.version')
+    integer(metadata['version'],1,4,'generation.version')
     integer(metadata['seed'],0,2**32-1,'generation.seed')
     digest=metadata['source_sha256']
     require(type(digest) is str and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
@@ -47,8 +49,10 @@ def generate(source, campaign_id, seed, options):
     require(type(options) is dict,'generation.options','expected object')
     require(campaign_id!=source['id'],'id','use a distinct generated campaign ID to isolate saves')
     require('generation' not in source,'generation','start from the original authoring project, not an existing variation')
+    options=copy.deepcopy(options)
+    if 'supply_choices' in options:options.setdefault('enemy_choices',False)
     budgeted=options.get('enemy_choices') is True and any('max_cost' in p for p in source.get('enemy_pools',[]))
-    metadata={'generator':GENERATOR,'version':3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
+    metadata={'generator':GENERATOR,'version':4 if 'supply_choices' in options else 3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
               'source_sha256':source_digest(source),'options':copy.deepcopy(options)}
     validate_metadata(metadata)
     require(any(options.values()),'generation.options','enable at least one variation option')
@@ -87,6 +91,26 @@ def generate(source, campaign_id, seed, options):
                 if remaining is not None:selections[-1]['cost']=selected['cost']
             if remaining is not None:
                 budgets.append(dict(pool=pool['id'],maximum=pool['max_cost'],used=pool['max_cost']-remaining,targets=len(targets)))
+    supply_selections=[];supply_budgets=[]
+    if options.get('supply_choices',False):
+        from supply_pools import validate_pools
+        pools=validate_pools(result)
+        require(pools,'generation.options.supply_choices','define supply_pools before enabling supply choices')
+        encounters={p['id']:p for p in result['map_programs']}
+        for pool in sorted(pools,key=lambda p:p['id']):
+            targets=sorted(pool['targets'],key=lambda t:(t['encounter'],t['actor']))
+            count=draw(seed,['supply-pool',pool['id'],'count'],pool['min_count'],pool['max_count'])
+            order=list(range(len(targets)))
+            for index in range(len(order)-1,0,-1):
+                other=draw(seed,['supply-pool',pool['id'],'order',index],0,index)
+                order[index],order[other]=order[other],order[index]
+            enabled=set(order[:count])
+            for index,target in enumerate(targets):
+                kind='bomb' if index in enabled else 'none'
+                actor=next(c for c in encounters[target['encounter']]['commands'] if c['id']==target['actor'])
+                change(actor,'kind',kind,['map_programs',target['encounter'],target['actor']])
+                supply_selections.append(dict(pool=pool['id'],encounter=target['encounter'],actor=target['actor'],kind=kind))
+            supply_budgets.append(dict(pool=pool['id'],minimum=pool['min_count'],maximum=pool['max_count'],placed=count,slots=len(targets)))
     radius=options['placement_radius']
     if radius:
         for program in result.get('map_programs',[]):
@@ -124,6 +148,8 @@ def generate(source, campaign_id, seed, options):
             'validation':'structural only; compile and playtest before distribution'}
     if options.get('enemy_choices',False):report['enemy_selections']=selections
     if budgets:report['enemy_budgets']=budgets
+    if options.get('supply_choices',False):
+        report['supply_selections']=supply_selections;report['supply_budgets']=supply_budgets
     return result,report
 
 def write_output(output, result, report):
@@ -144,11 +170,13 @@ def main():
     parser.add_argument('--wait-percent',type=int,default=0)
     parser.add_argument('--route-exits',action='store_true')
     parser.add_argument('--enemy-choices',action='store_true')
+    parser.add_argument('--supply-choices',action='store_true')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
         options=dict(placement_radius=args.placement_radius,wait_percent=args.wait_percent,route_exits=args.route_exits)
         if args.enemy_choices:options['enemy_choices']=True
+        if args.supply_choices:options['supply_choices']=True
         result,report=generate(load(args.source),args.id,args.seed,options)
         write_output(args.output,result,report)
         print(f"Generated {args.id}: {len(report['changes'])} edits; seed {args.seed}")

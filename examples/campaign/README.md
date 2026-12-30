@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 7 combines authored actor placement, a radio line and trigger,
+Recipe version 8 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -79,8 +79,13 @@ It selects the reviewed bomb bindings and enables the EX collector adapter.
 `--supply none --id ex-bomb-supply-none` keeps the supply slot and delay in the
 editable project but emits no pickup. Do not combine --supply with --bomb-pickup;
 the latter retains the raw regression fixture. In Edit steps, choose spawn-pickup
-and set kind to bomb or none. Seeded placement already handles its X/Y coordinates;
-seeded supply selection and opportunity budgets are the next implementation.
+and set kind to bomb or none. Seeded placement handles its X/Y coordinates.
+Add `--supply-pools` alongside --supply to include the example's 0–1 bomb limit.
+In the editor, **Supply pools** loads/edits count limits and slot references.
+Enable **Choose bomb supplies within authored count limits** in Seeded variation,
+or use `--supply-choices` with variation.py. Seed 42 enables the example slot;
+seed 2 disables it. The review shows every slot and the placed count against its
+limits. Budgets count authored supply opportunities, not guaranteed inventory gains.
 
 These JSON files contain newly authored commands, not game assets. Load one with
 the editor's Authored paths / Load program file, then validate and apply. Compile

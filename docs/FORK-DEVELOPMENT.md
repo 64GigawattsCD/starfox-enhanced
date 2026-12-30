@@ -787,5 +787,34 @@ native bomb during this fixture; it correctly rejects the enabled reference pack
 Receipts: typed-supply-none.log and typed-supply-unexpected-bomb.log. Typed supply
 software/GPU runs also match all seven checkpoints, final f5ccea6e443e9ffe, with
 no checkpoint or path-dispatch errors (typed-supply-none-desktop/receipt.json).
-Tests were hidden and silent. Seeded supply choices and opportunity budgets remain the next implementation; this is not full
-pickup randomization or campaign balance acceptance.
+Tests were hidden and silent. The next milestone below adds seeded choices;
+this is not full pickup randomization or campaign balance acceptance.
+
+### Seeded supply choices and opportunity budgets
+
+Supply pools bind stable typed slot IDs and constrain enabled bombs with inclusive
+min_count/max_count limits. Selection uses seed-stable, order-independent draws
+separate from enemy, placement, timing and route choices. Bounds count authored
+opportunities, not collected inventory or a lifetime campaign cap. Revisited
+missions can present those placements again. Version-4 metadata records the option;
+saved version-1 through version-3 projects and reports still reproduce exactly.
+
+Recipe 8 --supply bomb --supply-pools produces the example source. The editor can
+import/edit pools, undo/redo them and review every selected slot and pool count
+before saving a generated copy. Renaming actors/encounters updates references
+atomically; invalid bounds, deleted targets and stale drafts reject without edits.
+The 16-test variation suite covers 64 seeds, zero/all-slot limits, reordered targets
+and independent options. All 16 baseline suites pass. The hidden UI check verifies
+pool import, undo/redo, rollback, both selection outcomes, review invalidation,
+exact compiled output and unchanged source. Receipts: supply-pools-baseline.log,
+supply-pools-compatibility.log and supply-pools-editor-receipt.json.
+
+Seed 42 enables the example bomb (941 bytes); seed 2 disables it (892 bytes).
+With campaign IDs normalized, both compile byte-identically to their previously
+tested typed references. Both generated packs clear with independent players:
+bomb collects at 559 and clears at 648, native c4f3578d1b2e38bb; none clears at
+647, native 960d440f97726263. Seed 42 software/GPU runs match all seven checkpoints,
+final 8014b1b75077d366, with zero checkpoint/path errors. Receipts:
+supply-pools-receipt.json, supply-seed-{42,2}/native.log and
+supply-seed-42/desktop/receipt.json. Tests ran hidden and silent. Other pickup
+policies, calibrated difficulty and broad campaign seed playability remain open.

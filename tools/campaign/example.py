@@ -8,7 +8,7 @@ from compile import encode
 from native import import_project, read_bundle
 from project import require, compile_patches
 
-RECIPE_VERSION=7
+RECIPE_VERSION=8
 # This recipe binds the reviewed EX layout, including its map continuation and
 # native path slot. A different layout needs an explicit recipe update.
 BASE_MANIFEST=4133128257
@@ -16,9 +16,10 @@ BASE_CRC32=3852125214
 TEMPLATES=Path(__file__).resolve().parents[2]/'examples'/'campaign'
 
 def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=False, bomb_pickup=False,
-          repair_bomb_collector=False, supply=None):
+          repair_bomb_collector=False, supply=None, supply_pools=False):
     require(supply in (None,'bomb','none'),'supply','choose bomb or none')
     require(not (bomb_pickup and supply is not None),'supply','choose the raw regression pickup or typed supply, not both')
+    require(not supply_pools or supply is not None,'supply_pools','add --supply bomb or none before adding supply pools')
     require(boss in ('single','paired','paired-series'),'boss','choose single, paired or paired-series')
     image,symbols,manifest=read_bundle(bundle,'ex')
     import zlib
@@ -79,12 +80,13 @@ def build(bundle, campaign_id='ex-authoring-stage', boss='single', enemy_pools=F
         commands.insert(at,command)
     if repair_bomb_collector or supply is not None:project['required_mechanics'].append('ex-bomb-collector')
     if enemy_pools:project['enemy_pools']=template('enemy-pools.json')
+    if supply_pools:project['supply_pools']=template('supply-pools.json')
     project['dialogue']=[{'id':'formation-check','table':'MESSAGES','index':1,'text':'STAY TOGETHER!'}]
     require(project['missions'][0]['records']==source_records,'example','imported records changed')
     require(not compile_patches(project,allow_programs=True),'example','unexpected imported-field edits')
     packed=encode(project,image,manifest,symbols)
     report={'recipe':'authored-coop-stage','recipe_version':RECIPE_VERSION,'boss':boss,
-            'bomb_pickup':bomb_pickup,'repair_bomb_collector':repair_bomb_collector or supply is not None,'supply':supply,
+            'bomb_pickup':bomb_pickup,'repair_bomb_collector':repair_bomb_collector or supply is not None,'supply':supply,'supply_pools':supply_pools,
             'campaign':campaign_id,'base':project['base'],'template_sha256':hashes,
             'pack_bytes':len(packed),'pack_sha256':hashlib.sha256(packed).hexdigest(),
             'imported_records':len(source_records),'imported_field_patches':0,
@@ -103,10 +105,11 @@ def main():
     parser.add_argument('--bomb-pickup',action='store_true',help='Insert the bomb collection regression fixture')
     parser.add_argument('--repair-bomb-collector',action='store_true',help='Opt into the pinned EX P2 bomb lookup repair')
     parser.add_argument('--supply',choices=('bomb','none'),help='Add a typed supply slot with the reviewed EX collector adapter')
+    parser.add_argument('--supply-pools',action='store_true',help='Add the example supply count limits for seeded selection')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
-        project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup,args.repair_bomb_collector,args.supply)
+        project,packed,report=build(args.bundle,args.id,args.boss,args.enemy_pools,args.bomb_pickup,args.repair_bomb_collector,args.supply,args.supply_pools)
         args.output.mkdir(parents=True,exist_ok=False)
         (args.output/'project.json').write_text(json.dumps(project,indent=2)+'\n',encoding='utf-8')
         (args.output/'campaign.sfcp').write_bytes(packed)

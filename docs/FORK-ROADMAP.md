@@ -137,9 +137,11 @@ actual removal, P1 collection and boss completion, including a reused-slot guard
 and a negative removal assertion. Typed bomb/none supply slots now compile and
 edit with automatic collector dependencies and undo. The enabled slot reproduces
 the verified pack; the disabled slot clears on software/GPU. Seeded placement
-supports their coordinates, while seeded supply choices and opportunity budgets
-remain to implement. Other pickup policies and campaign resource balance remain
-open, and no pickup-selection randomizer option is exposed yet.
+supports their coordinates. Supply pools now select bomb/none slots within
+author-defined count bounds, with CLI/editor controls, stable references and
+review reports. Generated enabled/disabled examples clear; the enabled example
+also matches software/GPU. Other pickup types, calibrated campaign resource
+balance and broader generated-campaign playability remain open.
 
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.

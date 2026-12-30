@@ -217,8 +217,8 @@ a typed supply draft or importing an encounter containing one adds the collector
 dependency in the same undo transaction. The property inspector also edits kind.
 Unknown kinds roll back without changing the document. Edit steps opens on the
 selected command. Existing seeded placement varies supply X/Y with stable IDs,
-independently of whether its kind is bomb or none. Seeded supply selection and
-resource-opportunity budgets are not yet implemented.
+independently of whether its kind is bomb or none. Supply choice pools below add
+seeded selection and bounded counts of enabled slots.
 
 ### Structured command drafts
 
@@ -760,3 +760,51 @@ example stage. The patrol pool allows 3 total cost for two targets: standard cos
 one standard patrol. The interceptor pool uses two cost-1 actors with a cap of 2.
 Compile and playtest to calibrate these estimates. Timing variation, scenery,
 boss pressure and co-op resource balance need separate difficulty assessment.
+
+### Supply choice pools and opportunity limits
+
+Optional project `supply_pools` defines an array of pools, each with a stable id,
+min_count, max_count and targets. Each target has encounter/actor IDs and must
+resolve to a typed spawn-pickup command. A slot can belong to only one target
+across all supply pools. Pools contain 1–512 targets, with integer bounds
+0 <= min_count <= max_count <= target count. Empty, duplicate, unknown and
+non-supply targets fail validation. Equal bounds force an exact count, including
+zero or all slots. A project can contain up to 128 supply pools.
+
+```json
+{"id":"approach-supplies","min_count":0,"max_count":1,
+ "targets":[{"encounter":"authored-path-boss","actor":"supply-item"}]}
+```
+
+Enable `--supply-choices` or its Seeded variation checkbox. For each pool the
+generator draws a count within the bounds, sorts targets by encounter/actor ID,
+then deterministically shuffles their indices and enables that many slots.
+Selected slots become bomb; others become none. IDs, coordinates, travel delays
+and command order stay intact. The existing placement option independently
+adjusts X/Y. Reordering pool/target arrays does not change the choices, and
+enemy, timing, placement and route options use independent choice keys.
+
+Count limits apply when generating, not to an untouched authoring source with
+the option off. They bound enabled authored slots, including slots across several
+encounters if the author binds them together. Revisiting a mission uses its same
+placed slots again; this is not a campaign-wide lifetime supply cap. Collection
+is not guaranteed, and shared rewards, caps and inactive-player counters remain
+native behavior described in the pickup audit. These are opportunity counts,
+not a difficulty calibration or guaranteed bomb inventory.
+
+Supply options use generation metadata version 4. Options include supply_choices
+and enemy_choices booleans; omitted enemy_choices is normalized to false for a
+supply-only request. The version-1 draw algorithm remains unchanged, with separate
+supply-pool count/order keys. Version 1–3 projects and reports reproduce unchanged.
+The report adds supply_selections (pool/encounter/actor/kind) and supply_budgets
+(pool/minimum/maximum/placed/slots). Pool definitions remain editable in the output;
+compilation emits only the selected native content, with no new pack format.
+
+**Supply pools** loads examples/campaign/supply-pools.json or edits the array with
+validation and undo. Actor/encounter renames update references atomically; deleting
+a referenced slot requires repairing its pool first. Stale drafts cannot overwrite
+pool changes. Seeded variation displays every selected kind and count against
+its limits. Changing settings invalidates the review and save action. Saving
+creates a separate project/report and leaves the open authoring source unchanged.
+Recipe 8 --supply bomb --supply-pools supplies the reviewed example. Other pickup
+types and broader campaign balance/playability remain outside this adapter.

@@ -61,6 +61,8 @@ def validate(project):
         keys += ' generation'
     if 'enemy_pools' in project:
         keys += ' enemy_pools'
+    if 'supply_pools' in project:
+        keys += ' supply_pools'
     obj(project, keys, "project")
     if 'generation' in project:
         from variation import validate_metadata
@@ -243,6 +245,9 @@ def validate(project):
                         command['id'],'branch continuation must follow the authored prefix in the same native map bank')
     if 'enemy_pools' in project:
         from enemy_pools import validate_pools
+        validate_pools(project)
+    if 'supply_pools' in project:
+        from supply_pools import validate_pools
         validate_pools(project)
     return project
 
