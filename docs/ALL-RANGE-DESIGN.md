@@ -40,9 +40,9 @@ An inactive pilot stays frozen. A disconnected active pilot cruises neutrally;
 session pause remains available to the owner. The desktop adapter supplies
 keyboard fallback, while sentry combat supplies death and respawn rules below.
 
-State restoration validates all pilots before committing. No binary save format
-is defined here: the arena adapter must add a versioned, bounded save section
-and reject incompatible configuration/content. Raw structs are not save data.
+State restoration validates all pilots before committing. The desktop now has
+a [versioned bounded checkpoint format](ARENA-SAVE-FORMAT.md), with mode, rules
+and content checks. Campaign ownership and save integration remain separate work.
 
 ## Implemented view foundation
 
@@ -134,8 +134,12 @@ Presentation defaults to 60 FPS (`--fps 20..480`); simulation stays at 20 Hz.
 `--record FILE` writes tick-indexed button masks. `--replay FILE` accepts only
 the `ALL_RANGE_V1` recording identity and matching asset manifest. The replay
 defines the finite tick count unless `--ticks` requests a shorter prefix.
-Existing recording and capture files are not overwritten. There is no save-file
-format yet; recordings reproduce input from the standard initial arena state.
+Existing recording and capture files are not overwritten. Recordings reproduce
+input from the standard initial arena state; `--load FILE` can resume using the
+same full replay, skipping its already-consumed prefix. `--ticks` is an absolute
+ending tick. Loaded sessions cannot record. `--save NEW_FILE` writes a versioned
+checkpoint on normal exit; live loads begin paused. See the
+[checkpoint contract](ARENA-SAVE-FORMAT.md) for compatibility and validation.
 Recording ends after 100,000 ticks to stay within the replay format's limit.
 
 ## Sentry combat prototype
@@ -165,7 +169,8 @@ state while keeping controller slots. Recordings remain single-attempt streams.
 
 Combat snapshots include owned shots, timers, damage contributions, health and
 the flight state. Restoration validates ranges and outcome/accounting consistency
-before committing. This is an in-memory snapshot API, not persistent saves.
+before committing. The desktop checkpoint codec serializes these fields
+explicitly and reuses that validation before restoring them.
 Combat recordings use `ALL_RANGE_BOSS_V1`; flight-only `ALL_RANGE_V1` recordings
 remain unchanged and cannot silently enter the other mode.
 

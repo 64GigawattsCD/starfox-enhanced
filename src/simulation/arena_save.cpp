@@ -1,0 +1,127 @@
+#include "starfox/simulation/arena_save.hpp"
+#include <algorithm>
+#include <bit>
+#include <limits>
+#include <stdexcept>
+#include <type_traits>
+
+namespace starfox::simulation {
+namespace {
+constexpr std::array<std::uint8_t,8> magic{'S','F','E','A','R','E','N','A'};
+constexpr std::uint16_t version=1;
+constexpr std::uint32_t rules=1; // Bump when encounter/flight tuning or semantics change.
+struct Writer {
+    std::vector<std::uint8_t> bytes;
+    void word(std::uint64_t value,unsigned width) {
+        for(unsigned i=0;i<width;++i) bytes.push_back(static_cast<std::uint8_t>(value>>(i*8)));
+    }
+};
+struct Reader {
+    std::span<const std::uint8_t> bytes;
+    std::size_t offset{};
+    std::uint64_t word(unsigned width) {
+        if(width>bytes.size()-offset) throw std::invalid_argument("truncated arena save");
+        std::uint64_t value{};
+        for(unsigned i=0;i<width;++i) value|=std::uint64_t{bytes[offset++]}<<(i*8);
+        return value;
+    }
+    std::int32_t signed32() {return std::bit_cast<std::int32_t>(static_cast<std::uint32_t>(word(4)));}
+    std::int16_t signed16() {return std::bit_cast<std::int16_t>(static_cast<std::uint16_t>(word(2)));}
+    bool flag() {const auto value=word(1);if(value>1) throw std::invalid_argument("invalid arena save flag");return value!=0;}
+};
+// Accidental-corruption detection only; saves are not authenticated.
+std::uint64_t checksum(std::span<const std::uint8_t> bytes) {
+    std::uint64_t value=14695981039346656037ULL;
+    for(auto byte:bytes) {value^=byte;value*=1099511628211ULL;}
+    return value;
+}
+void validate(const ArenaSavedState& state) {
+    const auto ticks=std::visit([](const auto& value) -> std::uint64_t {
+        if constexpr(std::is_same_v<std::decay_t<decltype(value)>,AllRangeState>) return value.ticks;
+        else return value.flight.ticks;
+    },state);
+    if(ticks>std::numeric_limits<std::uint64_t>::max()-100000)
+        throw std::invalid_argument("arena save tick counter exhausted");
+    if(const auto* combat=std::get_if<ArenaCombatState>(&state)) ArenaCombat{}.restore(*combat);
+    else AllRangeFlight{}.restore(std::get<AllRangeState>(state));
+}
+void write_flight(Writer& out,const AllRangeState& state) {
+    out.word(state.ticks,8);
+    for(const auto& pilot:state.pilots) {
+        for(auto value:pilot.position) out.word(static_cast<std::uint32_t>(value),4);
+        out.word(pilot.yaw,2);out.word(static_cast<std::uint16_t>(pilot.pitch),2);
+        out.word(static_cast<std::uint16_t>(pilot.bank),2);out.word(static_cast<std::uint32_t>(pilot.speed),4);
+        out.word(pilot.boost_energy,1);out.word(pilot.active,1);
+    }
+}
+AllRangeState read_flight(Reader& in) {
+    AllRangeState state;state.ticks=in.word(8);
+    for(auto& pilot:state.pilots) {
+        for(auto& value:pilot.position) value=in.signed32();
+        pilot.yaw=static_cast<std::uint16_t>(in.word(2));pilot.pitch=in.signed16();pilot.bank=in.signed16();
+        pilot.speed=in.signed32();pilot.boost_energy=static_cast<std::uint8_t>(in.word(1));pilot.active=in.flag();
+    }
+    return state;
+}
+}
+std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::uint32_t manifest) {
+    validate(state);
+    Writer payload;
+    const auto* combat=std::get_if<ArenaCombatState>(&state);
+    write_flight(payload,combat?combat->flight:std::get<AllRangeState>(state));
+    if(combat) {
+        for(unsigned p=0;p<2;++p) {
+            payload.word(combat->health[p],2);payload.word(combat->invulnerability[p],2);
+            payload.word(combat->respawn[p],2);payload.word(combat->fire_delay[p],2);
+            payload.word(combat->reserves[p],1);payload.word(combat->damage_dealt[p],4);
+            payload.word(combat->damage_received[p],4);payload.word(combat->shots_fired[p],4);
+        }
+        payload.word(combat->boss_health,2);payload.word(combat->boss_delay,2);payload.word(combat->boss_target,1);
+        payload.word(combat->clear_tick,8);payload.word(combat->lost,1);
+        for(const auto& shot:combat->shots) {
+            for(auto value:shot.position) payload.word(static_cast<std::uint32_t>(value),4);
+            for(auto value:shot.velocity) payload.word(static_cast<std::uint32_t>(value),4);
+            payload.word(shot.life,2);payload.word(shot.owner,1);
+        }
+    }
+    Writer out;out.bytes.assign(magic.begin(),magic.end());
+    out.word(version,2);out.word(combat?1:0,2);out.word(rules,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
+    out.bytes.insert(out.bytes.end(),payload.bytes.begin(),payload.bytes.end());
+    out.word(checksum(out.bytes),8);
+    if(out.bytes.size()>arena_save_limit) throw std::length_error("arena save exceeds bound");
+    return out.bytes;
+}
+ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint32_t manifest,bool boss) {
+    if(bytes.size()<32 || bytes.size()>arena_save_limit || !std::equal(magic.begin(),magic.end(),bytes.begin()))
+        throw std::invalid_argument("invalid arena save header or size");
+    Reader header{bytes,8};
+    if(header.word(2)!=version || header.word(2)!=(boss?1U:0U) || header.word(4)!=rules || header.word(4)!=manifest)
+        throw std::invalid_argument("arena save version, mode, rules or content mismatch");
+    const auto length=header.word(4);
+    if(length!=bytes.size()-32) throw std::invalid_argument("arena save length mismatch");
+    Reader trailer{bytes.last(8)};
+    if(trailer.word(8)!=checksum(bytes.first(bytes.size()-8))) throw std::invalid_argument("arena save checksum mismatch");
+    Reader in{bytes.subspan(24,static_cast<std::size_t>(length))};
+    const auto flight=read_flight(in);
+    ArenaSavedState result=flight;
+    if(boss) {
+        ArenaCombatState combat;combat.flight=flight;
+        for(unsigned p=0;p<2;++p) {
+            combat.health[p]=static_cast<std::uint16_t>(in.word(2));combat.invulnerability[p]=static_cast<std::uint16_t>(in.word(2));
+            combat.respawn[p]=static_cast<std::uint16_t>(in.word(2));combat.fire_delay[p]=static_cast<std::uint16_t>(in.word(2));
+            combat.reserves[p]=static_cast<std::uint8_t>(in.word(1));combat.damage_dealt[p]=static_cast<std::uint32_t>(in.word(4));
+            combat.damage_received[p]=static_cast<std::uint32_t>(in.word(4));combat.shots_fired[p]=static_cast<std::uint32_t>(in.word(4));
+        }
+        combat.boss_health=static_cast<std::uint16_t>(in.word(2));combat.boss_delay=static_cast<std::uint16_t>(in.word(2));
+        combat.boss_target=static_cast<std::uint8_t>(in.word(1));combat.clear_tick=in.word(8);combat.lost=in.flag();
+        for(auto& shot:combat.shots) {
+            for(auto& value:shot.position) value=in.signed32();
+            for(auto& value:shot.velocity) value=in.signed32();
+            shot.life=static_cast<std::uint16_t>(in.word(2));shot.owner=static_cast<std::uint8_t>(in.word(1));
+        }
+        result=combat;
+    }
+    if(in.offset!=in.bytes.size()) throw std::invalid_argument("trailing arena save payload");
+    validate(result);return result;
+}
+} // namespace starfox::simulation

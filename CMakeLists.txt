@@ -324,6 +324,7 @@ add_library(starfox_core
     src/simulation/math.cpp
     src/simulation/all_range.cpp
     src/simulation/arena_combat.cpp
+    src/simulation/arena_save.cpp
     src/simulation/dust_system.cpp
     src/simulation/game_simulation.cpp
     src/simulation/game_state.cpp
@@ -2158,6 +2159,9 @@ if(STARFOX_BUILD_TESTS)
     add_executable(starfox_coop_replay_tests tests/coop_replay_tests.cpp)
     add_executable(starfox_all_range_tests tests/all_range_tests.cpp)
     add_executable(starfox_arena_combat_tests tests/arena_combat_tests.cpp)
+    add_executable(starfox_arena_save_tests tests/arena_save_tests.cpp)
+    target_link_libraries(starfox_arena_save_tests PRIVATE starfox_core)
+    add_test(NAME starfox_arena_save_tests COMMAND starfox_arena_save_tests)
     target_link_libraries(starfox_arena_combat_tests PRIVATE starfox_core)
     add_test(NAME starfox_arena_combat_tests COMMAND starfox_arena_combat_tests)
     add_executable(starfox_all_range_view_tests tests/all_range_view_tests.cpp)

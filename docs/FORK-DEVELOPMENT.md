@@ -112,6 +112,20 @@ require an explicit GPU-selection log; errors do not silently use software.
 pause/stalls and recording/replay, retaining software state `6262e0fbb89f48e4`
 and the identical final capture at all three tested presentation rates.
 
+The arena now supports `--save NEW_FILE` and `--load FILE`, using the
+[versioned arena checkpoint format](ARENA-SAVE-FORMAT.md). Full game build and
+all 20 baseline suites pass (`arena-save-runtime-build.log`,
+`arena-save-baseline.log`). `arena-save/receipt.json` records hidden/silent
+uninterrupted versus resumed comparisons: a tick-30 mid-fight save reaches
+`b5541965a5a50967`; P1's tick-220 and P2's tick-250 respawn-countdown saves
+reach `6ceb41e50a5283fe` and `d3270eb9857af641`; flight reaches
+`c0b34d1ee155097`. Resumed runs use 120 FPS, pause and stalls, and each final
+capture exactly matches its uninterrupted run. Existing-file, wrong-mode,
+past-end, loaded-recording, truncated, corrupt and wrong-manifest cases reject.
+This establishes desktop arena persistence, not campaign-owned saves or a save
+menu. Live loads begin paused and retain no controller assignment or pending
+input. Existing Original/EX saves and replay formats are unchanged.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

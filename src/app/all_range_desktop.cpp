@@ -12,6 +12,7 @@
 #endif
 #include "starfox/timing/fixed_step.hpp"
 #include "starfox/simulation/arena_combat.hpp"
+#include "starfox/simulation/arena_save.hpp"
 #include <SDL3/SDL.h>
 
 #include <charconv>
@@ -24,7 +25,7 @@
 namespace starfox::app {
 namespace {
 struct Options {
-    std::filesystem::path assets, replay, record, capture, lifecycle_captures;
+    std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{};
     bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{};
 };
@@ -39,7 +40,7 @@ Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
         "[--boss --require-clear] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
-        "[--retry-on-clear] [--fps 20..480] [--capture FILE.bmp] [--stalls] [--pause-at-frame N --pause-frames N]");
+        "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
         const std::string_view option=argv[index];
@@ -59,6 +60,8 @@ Options parse(int argc,char** argv) {
             else if (option=="--replay") options.replay=value;
             else if (option=="--record") options.record=value;
             else if (option=="--capture") options.capture=value;
+            else if (option=="--save") options.save=value;
+            else if (option=="--load") options.load=value;
             else if (option=="--lifecycle-captures") options.lifecycle_captures=value;
             else if (option=="--require-respawn") options.require_respawn=number(value,1,3);
             else throw std::invalid_argument("unknown arena option: "+std::string(option));
@@ -66,6 +69,8 @@ Options parse(int argc,char** argv) {
     }
     if (!options.replay.empty() && !options.record.empty())
         throw std::invalid_argument("arena replay and recording are mutually exclusive");
+    if(!options.load.empty() && (!options.record.empty() || options.retry_on_clear))
+        throw std::invalid_argument("loaded arena sessions cannot record or run automatic retry checks");
     if(options.require_clear && !options.boss) throw std::invalid_argument("arena clear check requires --boss");
     if((options.require_respawn || !options.lifecycle_captures.empty() || options.retry_on_clear)
         && (!options.boss || (!options.ticks && options.replay.empty())))
@@ -200,6 +205,25 @@ int run_all_range_desktop(int argc,char** argv) try {
         if(!options.ticks) options.ticks=static_cast<unsigned>(replay.size());
         if(options.ticks>replay.size()) throw std::invalid_argument("arena replay too short");
     }
+    simulation::AllRangeFlight flight;
+    auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
+    simulation::ArenaCombat combat;
+    const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
+    if(!options.load.empty()) {
+        if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
+            throw std::invalid_argument("arena save exceeds size bound");
+        std::ifstream saved(options.load,std::ios::binary);
+        if(!saved) throw std::runtime_error("cannot open arena save");
+        const std::vector<std::uint8_t> saved_bytes{std::istreambuf_iterator<char>(saved),{}};
+        const auto restored=simulation::decode_arena_save(saved_bytes,manifest,options.boss);
+        if(options.boss) combat.restore(std::get<simulation::ArenaCombatState>(restored));
+        else flight.restore(std::get<simulation::AllRangeState>(restored));
+        if(options.ticks && current().ticks>=options.ticks)
+            throw std::invalid_argument("arena end tick must follow loaded tick");
+        std::cout<<"arena_loaded tick="<<current().ticks<<'\n';
+    }
+    if(!options.save.empty() && std::filesystem::exists(options.save))
+        throw std::invalid_argument("arena save destination already exists");
     std::ofstream recording;
     if(!options.record.empty()) {
         if(std::filesystem::exists(options.record)) throw std::invalid_argument("arena recording already exists");
@@ -234,14 +258,10 @@ int run_all_range_desktop(int argc,char** argv) try {
     check(surface.texture!=nullptr);check(SDL_SetTextureScaleMode(surface.texture,SDL_SCALEMODE_NEAREST));
     int count{};auto* ids=SDL_GetGamepads(&count);
     for(int i=0;i<count;++i) surface.add(ids[i]);SDL_free(ids);
-    simulation::AllRangeFlight flight;
-    auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
-    simulation::ArenaCombat combat;
-    const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     timing::FixedStepClock clock;
     render::Framebuffer split(448,192);
     std::vector<std::uint8_t> rgba;
-    bool running=true,paused=false;
+    bool running=true,paused=!options.load.empty() && !options.ticks;
     unsigned frame{},paused_frames{},retries{};
     std::array<unsigned,2> downs{},respawns{};
     std::array<bool,4> pending_capture{},captured{};
@@ -374,6 +394,15 @@ int run_all_range_desktop(int argc,char** argv) try {
         }
     }
     if(recording.is_open()) {recording.flush();if(!recording) throw std::runtime_error("arena recording write failed");}
+    if(!options.save.empty()) {
+        const simulation::ArenaSavedState state=options.boss?simulation::ArenaSavedState{combat.state()}:simulation::ArenaSavedState{flight.state()};
+        const auto saved=simulation::encode_arena_save(state,manifest);
+        std::ofstream output(options.save,std::ios::binary);
+        if(!output) throw std::runtime_error("cannot create arena save");
+        output.write(reinterpret_cast<const char*>(saved.data()),static_cast<std::streamsize>(saved.size()));
+        output.flush();if(!output) throw std::runtime_error("arena save write failed");
+        std::cout<<"arena_saved tick="<<current().ticks<<" bytes="<<saved.size()<<'\n';
+    }
     if(!options.capture.empty()) render::write_bmp(split,options.capture);
     std::cout<<"arena_ticks="<<current().ticks<<" frames="<<frame<<" paused_frames="<<paused_frames
         <<" checksum="<<std::hex<<state_hash(current(),options.boss?&combat.state():nullptr)<<std::dec
