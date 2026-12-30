@@ -1370,3 +1370,11 @@ matching checkpoints and final a7a80ebaebf45643, in
 arena-interpolation-campaign/receipt.json. Build/test logs use the
 arena-interpolation prefix. This does not add transformation morphing,
 uncapped presentation or human handling acceptance.
+
+The bounded walker-gpu-lifecycle/receipt.json now verifies both natural walker
+deaths and returns to flight through GPU geometry on raised terrain at 30 FPS.
+P1 goes down/respawns at ticks 375/435, P2 at 395/455, with the partner active.
+Final 600-tick state, save and image match the prior software terrain runs
+exactly: 59d53b497b383eca and ad386f68cabedfba. Both down/respawn capture pairs
+were inspected. This reuses the interpolation build and existing input streams;
+no additional rebuild was needed. Physical-controller acceptance remains open.

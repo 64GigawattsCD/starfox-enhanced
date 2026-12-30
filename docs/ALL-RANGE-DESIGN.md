@@ -168,8 +168,9 @@ The torso stays level, legs swing and lift during forward/reverse movement, and
 the gun barrel follows the weapon's vertical aim. P1 uses blue accents and P2
 green. Geometry is derived from the saved tick, speed and aim without a separate
 animation clock, so pause and checkpoint continuation retain the same pose.
-Idle pilots stop stepping. Terrain height/collision, smooth pose interpolation,
-turn-in-place animation and visual transformation morphing remain open. This is new
+Idle pilots stop stepping. Terrain height/collision and smooth pose interpolation
+are now integrated as described below. Turn-in-place animation and visual
+transformation morphing remain open. This is new
 prototype tuning inspired by the requested mechanic, not an SF2 physics port.
 The standalone bindings above and arena campaign SNES A input select transform.
 Native rail missions retain their existing A-button behavior. Checkpoints retain
@@ -191,8 +192,12 @@ at ticks 379/399 preserve the disabled walker and live partner, and resume to
 identical final events, state and image at tick 600. P1 also matches at 120 FPS
 with pause/stalls. Core tests verify no disabled-pilot movement during the whole
 death delay and exact restored continuation for either slot. These receipts
-cover software rendering; GPU walker respawn and physical handling are separate
-acceptance checks.
+cover software rendering. The later walker-gpu-lifecycle/receipt.json checks
+both natural deaths/respawns on raised terrain through GPU geometry at 30 FPS.
+P1 goes down/returns at 375/435 and P2 at 395/455; both final saves and images
+match the software terrain receipts exactly. Captures show the partner active
+through each death and return to flight. Physical handling remains a separate
+acceptance check.
 
 ## Sentry combat prototype
 

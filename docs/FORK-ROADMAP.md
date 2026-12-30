@@ -150,8 +150,10 @@ campaign saves. A native-to-terrain-walker route clears through the runtime.
 Arena presentation now interpolates pilots, walker geometry and continuing shots
 without changing simulation/save data. Fractional frames match across software/GPU,
 30/60/120/240 FPS, pause/stalls and checkpoint resume; terrain and campaign traces
-retain their previous results. Transformation morphing, GPU walker respawn and
-physical handling acceptance remain open.
+retain their previous results. GPU geometry now also passes both natural walker
+deaths/respawns on raised terrain, with matching software final saves and images.
+Transformation morphing, turn-in-place animation and physical handling acceptance
+remain open.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless
