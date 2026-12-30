@@ -908,3 +908,19 @@ Both miss cases clear and match stalled replay. A single-pickup negative fails
 the repeat requirement after boss completion. All 16 baseline suites and prior
 pack compatibility checks pass. Tests stayed hidden and silent. See the
 [pickup audit](PICKUP-ADAPTER-AUDIT.md) for receipts and the next P2 lifecycle gate.
+
+
+### Upgrade lifecycle and typed supply policy
+
+P1 laser/wireframe collection now passes during P2's native death delay and after
+final removal. All four cases clear and match 120-FPS stalled replay. Wireframe
+preserves the dead P2's shield/model state; laser retains native shared progression.
+The probe verifies no premature revival or ghost player, plus exact save/restore.
+Its generated pickup steering now accounts for the solo-control transition after
+removal. All 16 baseline suites pass; tests were hidden and silent.
+
+The [pickup audit](PICKUP-ADAPTER-AUDIT.md) records the accepted native supply policy.
+The next implementation step is typed laser/wireframe compilation, automatic
+identity-adapter dependency in both editors, and reproducible supply-pool choices.
+Natural damage variation and nondefault-weapon tuning remain documented limits,
+not a reason to repeat the completed pickup matrix.

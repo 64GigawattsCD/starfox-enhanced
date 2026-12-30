@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--wireframe-repeat] [--laser-progression] [--laser-wing-repair-at TICK] [--pickup-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--wireframe-repeat] [--laser-progression] [--laser-wing-repair-at TICK] [--pickup-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--p2-knockout-at TICK ...] [--p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -79,8 +79,8 @@ int main(int argc, char** argv) try {
                 throw std::runtime_error("Upgrade pickup must be laser or wireframe");
         }
         else if(option=="--bomb-alternate-ship") bomb_alternate_ship=true;
-        else if(option=="--bomb-p2-removed") bomb_p2_expect_removed=true;
-        else if(option=="--bomb-p2-knockout-at" && index+1<argc) {
+        else if((option=="--bomb-p2-removed" || option=="--p2-removed")) bomb_p2_expect_removed=true;
+        else if((option=="--bomb-p2-knockout-at" || option=="--p2-knockout-at") && index+1<argc) {
             const std::string value=argv[++index];
             if(value.empty() || value.find_first_not_of("0123456789")!=std::string::npos)
                 throw std::runtime_error("P2 knockout tick must be an unsigned integer");
@@ -137,8 +137,11 @@ int main(int argc, char** argv) try {
         || bomb_outcome!="collect" || bomb_alternate_ship || !bomb_p2_knockout_ticks.empty() || bomb_p2_expect_removed))
         throw std::runtime_error("Wireframe sequence requires P2 bomb/laser collection without bomb-specific setup");
     if(!upgrade_pickup.empty() && (!bomb_pickup_player || (bomb_outcome!="collect" && bomb_outcome!="miss")
-        || bomb_alternate_ship || !bomb_p2_knockout_ticks.empty() || bomb_p2_expect_removed))
-        throw std::runtime_error("Upgrade observation requires a pickup player and no bomb-specific setup/outcome");
+        || bomb_alternate_ship))
+        throw std::runtime_error("Upgrade observation requires a pickup player, collect/miss outcome and the normal ship");
+    if(!upgrade_pickup.empty() && !bomb_p2_knockout_ticks.empty()
+        && (bomb_outcome!="collect" || laser_progression || laser_wing_fault_tick || wireframe_repeat || check_wireframe_shields))
+        throw std::runtime_error("Upgrade lifecycle checks require single collection without progression or shield branches");
     if(bomb_outcome=="miss" && (laser_progression || laser_wing_fault_tick || wireframe_repeat || check_wireframe_shields))
         throw std::runtime_error("Miss checks require a single pickup without collection-only setup");
     if(bomb_outcome!="collect" && !bomb_pickup_player)
@@ -600,6 +603,8 @@ int main(int argc, char** argv) try {
             std::array<std::array<int,3>,2> pickup_deltas{};
             int pickup_step_z{};
             std::array<unsigned,6> upgrade_before{};
+            const auto pickup_p2_dead_before=byte("PTWODEAD");
+            const auto pickup_p2_hits_before=byte("PTWONUMHITS");
             bool repair_present_before{};
             if(laser_wing_fault_tick && !wing_repair_started)
                 for(const auto handle:game->objects().active_handles()) {
@@ -640,8 +645,10 @@ int main(int argc, char** argv) try {
                             const int predicted_y=ship.world_y+(pickup_position_known[player]?(ship.world_y-pickup_previous_positions[player][1])*4:0);
                             if(predicted_x<target_x-12) held[player]|=starfox::input::right;
                             if(predicted_x>target_x+12) held[player]|=starfox::input::left;
-                            if(predicted_y<item.world_y-12) held[player]|=starfox::input::down;
-                            if(predicted_y>item.world_y+12) held[player]|=starfox::input::up;
+                            const auto toward_positive_y=player==0 && bomb_p2_removed?starfox::input::up:starfox::input::down;
+                            const auto toward_negative_y=player==0 && bomb_p2_removed?starfox::input::down:starfox::input::up;
+                            if(predicted_y<item.world_y-12) held[player]|=toward_positive_y;
+                            if(predicted_y>item.world_y+12) held[player]|=toward_negative_y;
                         }
                         pickup_previous_positions[player]={ship.world_x,ship.world_y};pickup_position_known[player]=true;
                         if(ticks%20==0) std::cerr<<"pickup-approach tick="<<ticks<<" player="<<player+1
@@ -783,11 +790,16 @@ int main(int argc, char** argv) try {
                 const bool wire_before=wireframe_repeat && wireframe_collections==1
                     ? (upgrade_before[0]&wire_mask) && (upgrade_before[2]&wire_two_mask)
                     : !(upgrade_before[0]&wire_mask) && !(upgrade_before[2]&wire_two_mask);
-                const bool wire_reward=wire_before && (after[0]&wire_mask) && (after[2]&wire_two_mask)
-                    && after[3]==1 && after[4]==1 && !byte("PNUMHITS") && !byte("PTWONUMHITS");
+                const bool wire_p2_reward=pickup_p2_dead_before==1
+                    ? after[2]==upgrade_before[2] && after[4]==upgrade_before[4] && byte("PTWONUMHITS")==pickup_p2_hits_before
+                    : (after[2]&wire_two_mask) && after[4]==1 && !byte("PTWONUMHITS");
+                const bool wire_reward=wire_before && (after[0]&wire_mask) && after[3]==1
+                    && !byte("PNUMHITS") && wire_p2_reward;
                 const auto upgrade_p2=second_player();
-                const bool wire_model=game->objects().is_active(upgrade_p2)
-                    && game->objects().at(upgrade_p2).shape==address("WIREPLAYERTWO");
+                const bool wire_model=pickup_p2_dead_before==1
+                    ? (!upgrade_p2 || (!game->objects().at(upgrade_p2).health
+                        && game->objects().at(upgrade_p2).shape==before_objects[1].shape))
+                    : game->objects().is_active(upgrade_p2) && game->objects().at(upgrade_p2).shape==address("WIREPLAYERTWO");
                 if(item_changed) {
                     std::cerr<<"upgrade-transition kind="<<current_upgrade<<" tick="<<ticks+1<<" before=";
                     for(const auto value:upgrade_before) std::cerr<<value<<',';
@@ -818,6 +830,17 @@ int main(int argc, char** argv) try {
                     }
                     if(!pickup_near[bomb_pickup_player-1] || pickup_near[2-bomb_pickup_player])
                         throw std::runtime_error("Upgrade reward without isolated intended collector contact");
+                    if(!upgrade_pickup.empty() && bomb_p2_knockouts) {
+                        const auto p2=second_player();
+                        if(bomb_p2_expect_removed) {
+                            if(!bomb_p2_removed || p2 || byte("LIVESTWO"))
+                                throw std::runtime_error("Upgrade occurred before P2 removal or resurrected P2");
+                        } else if(!bomb_p2_dead_seen || bomb_p2_revived || !byte("PTWODEAD")
+                            || !game->objects().is_active(p2) || game->objects().at(p2).health)
+                            throw std::runtime_error("Upgrade did not preserve the native P2 death delay");
+                        std::cerr<<"upgrade-p2-lifecycle kind="<<upgrade_pickup<<" removed="<<bomb_p2_expect_removed
+                            <<" dead="<<unsigned(byte("PTWODEAD"))<<" p2-flags="<<after[2]<<" p2-shield="<<after[4]<<'\n';
+                    }
                     bomb_verified=true;
                     const auto saved=game->save_state();game=game->restored_state(saved);
                     if(game->save_state()!=saved) throw std::runtime_error("Post-upgrade state round-trip mismatch");

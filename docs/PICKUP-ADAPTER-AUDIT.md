@@ -647,3 +647,63 @@ upgrade-outcomes-batch.log, upgrade-outcomes-baseline.log and
 upgrade-compile-receipt.json. The repeated fixture is 1303 bytes with 16 patches.
 P2 death/removal during upgrade collection remains the next lifecycle case;
 nondefault weapons and damage-source variation remain separate policy limits.
+
+
+## Upgrade collection during P2 death and removal
+
+The native probe accepts --p2-knockout-at TICK and --p2-removed aliases for the
+existing bomb lifecycle setup. Laser/wireframe lifecycle runs require P1 and one
+ordinary collection, without progression, repair or shield-response branches.
+The setup explicitly zeros P2 health; native code owns life consumption, death
+delay, revival and final removal. No reward or lifecycle flag is injected.
+
+P1 collects at tick 560 in all four cases. Laser changes the shared default laser
+tier. Wireframe changes P1's shield/model while preserving the dead P2's flags,
+shield indicator, hit count and model. ITEM6 explicitly skips its P2 grant when
+PTWODEAD is one. The probe requires the death delay to remain intact, or the
+retired P2 generation to stay absent with zero lives. Save/restore is exact.
+
+| Pickup | P2 setup | Clear tick | Final state |
+| --- | --- | --- | --- |
+| Laser | Health fault at 500; native revival at 562 | 648 | 73b31e8d86af10f4 |
+| Wireframe | Health fault at 500; native revival at 562 | 648 | 7ea77b582677233e |
+| Laser | Faults at 200/300/400/500; removal at 501 | 701 | da983079c27cb040 |
+| Wireframe | Faults at 200/300/400/500; removal at 501 | 701 | 7311cdd29678a779 |
+
+All four recordings reproduce at 120 FPS with stalls. The removed laser case
+also reuses P2's old slot for a different native object at tick 575; the generation
+guard excludes it from P2 metrics. Removed cases finish solo after previously
+recording independent two-player movement. All 16 baseline suites pass.
+
+~~~text
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign REPAIRED-LASER.sfcp --upgrade-pickup laser --pickup-player 1 --p2-knockout-at 500 --observe-path-boss BOSS_A_1 --require-clear --record DEAD.inputs
+~~~
+
+For exhaustion, use four --p2-knockout-at arguments (200, 300, 400, 500) and add
+--p2-removed. Repeat setup options during replay; input files do not encode faults.
+Use the repaired wireframe pack and --upgrade-pickup wireframe for that policy.
+
+The initial removal runs missed vertically after the native solo-control
+transition. The probe's pickup steering now reverses its vertical approach for
+P1 after verified removal; this changes only generated test inputs. Native game
+controls and rewards are unchanged. Those initial failures are diagnostic, not
+acceptance evidence or a reported pickup defect.
+
+Receipts: upgrade-{laser,wireframe}/p2-dead{,-stalls}.log and
+p2-removed-steering{,-stalls}.log, their input recordings,
+upgrade-removed-batch.log and upgrade-lifecycle-baseline.log. All tests were hidden
+and silent; no new desktop coverage is claimed.
+
+### Policy for typed upgrade supplies
+
+Expose laser and wireframe as native EX supplies with ex-player-pickups required.
+Laser means ITEM7: repair of P1's broken wings takes precedence, otherwise shared
+default-laser progression is capped at beam. Wireframe means ITEM6: it refreshes
+P1 and a living P2, with independent hit depletion and native normal-model return.
+A dead or removed P2 receives no new wireframe grant. Repeated pickups consume the
+item under native rules; misses preserve upgrade state. Do not promise independent
+laser inventories, guaranteed healing, protection against every damage source or
+nondefault-weapon upgrades. These are documented native semantics, not new gates
+requiring an exhaustive combination matrix before the typed feature can ship.
+Use stable typed slots and bounded authored opportunities; randomizer counts are
+not a guarantee of player inventory or balanced campaign difficulty.

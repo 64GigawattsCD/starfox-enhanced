@@ -151,9 +151,10 @@ subsequent shared laser recovery. Controlled native collision branches now verif
 independent shield hit counts, health protection, expiry, post-expiry damage and
 restoration of both shields. Repeated wireframe collection now passes for either
 player; deliberate laser/wireframe misses preserve upgrade state and clear the
-boss. P2 death/removal during upgrades and the policy review remain before typed
-laser/wireframe randomizer options. Natural contact variation and nondefault
-weapon behavior remain separate coverage limits.
+boss. P1 upgrade collection also passes during P2 death delay and after removal,
+with matching stalled replay and no ghost player. Native laser/wireframe policy
+is now reviewed; typed compiler/editor/randomizer integration is next. Natural
+contact variation and nondefault weapon behavior remain documented limits.
 Calibrated campaign resource balance and broader generated-campaign playability
 remain open.
 
