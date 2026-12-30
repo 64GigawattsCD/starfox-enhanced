@@ -689,3 +689,18 @@ source shows differing co-op collection/reward paths, so these candidates are
 not yet exposed as interchangeable pickup variants. Collection/resource tests
 are the next dependency. Receipts: pickup-binding-audit.json and
 pickup-compile-check.json. This read-only audit changed no game behavior.
+
+### Bomb collection regression
+
+Recipe5 adds --bomb-pickup and the native probe adds --bomb-pickup-player 1|2.
+Controller-driven collection requires an isolated collector, item transition,
+both bomb counts increasing, and exact post-collection state restoration.
+P1 passes at tick560 (4,4 to 5,5), then clears with both players at647;
+120-FPS/stalled replay matches native state 694c33b7c3198620. Software/GPU agree
+at seven checkpoints, final b2d761b40cb79798. P2 reaches the item while P1 stays
+away but receives no reward; the same recorded inputs reproduce the failure.
+The [pickup audit](PICKUP-ADAPTER-AUDIT.md) records the native consecutive-shape
+search as the next repair candidate, reproduction commands, and remaining cap,
+miss and dead-player cases. No runtime pickup behavior was changed. Receipts:
+bomb-contact-player-{1,2}.log and bomb-desktop-player-1/receipt.json. Tests ran
+hidden and silent. Pickup randomization remains gated on the P2 repair.

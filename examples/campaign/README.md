@@ -12,7 +12,7 @@ overwrite an existing directory. It writes project.json, campaign.sfcp and
 report.json; keep these generated files local, outside the tracked examples.
 No ROM, companion or soundtrack is copied into the output.
 
-Recipe version 4 combines authored actor placement, a radio line and trigger,
+Recipe version 5 combines authored actor placement, a radio line and trigger,
 the two-phase path boss, native defeat objective, HUD meter and explicit route
 outcomes in one EX stage. It uses the reviewed companion layout (manifest
 4133128257, EX CRC32 3852125214) and rejects other layouts. The report records
@@ -65,6 +65,12 @@ Load enemy-pools-budgeted.json to add per-pool cost limits. The example patrol c
 forces both light patrols; the review displays used / maximum cost. Adjust costs
 and limits in Enemy pools, then regenerate from the original authoring project.
 These estimates constrain selection; gameplay still needs difficulty review.
+
+`--bomb-pickup --id ex-bomb-collection` adds the isolated bomb regression fixture.
+P1 collection and shared rewards pass; P2 collection currently fails despite
+reaching the item. See the [pickup audit](../../docs/PICKUP-ADAPTER-AUDIT.md) for
+reproduction commands and evidence. This fixture is not an approved randomizer
+pickup template and does not patch native collection behavior.
 
 These JSON files contain newly authored commands, not game assets. Load one with
 the editor's Authored paths / Load program file, then validate and apply. Compile

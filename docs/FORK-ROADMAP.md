@@ -125,6 +125,10 @@ coverage and whole-campaign construction remain open.
 The [pickup adapter audit](PICKUP-ADAPTER-AUDIT.md) identifies three directly
 spawnable candidates and source-level reward-ownership differences. Pickup
 collection and resource effects must be verified before enabling their options.
+The isolated bomb fixture now verifies P1 shared rewards and software/GPU replay,
+but exposes a P2 collection failure at close range. Its recorded regression and
+source lookup candidate are documented in the audit; repair and cap/miss/dead
+player coverage remain required before exposing pickup randomization.
 
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.
