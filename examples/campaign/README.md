@@ -190,3 +190,35 @@ not a standalone mission catalog. Use --campaign-layers with variation.py after
 authoring/importing those missions, or enter stage / return-flight,city-return /
 finale in Seeded variation. Construction preserves encounter and boss content,
 connects every authored mission, and rejects insufficient exit coverage.
+
+
+## Reproducible branching campaign
+
+Build an authored multi-mission campaign directly from the local companion:
+
+~~~text
+python tools/campaign/campaign_example.py PATH/TO/Starfox-Assets.BIN NEW-CAMPAIGN --id ex-generated-campaign --seed 0
+~~~
+
+The new output directory contains source.json (editable catalog), project.json
+(seeded route), campaign.sfcp and report.json. Open source.json to author another
+seed; open project.json to edit or preview that generated campaign. Existing
+output directories are rejected. The companion is read only.
+
+The recipe imports and deduplicates 2976 source records, retains unknown source
+bytes, and rejects conflicting or partially overlapping imports. It uses the
+reviewed EX layout and the authored two-phase boss/encounter templates above.
+There are four route nodes, three visits per path, two native environments and
+one shared boss template. Seed 0 takes return-flight; seed 1 takes city-return.
+Both converge on finale. Revisited environments share their native encounter
+patches; this is a reusable campaign-production starting point, not three unique
+new levels or the completed campaign-synthesis goal.
+
+~~~text
+starfox_ex_coop_check PATH/TO/Starfox-Assets.BIN LEVEL1_1 12000 60 --campaign NEW-CAMPAIGN/campaign.sfcp --observe-path-boss BOSS_A_1 --require-clear --record CAMPAIGN.inputs
+~~~
+
+The observer resets boss identity, damage/death and state-restoration evidence at
+each mission handoff. Every visited mission must independently prove its boss
+fight and living, independently controlled players. Unvisited branches do not
+count as tested; run another seed or exit outcome to cover them.

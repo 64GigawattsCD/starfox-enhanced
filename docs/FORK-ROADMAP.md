@@ -165,7 +165,7 @@ remain open.
 
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.
-- [ ] Generate a small branching campaign with several missions and a final boss from validated templates.
+- [x] Generate a small branching campaign with several missions and a final boss from validated templates. The reproducible [campaign recipe](../examples/campaign/README.md) builds four nodes/three visits across two environments with a shared authored two-phase boss. Both branches clear; each visited boss and mid-fight state restore is verified. One route matches software/GPU and stalled replay. Full stage and boss variety remains in M5/G08.
 - [ ] Human review in the editor, automated structural checks, then solo and 2P playtests.
 
 ### M5 — Full campaign production and polish

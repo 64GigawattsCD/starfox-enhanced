@@ -318,19 +318,20 @@ int main(int argc, char** argv) try {
     std::uint64_t previous_pickup_generation{};
     int previous_pickup_z{};
     bool component_group_complete{};
-    if(!observed_boss_shape.empty() && (!campaign_pack || !campaign_pack->route || campaign_pack->route->missions.size()!=1))
-        throw std::runtime_error("Authored boss observation requires a single-mission routed fixture");
+    if(!observed_boss_shape.empty() && (!campaign_pack || !campaign_pack->route))
+        throw std::runtime_error("Authored boss observation requires a routed fixture");
     starfox::simulation::ObjectHandle authored_handle{};
     std::uint64_t authored_generation{};
     unsigned authored_health{},authored_path=65536;
     bool authored_seen{},authored_damage{},authored_defeated{},authored_state_checked{};
     unsigned authored_meter_checks{},authored_meter_max{};
+    auto authored_mission=game->campaign_mission();
     unsigned long ticks{};
     unsigned long both_active_ticks{}, both_alive_ticks{}, independent_input_ticks{};
     std::array<unsigned long, 2> movement_ticks{};
     bool boss_seen{}, boss_health_dropped{}, boss_defeated{}, results_seen{};
     bool route_state_checked=false;
-    struct MissionCheck {std::uint32_t alive{},independent{};bool boss{},defeated{},results{};};
+    struct MissionCheck {std::uint32_t alive{},independent{};bool boss{},defeated{},results{},authored_state{};};
     std::vector<MissionCheck> mission_checks(campaign_pack && campaign_pack->route?campaign_pack->route->missions.size():0);
     unsigned previous_boss_health{};
     unsigned paused_ticks{};
@@ -981,6 +982,13 @@ int main(int argc, char** argv) try {
             const bool active2 = (byte("PLAYERTWOACTIVATED") & 1U)
                 && game->objects().is_active(p2);
             both_active_ticks += active1 && active2 && p1 != p2;
+            if(authored_shape && authored_mission!=game->campaign_mission()) {
+                authored_mission=game->campaign_mission();
+                authored_handle={};authored_generation=0;authored_health=0;authored_path=65536;
+                authored_seen=false;authored_damage=false;authored_defeated=false;authored_state_checked=false;
+                authored_meter_max=0;
+                std::cerr<<"authored-mission reset="<<authored_mission<<" tick="<<ticks<<'\n';
+            }
             const auto meter = game->peek_meter_state();
             if(component_shapes[0]) {
                 if(component_group_complete) {
@@ -1106,6 +1114,7 @@ int main(int argc, char** argv) try {
                 check.boss|=meter.boss_max_health && meter.boss_health;
                 check.boss|=authored_seen;
                 check.defeated|=authored_defeated;
+                check.authored_state|=authored_state_checked;
                 if(component_shapes[0]) {
                     check.boss|=component_checks[0].seen && component_checks[1].seen;
                     check.defeated|=component_checks[0].defeated && component_checks[1].defeated;
@@ -1185,8 +1194,10 @@ int main(int argc, char** argv) try {
         for(std::size_t i=0;i<mission_checks.size();++i) {
             const auto& check=mission_checks[i];
             std::cerr<<"route-mission index="<<i<<" alive="<<check.alive<<" independent="<<check.independent
-                <<" boss="<<check.boss<<" defeated="<<check.defeated<<" results="<<check.results<<'\n';
-            if((check.results || check.boss || check.alive) && (!check.alive || !check.independent || !check.defeated)) return 1;
+                <<" boss="<<check.boss<<" defeated="<<check.defeated<<" results="<<check.results
+                <<" authored_state="<<check.authored_state<<'\n';
+            if((check.results || check.boss || check.alive) && (!check.alive || !check.independent || !check.defeated
+                || (authored_shape && !check.authored_state))) return 1;
         }
         if(require_clear && (!route_state_checked || !game->campaign_complete())) return 1;
     }

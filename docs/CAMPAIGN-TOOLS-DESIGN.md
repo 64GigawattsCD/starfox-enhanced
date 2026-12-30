@@ -72,3 +72,12 @@ Do not migrate or rewrite installed saves as a side effect of editing or preview
 
 Do not mark G05 complete until the full authoring coverage and round-trip gates
 in FORK-ROADMAP.md pass. Human whole-route testing remains a separate G01 gate.
+
+
+The reproducible campaign_example.py recipe now imports a shared source catalog
+and builds a seeded three-visit route across four nodes, using the reviewed two
+native environments and authored two-phase boss. Source-record merging is
+lossless and checked. The co-op probe verifies each visited authored boss and
+state restoration separately across mission handoffs. This advances reusable
+campaign construction; it does not close the full new-content or boss-variety
+goals.

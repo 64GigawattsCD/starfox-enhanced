@@ -969,3 +969,36 @@ fallback-only coverage issue; only the final directory proves both middle routes
 The final city-return recording also matches at 120 FPS with presentation stalls
 (city-return/stalls.log). All 16 baseline suites pass. Tests stayed hidden and
 silent; no new desktop renderer claim is made by this construction checkpoint.
+
+
+### Reproducible authored campaign recipe
+
+campaign_example.py now creates the editable multi-mission catalog and seeded
+pack from the existing companion, without relying on scratch projects. It pins
+the reviewed EX base, merges shared imported records exactly once, rejects
+conflicting/partial overlaps and preserves all 2976 imported records without
+field edits. The recipe combines LEVEL1_1/LEVEL2_1 with the existing authored
+two-phase path boss and explicit mission layers. Its report records template
+hashes, source identity, import warnings and compiled-pack identity.
+
+The custom-boss probe now resets its actor and combat observations on mission
+handoff and requires per-visited-mission save/restore evidence. Seed 0 clears
+three authored bosses at tick 1915 (959280d654f7a57c); seed 1 takes the other
+middle node and clears at 1921 (b94630db62d75cf0). Each visited node has live
+independent players, a defeated boss and a mid-fight state round-trip. Seed 0
+matches at 120 FPS with stalls. Removing the stage-two boss spawn/objective still
+ends the route, but correctly fails the per-mission boss requirement.
+All 16 baseline suites pass, including lossless/conflicting import tests.
+
+Receipts: campaign-recipe/{source.json,project.json,report.json,native.log,
+native.inputs,stalls.log,missing-boss.log}, campaign-recipe-1 equivalents,
+campaign-recipe-batch.log and campaign-recipe-probe-build.log under the C:
+validation root. Two environments and one shared authored boss template are
+reused across visits; full stage variety, difficulty calibration and composite
+boss synthesis remain open. Tests run hidden and silent.
+
+Seed 0 also passes production campaign-library launch and hidden/silent software
+and GPU replay: all 20 checkpoints match, final runtime checksum
+91b481ac35cff334 at tick 1915, with zero checkpoint/path-dispatch errors. Receipt:
+campaign-recipe/desktop/receipt.json. This verifies the assembled campaign through
+the production renderer paths; it is not a human visual-polish review.

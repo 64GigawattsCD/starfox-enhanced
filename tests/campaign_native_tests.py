@@ -78,5 +78,19 @@ class NativeImportTests(unittest.TestCase):
             with self.assertRaisesRegex(project.ProjectError, "payload checksum"):
                 native.read_bundle(path, "ex")
 
+    def test_campaign_recipe_merges_shared_source_without_mutation(self):
+        import copy
+        from campaign_example import merge_records
+        a=dict(id='record-a',offset=10,source='aabb',fields=[])
+        b=dict(id='record-b',offset=12,source='cc',fields=[])
+        left=[a];right=[copy.deepcopy(a),b];before=copy.deepcopy((left,right))
+        merged=merge_records(left,right)
+        self.assertEqual(merged,[a,b]);self.assertEqual((left,right),before)
+        merged[0]['source']='ffff';self.assertEqual((left,right),before)
+        with self.assertRaisesRegex(project.ProjectError,'imports disagree'):
+            merge_records(left,[dict(a,source='1122')])
+        with self.assertRaisesRegex(project.ProjectError,'partially overlap'):
+            merge_records(left,[dict(b,offset=11)])
+
 if __name__ == "__main__":
     unittest.main()
