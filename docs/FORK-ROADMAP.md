@@ -122,6 +122,10 @@ Author-assigned pool cost caps now bound enemy selection without dropping actors
 Pickup selection, calibrated difficulty across encounters/bosses, broader enemy
 coverage and whole-campaign construction remain open.
 
+The [pickup adapter audit](PICKUP-ADAPTER-AUDIT.md) identifies three directly
+spawnable candidates and source-level reward-ownership differences. Pickup
+collection and resource effects must be verified before enabling their options.
+
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.
 - [ ] Generate a small branching campaign with several missions and a final boss from validated templates.

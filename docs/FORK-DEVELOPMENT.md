@@ -678,3 +678,14 @@ at all nine checkpoints, final state 159e2d5f8a753b42, without path/checkpoint
 errors. Receipts: enemy-budget-seed-42/{report.json,native.log,desktop/receipt.json}.
 Tests ran hidden and silent. Costs are author estimates: actual difficulty,
 boss pressure, pickups and campaign resource balance still require calibration.
+
+### Pickup adapter boundary
+
+The [pickup audit](PICKUP-ADAPTER-AUDIT.md) and tools/campaign/pickup_audit.py
+establish the current companion's actual native map bindings. Bomb, wireframe
+and laser/wing-repair candidates compile; standalone repair, small health and
+extra-life candidates fail the existing table checks as expected. The local
+source shows differing co-op collection/reward paths, so these candidates are
+not yet exposed as interchangeable pickup variants. Collection/resource tests
+are the next dependency. Receipts: pickup-binding-audit.json and
+pickup-compile-check.json. This read-only audit changed no game behavior.
