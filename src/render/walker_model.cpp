@@ -63,26 +63,30 @@ assets::Shape folding_ship_model(const assets::Shape& source,double deployment) 
     check_deployment(deployment);
     auto shape=source;
     const auto remaining=1.-deployment;
-    for(auto& vertex:shape.vertices) {
+    const auto fold=[&](auto& vertices) {for(auto& vertex:vertices) {
         // Fold the wings down/in toward the chassis, then retract the flight
         // shell as the walker body deploys. At zero the native mesh is exact.
         vertex.y=static_cast<int>(std::lround((vertex.y+std::abs(double(vertex.x))*deployment*.35)*remaining));
         vertex.x=static_cast<int>(std::lround(vertex.x*remaining*remaining));
         vertex.z=static_cast<int>(std::lround(vertex.z*remaining));
-    }
+    }};
+    fold(shape.vertices);
+    for(auto& frame:shape.frames)fold(frame.vertices);
     return shape;
 }
 assets::Shape deploying_walker_model(const assets::Shape& source,double deployment) {
     check_deployment(deployment);
     auto shape=source;
-    for(unsigned i=0;i<shape.vertices.size();++i) {
-        auto& vertex=shape.vertices[i];
+    const auto deploy=[&](auto& vertices) {for(unsigned i=0;i<vertices.size();++i) {
+        auto& vertex=vertices[i];
         const bool limb=i>=8 && i<56;
         const auto extent=limb?deployment:std::min(1.,deployment*2.);
         vertex.x=static_cast<int>(std::lround(vertex.x*extent));
         vertex.y=static_cast<int>(std::lround(-8+(vertex.y+8)*extent));
         vertex.z=static_cast<int>(std::lround(vertex.z*extent));
-    }
+    }};
+    deploy(shape.vertices);
+    for(auto& frame:shape.frames)deploy(frame.vertices);
     return shape;
 }
 

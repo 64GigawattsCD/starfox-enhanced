@@ -1389,3 +1389,18 @@ f3811c62d17d75d3, and terrain landing is d66b5145aa22c8b2. Final old motion/take
 saves and images remain exact. Three representative transition captures were
 inspected. Logs use walker-deployment prefixes. Vehicle-mode boundaries still
 snap; human animation/handling and walker-interior acceptance remain open.
+
+Transformation boundaries now interpolate when the adjacent states match the
+actual simulation transition rules. Camera pitch and deployment blend across
+entry/exit while unrecognized changes, death and respawn still snap. A visual
+review also found that native ship frames overrode the base vertices used by
+the original folding helper; folding now updates all frame vertices. Thus the
+earlier deployment captures proved renderer agreement, not actual native-shell
+retraction. walker-boundary-final/receipt.json supersedes their visual evidence.
+Thirteen hidden/silent cases cover four boundary midpoints/current states, GPU
+30/120-FPS checks with pause/stalls, touchdown checkpoint continuation and the
+unchanged final flight state/image (65584bedb3eccb09). Corrected touchdown
+geometry was inspected. The full desktop build passes and all 20 baseline
+suites pass in walker-boundary-baseline-verified.log. An initial flat-triangle
+render fixture was invisible; the final regression uses a visible solid mesh
+with animation frames and proves rendered silhouette reduction.

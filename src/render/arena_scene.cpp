@@ -48,9 +48,19 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             for(unsigned i=0;i<ground.size();++i) actors.push_back({&ground[i].shape,200+i,ground[i].position});
         }
         for(unsigned p=0;p<2;++p) if(flight.pilots[p].active) {
-            auto pose=poses.pilots[p];const bool airborne=pose.vehicle==simulation::ArenaVehicle::flight;
-            if(!airborne) pose.pitch=0; // Aiming must not lift the walker's feet off the floor.
-            if(!airborne) {
+            auto pose=poses.pilots[p];
+            const auto* previous=visual && visual->previous && visual->blend_pilot[p]?&visual->previous->pilots[p]:nullptr;
+            const bool boundary=previous && previous->vehicle!=flight.pilots[p].vehicle;
+            auto deployment=walker_deployment(pose,flight.terrain);
+            if(boundary) {
+                const auto from=walker_deployment(*previous,flight.terrain);
+                const auto to=walker_deployment(flight.pilots[p],flight.terrain);
+                deployment=from+(to-from)*visual->alpha;
+                const int old_pitch=previous->vehicle==simulation::ArenaVehicle::flight?previous->pitch:0;
+                const int new_pitch=flight.pilots[p].vehicle==simulation::ArenaVehicle::flight?flight.pilots[p].pitch:0;
+                pose.pitch=static_cast<std::int16_t>(std::lround(old_pitch+(new_pitch-old_pitch)*visual->alpha));
+            } else if(pose.vehicle!=simulation::ArenaVehicle::flight)pose.pitch=0;
+            if(deployment>0) {
                 walkers[p]=walker_model(flight.pilots[p],flight.ticks,trig,p);
                 if(visual && visual->previous && visual->blend_pilot[p]) {
                     const auto old=walker_model(visual->previous->pilots[p],visual->previous->ticks,trig,p);
@@ -62,8 +72,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                     }
                 }
             }
-            const auto deployment=walker_deployment(poses.pilots[p],flight.terrain);
-            if(airborne || deployment==0) actors.push_back(render::all_range_pilot_instance(ship_,p+1,pose));
+            if(deployment==0) actors.push_back(render::all_range_pilot_instance(ship_,p+1,pose));
             else {
                 if(deployment<1) {
                     folding_ships[p]=folding_ship_model(ship_,deployment);
@@ -85,7 +94,16 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
         }
         for(unsigned p=0;p<2;++p) {
             render::Framebuffer view(224,192);
-            const auto prepared=render::prepare_all_range_view(poses.pilots[p],actors,trig,&flight.terrain);
+            auto camera=poses.pilots[p];
+            if(visual && visual->previous && visual->blend_pilot[p]
+                && visual->previous->pilots[p].vehicle!=flight.pilots[p].vehicle) {
+                const auto& before=visual->previous->pilots[p];const auto& now=flight.pilots[p];
+                const int from=before.vehicle==simulation::ArenaVehicle::flight?before.pitch:0;
+                const int to=now.vehicle==simulation::ArenaVehicle::flight?now.pitch:0;
+                camera.vehicle=simulation::ArenaVehicle::flight;
+                camera.pitch=static_cast<std::int16_t>(std::lround(from+(to-from)*visual->alpha));
+            }
+            const auto prepared=render::prepare_all_range_view(camera,actors,trig,&flight.terrain);
             if(draw_view) draw_view(prepared,view,p);else draw_all_range_view(prepared,view);
             const auto mode=flight.pilots[p].vehicle;
             const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":

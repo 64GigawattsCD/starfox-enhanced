@@ -3,6 +3,27 @@
 #include <cmath>
 #include <stdexcept>
 namespace starfox::render {
+namespace {
+bool continuous_vehicle_change(const simulation::AllRangePilot& a,
+    const simulation::AllRangePilot& b,const simulation::ArenaTerrain& terrain) {
+    using V=simulation::ArenaVehicle;
+    const bool begin_landing=a.vehicle==V::flight && (b.vehicle==V::landing || b.vehicle==V::walker);
+    const bool begin_takeoff=a.vehicle==V::walker && b.vehicle==V::taking_off;
+    const bool finish_landing=a.vehicle==V::landing && b.vehicle==V::walker;
+    const bool finish_takeoff=a.vehicle==V::taking_off && b.vehicle==V::flight;
+    if(!(begin_landing || begin_takeoff || finish_landing || finish_takeoff))return false;
+    if((begin_landing || begin_takeoff) && (!b.transform_held || a.transform_held))return false;
+    if(a.position[0]!=b.position[0] || a.position[2]!=b.position[2] || a.yaw!=b.yaw
+        || b.pitch || b.bank || b.speed!=(finish_takeoff?12*256:0))return false;
+    const auto target=terrain.surface_y(a.position[0],a.position[2])
+        +(begin_landing || finish_landing?-24:-128)*256;
+    const auto expected=a.position[1]+std::clamp(target-a.position[1],-16*256,16*256);
+    if(b.position[1]!=expected)return false;
+    if(b.vehicle==V::walker || finish_takeoff)return expected==target;
+    return expected!=target;
+}
+}
+
 void ArenaPresentation::observe(const simulation::AllRangeState& flight,
     const simulation::ArenaCombatState* combat,std::uint64_t scene,bool snap) {
     const std::optional<simulation::ArenaCombatState> next=combat?std::optional{*combat}:std::nullopt;
@@ -25,7 +46,8 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
     };
     for(unsigned p=0;p<2;++p) {
         const auto& a=previous_->pilots[p];const auto& b=current_->pilots[p];
-        if(!a.active || !b.active || a.vehicle!=b.vehicle)continue;
+        if(!a.active || !b.active || (a.vehicle!=b.vehicle
+            && !continuous_vehicle_change(a,b,current_->terrain)))continue;
         bool teleport=false;
         for(unsigned axis=0;axis<3;++axis)teleport|=std::abs(std::int64_t{b.position[axis]}-a.position[axis])>128*256;
         if(teleport)continue;
@@ -36,7 +58,7 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
         pose.pitch=static_cast<std::int16_t>(blend(a.pitch,b.pitch));
         pose.bank=static_cast<std::int16_t>(blend(a.bank,b.bank));pose.speed=blend(a.speed,b.speed);
         const auto floor=result.flight.terrain.surface_y(pose.position[0],pose.position[2])-24*256;
-        if(pose.vehicle==simulation::ArenaVehicle::walker)pose.position[1]=floor;
+        if(a.vehicle==simulation::ArenaVehicle::walker && b.vehicle==simulation::ArenaVehicle::walker)pose.position[1]=floor;
         else if(!result.flight.terrain.flat())pose.position[1]=std::min(pose.position[1],floor);
     }
     if(result.combat) {

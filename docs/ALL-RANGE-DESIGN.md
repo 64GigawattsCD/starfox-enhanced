@@ -170,8 +170,8 @@ green. Geometry is derived from the saved tick, speed and aim without a separate
 animation clock, so pause and checkpoint continuation retain the same pose.
 Idle pilots stop stepping. Terrain height/collision and smooth pose interpolation
 are now integrated as described below. Transformation now folds/retracts the
-flight shell while the walker body and legs deploy. Turn-in-place animation
-and smoothing across vehicle-mode boundaries remain open. This is new
+flight shell while the walker body and legs deploy. Normal transformation
+boundaries also interpolate; turn-in-place animation remains open. This is new
 prototype tuning inspired by the requested mechanic, not an SF2 physics port.
 The standalone bindings above and arena campaign SNES A input select transform.
 Native rail missions retain their existing A-button behavior. Checkpoints retain
@@ -383,8 +383,8 @@ removed or reused slots use current state. HUD, damage, outcomes and saves
 always use the authoritative simulation state.
 
 Walker centers follow the terrain triangle at their interpolated X/Z; other
-vehicles retain terrain clearance. A vehicle-mode change, inactive pilot or
-large relocation snaps that pilot while allowing its partner to blend. Scene
+vehicles retain terrain clearance. An unexpected vehicle-mode change, inactive
+pilot or large relocation snaps that pilot while allowing its partner to blend. Scene
 changes, loads, same-tick state changes, skipped history, terrain changes and
 pause discard history. Campaign catch-up that skips multiple arena ticks snaps
 to the current frame. This is presentation smoothing, not a higher physics rate
@@ -409,9 +409,9 @@ their previous models and actor ordering.
 
 Deployment comes from the presented pilot position and local ground; no timer,
 physics field or save version is added. Existing interpolation supplies the
-between-tick positions during each transition mode. As documented above, a
-vehicle-mode boundary still snaps; very low starting altitudes can therefore
-show a short or immediate deployment. This is an original geometric animation,
+between-tick positions during each transition mode and validated mode changes.
+Low starting altitudes still use the simulation's short transition, with the
+presentation blending its available previous/current poses. This is an original geometric animation,
 not an imported SF2 model or a vertex-for-vertex morph of its assets.
 
 walker-deployment/receipt.json records matching software/GPU landing, takeoff,
@@ -420,3 +420,21 @@ takeoff. Fully walking and returned-to-flight saves/images match the prior
 walker-animation receipts exactly. All 20 baseline suites and the full desktop
 build pass. Runtime checks remained hidden and silent. Human animation/handling
 review and the broader walker-interior acceptance remain open.
+
+Normal flight/landing/walker/takeoff boundaries now blend altitude, flight-only
+pitch, bank and deployment, including a single-tick low landing. Only mode
+changes matching the simulation's transform edge, unchanged horizontal pose,
+16-unit vertical approach and endpoint speed qualify. Other mode changes,
+death/respawn, scene changes and invalid history retain immediate resets. The
+chase camera blends flight pitch toward level without treating walker weapon
+elevation as camera tilt. Authoritative mode labels and combat state stay current.
+
+Folding updates every native animation frame's render vertices as well as the
+base vertices. Earlier deployment captures matched between renderers but both
+renderers were still selecting unchanged native frame vertices; those captures
+do not establish correct shell retraction. walker-boundary-final/receipt.json
+supersedes that visual evidence with four distinct boundary midpoints, matching
+software/GPU images, pause/stalls, checkpoint continuation at touchdown and an
+unchanged final flight save/image. The solid animated-frame regression test
+checks actual rendered silhouette reduction. Final logs are
+walker-boundary-runtime-build-final.log and walker-boundary-baseline-verified.log.

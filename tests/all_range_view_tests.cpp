@@ -135,7 +135,7 @@ void terrain_checks(const simulation::TrigTables& trig,const char* capture=nullp
         render::write_bmp(image,capture);
     }
 }
-void presentation_checks() {
+void presentation_checks(const simulation::TrigTables& trig) {
     render::ArenaPresentation view;
     auto before=simulation::AllRangeFlight{}.state();
     before.pilots[0].yaw=65500;before.pilots[1].yaw=36;
@@ -199,9 +199,47 @@ void presentation_checks() {
     require(shots.combat->flight==shots.flight,"visual combat flight disagrees with pilot view");
     require(old==saved_old && newer==saved_new,"presentation mutated simulation input");
     view.observe(after,nullptr);require(!view.sample(.5).previous,"combat-mode change retained history");
+    // Drive genuine simulation transitions, including a banked/aimed entry,
+    // rather than teaching the test the renderer's transition classifier.
+    for(bool hills:{false,true}) {
+        simulation::ArenaTerrain ground;if(hills)ground.elevations.fill(100);
+        simulation::AllRangeFlight actual(2,{},ground);
+        auto initial=actual.state();initial.pilots[0].pitch=4096;initial.pilots[0].bank=2048;
+        actual.restore(initial);
+        unsigned boundaries=0;
+        for(unsigned tick=0;tick<25;++tick) {
+            const auto old_state=actual.state();
+            std::array<simulation::AllRangeControls,2> controls{};
+            controls[0].transform=tick==0 || tick==12;
+            actual.tick(controls,trig);
+            const auto& next=actual.state();
+            view.observe(old_state,nullptr,0,true);view.observe(next);
+            if(old_state.pilots[0].vehicle!=next.pilots[0].vehicle) {
+                ++boundaries;const auto visual=view.sample(.5);
+                require(visual.blend_pilot[0],"valid simulation transformation snapped");
+                require(visual.flight.pilots[0].position[1]==(old_state.pilots[0].position[1]+next.pilots[0].position[1])/2,
+                    "transition boundary lost its intermediate altitude");
+                require(view.sample(0).flight.pilots[0].position==old_state.pilots[0].position,
+                    "transition's previous position is not exact");
+                require(view.sample(1).flight==next,"transition changed current physics endpoint");
+                require(visual.blend_pilot[1],"transform interrupted the partner's interpolation");
+                auto invalid=next;invalid.pilots[0].position[0]+=256;
+                view.observe(old_state,nullptr,0,true);view.observe(invalid);
+                require(!view.sample(.5).blend_pilot[0],"unexpected relocation blended across vehicle modes");
+            }
+        }
+        require(boundaries==4,"test did not exercise all four transformation boundaries");
+    }
+    simulation::AllRangeFlight low;
+    auto near_floor=low.state();near_floor.pilots[0].position[1]=-32*256;low.restore(near_floor);
+    std::array<simulation::AllRangeControls,2> landing{};landing[0].transform=true;
+    low.tick(landing,trig);view.observe(near_floor,nullptr,0,true);view.observe(low.state());
+    require(low.state().pilots[0].vehicle==simulation::ArenaVehicle::walker && view.sample(.5).blend_pilot[0],
+        "single-tick low landing did not interpolate");
+
 }
 void checks(const simulation::TrigTables& trig,const char* terrain_capture=nullptr) {
-    presentation_checks();
+    presentation_checks(trig);
     terrain_checks(trig,terrain_capture);
     auto shape=marker();
     simulation::AllRangeFlight flight;
@@ -234,6 +272,27 @@ void checks(const simulation::TrigTables& trig,const char* terrain_capture=nullp
     for(const auto& vertex:render::folding_ship_model(native_marker,1).vertices)
         require(vertex.x==0 && vertex.y==0 && vertex.z==0,"flight shell did not retract");
     require(render::folding_ship_model(native_marker,.5).vertices!=native_marker.vertices,"ship has no intermediate fold");
+    const auto animation_base=render::walker_model(walking,0,trig,0);
+    auto animated=animation_base;
+    animated.frames.push_back({{},animation_base.vertices,animation_base.word_coordinates});
+    animated.frames.push_back(animated.frames[0]);
+    animated.frames[1].vertices[0].x-=20;
+    const auto folded=render::folding_ship_model(animated,.9);
+    for(unsigned frame=0;frame<2;++frame) {
+        auto source_frame=animation_base;source_frame.vertices=animated.frames[frame].vertices;
+        require(folded.frames[frame].vertices==render::folding_ship_model(source_frame,.9).vertices,
+            "native animated vertices ignored shell folding");
+    }
+    render::Framebuffer unfolded_image(224,192),folded_image(224,192);
+    const std::array unfolded_actor{render::all_range_pilot_instance(animated,1,walking)};
+    const std::array folded_actor{render::all_range_pilot_instance(folded,1,walking)};
+    render::draw_all_range_view(render::prepare_all_range_view(walking,unfolded_actor,trig),unfolded_image);
+    render::draw_all_range_view(render::prepare_all_range_view(walking,folded_actor,trig),folded_image);
+    const auto lit=[](const auto& image){return std::count_if(image.pixels().begin(),image.pixels().end(),[](auto c){return c!=0;});};
+    require(lit(unfolded_image)>20 && lit(folded_image)<lit(unfolded_image)/2,
+        "rendered frame geometry did not retract with deployment");
+    require(animated.frames[0].vertices==animation_base.vertices,"folding mutated shared native frame");
+
     rejects([&]{static_cast<void>(render::folding_ship_model(native_marker,-.1));});
     rejects([&]{static_cast<void>(render::deploying_walker_model(native_marker,std::numeric_limits<double>::infinity()));});
     const auto stride0=render::walker_model(walking,0,trig,0);
