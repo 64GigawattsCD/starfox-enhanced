@@ -5,6 +5,19 @@ from project import ProjectError, ident
 EXITS=['clear']+[f'native-{n}' for n in range(1,17) if n not in (8,9,10)]
 ENDING='(Campaign end)'
 
+def route_settings(project, missions):
+    """Dependencies and player modes committed atomically with the route."""
+    mechanics=list(project['required_mechanics'])
+    if 'native-route' not in mechanics:mechanics.append('native-route')
+    players=list(project['players'])
+    if any(m.get('kind')=='arena-sentry' for m in missions):
+        if project['base']['experience']!='ex':
+            raise ProjectError('Sentry arenas require an EX project.')
+        for capability in ('ex-two-player','arena-sentry'):
+            if capability not in mechanics:mechanics.append(capability)
+        players=[2]
+    return {'required_mechanics':mechanics,'players':players}
+
 class RouteDraft:
     def __init__(self, document):
         self.document=document
@@ -17,11 +30,16 @@ class RouteDraft:
 
     def mission(self, mid):return next(m for m in self.missions if m['id']==mid)
 
-    def add(self):
+    def add(self, kind='native'):
+        if kind not in ('native','arena-sentry'):raise ProjectError('Unsupported mission kind')
+        if kind=='arena-sentry' and self.document.project['base']['experience']!='ex':
+            raise ProjectError('Sentry arenas require an EX project.')
         ids={m['id'] for m in self.missions};index=1
         while 'mission-'+str(index) in ids:index+=1
         mid='mission-'+str(index)
-        self.missions.append({'id':mid,'start_symbol':'LEVEL1_1','exits':{'clear':None},'records':[]})
+        mission={'id':mid,'start_symbol':'LEVEL1_1','exits':{'clear':None},'records':[]}
+        if kind=='arena-sentry':mission.update(kind=kind,start_symbol='')
+        self.missions.append(mission)
         return mid
 
     def update(self, old_id, new_id, start_symbol, exits):
@@ -49,9 +67,7 @@ class RouteDraft:
             raise ProjectError('Missions or encounters changed while this draft was open. Reopen Routes.')
         values={'missions':self.missions,'entry':self.entry}
         if self.encounters!=self.original_encounters:values['map_programs']=self.encounters
-        mechanics=list(project['required_mechanics'])
-        if 'native-route' not in mechanics:mechanics.append('native-route')
-        values['required_mechanics']=mechanics
+        values.update(route_settings(project,self.missions))
         changes=[(project,key,project[key],copy.deepcopy(value)) for key,value in values.items() if project[key]!=value]
         self.document.commit(changes)
 
@@ -63,13 +79,16 @@ class RouteEditor:
         self.window.transient(editor.window)
         ttk.Label(self.window,text='Build the mission graph, then validate and apply it as one change. '
                   'Mission renames preserve imported records and update links and encounter bindings. '
-                  'Every mission must be reachable and have a route to an ending.',wraplength=860,padding=10).pack(fill='x')
+                  'Every mission must be reachable and have a route to an ending. '
+                  'Sentry arenas make the campaign two-player only when applied.',wraplength=860,padding=10).pack(fill='x')
         top=ttk.Frame(self.window,padding=(10,0));top.pack(fill='x')
         ttk.Label(top,text='Entry mission').pack(side='left')
         self.entry=self.tk.StringVar(value=self.draft.entry)
         self.entry_choice=ttk.Combobox(top,textvariable=self.entry,state='readonly',width=32)
         self.entry_choice.pack(side='left',padx=8)
         ttk.Button(top,text='Add mission',command=lambda:editor.safe(self.add)).pack(side='right')
+        if editor.doc.project['base']['experience']=='ex':
+            ttk.Button(top,text='Add sentry arena',command=lambda:editor.safe(lambda:self.add('arena-sentry'))).pack(side='right')
         pane=ttk.Panedwindow(self.window,orient='horizontal');pane.pack(fill='both',expand=True,padx=10,pady=10)
         left=ttk.Frame(pane);right_view=ttk.Frame(pane);pane.add(left,weight=1);pane.add(right_view,weight=2)
         canvas=self.tk.Canvas(right_view,highlightthickness=0)
@@ -79,21 +98,26 @@ class RouteEditor:
         right.bind('<Configure>',lambda event:canvas.configure(scrollregion=canvas.bbox('all')))
         canvas.bind('<Configure>',lambda event:canvas.itemconfigure(item,width=event.width))
         self.missions=ttk.Treeview(left,columns=('start',),show='tree headings',selectmode='browse')
-        self.missions.heading('#0',text='Mission ID');self.missions.heading('start',text='Native start')
+        self.missions.heading('#0',text='Mission ID');self.missions.heading('start',text='Start / arena')
         self.missions.column('#0',width=140);self.missions.column('start',width=140)
         scroll=ttk.Scrollbar(left,orient='vertical',command=self.missions.yview)
         self.missions.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');self.missions.pack(fill='both',expand=True)
         self.missions.bind('<<TreeviewSelect>>',lambda event:self.select())
         self.mid=self.tk.StringVar();self.start=self.tk.StringVar()
+        self.kind=self.tk.StringVar()
+        ttk.Label(right,textvariable=self.kind).pack(anchor='w',pady=(0,8))
         ttk.Label(right,text='Mission ID').pack(anchor='w');ttk.Entry(right,textvariable=self.mid).pack(fill='x')
-        ttk.Label(right,text='Native start symbol').pack(anchor='w');ttk.Entry(right,textvariable=self.start).pack(fill='x')
+        ttk.Label(right,text='Native start symbol').pack(anchor='w')
+        self.start_entry=ttk.Entry(right,textvariable=self.start);self.start_entry.pack(fill='x')
         ttk.Label(right,text='Exit → destination').pack(anchor='w',pady=(10,0))
         self.exit_form=ttk.Frame(right);self.exit_form.pack(fill='x')
         self.exit_values={};self.loaded=None;self.snapshot=None
         add=ttk.Frame(right);add.pack(fill='x',pady=8)
         self.exit_name=self.tk.StringVar(value='native-11')
-        ttk.Combobox(add,textvariable=self.exit_name,values=EXITS,state='readonly',width=16).pack(side='left')
-        ttk.Button(add,text='Add exit',command=lambda:editor.safe(self.add_exit)).pack(side='left',padx=8)
+        self.exit_choice=ttk.Combobox(add,textvariable=self.exit_name,values=EXITS,state='readonly',width=16)
+        self.exit_choice.pack(side='left')
+        self.exit_button=ttk.Button(add,text='Add exit',command=lambda:editor.safe(self.add_exit))
+        self.exit_button.pack(side='left',padx=8)
         for title,action in [('Store mission',self.store),('Revert form',self.revert),('Delete mission',self.delete)]:
             ttk.Button(right,text=title,command=lambda fn=action:editor.safe(fn)).pack(fill='x',pady=3)
         self.message=self.tk.StringVar(value='Native start symbols are checked against your asset companion when compiling.')
@@ -115,7 +139,7 @@ class RouteEditor:
         self.loaded=None;self.snapshot=None
         self.missions.delete(*self.missions.get_children())
         for mission in self.draft.missions:
-            self.missions.insert('','end',iid=mission['id'],text=mission['id'],values=(mission['start_symbol'],))
+            self.missions.insert('','end',iid=mission['id'],text=mission['id'],values=(mission['start_symbol'] or 'Sentry arena',))
         self.entry_choice.configure(values=[m['id'] for m in self.draft.missions])
         self.entry.set(self.draft.entry)
         if mid is not None:self.missions.selection_set(mid);self.missions.see(mid)
@@ -131,6 +155,11 @@ class RouteEditor:
             self.message.set('Store this mission or Revert form before selecting another mission.')
             return
         mission=self.draft.mission(mid);self.loaded=mid
+        arena=mission.get('kind')=='arena-sentry'
+        self.kind.set('Sentry arena · two players · clear exit only' if arena else 'Native mission')
+        self.start_entry.configure(state='disabled' if arena else 'normal')
+        self.exit_choice.configure(state='disabled' if arena else 'readonly')
+        self.exit_button.configure(state='disabled' if arena else 'normal')
         self.mid.set(mid);self.start.set(mission['start_symbol'])
         self.exit_values={name:self.tk.StringVar(value=ENDING if target is None else target) for name,target in mission['exits'].items()}
         self.render_exits();self.snapshot=self.state()
@@ -146,6 +175,8 @@ class RouteEditor:
 
     def add_exit(self):
         if self.loaded is None:return
+        if self.draft.mission(self.loaded).get('kind')=='arena-sentry':
+            raise ProjectError('Sentry arenas support only the clear exit.')
         name=self.exit_name.get()
         if name not in self.exit_values:self.exit_values[name]=self.tk.StringVar(value=ENDING);self.render_exits()
 
@@ -163,10 +194,12 @@ class RouteEditor:
         self.draft.entry=self.entry.get()
         self.refresh(self.loaded)
 
-    def add(self):
+    def add(self, kind='native'):
         if self.dirty():self.store()
-        self.draft.entry=self.entry.get();self.refresh(self.draft.add())
-        self.message.set('New mission added. Connect an existing exit to it before applying. It has no imported records yet.')
+        self.draft.entry=self.entry.get();self.refresh(self.draft.add(kind))
+        self.message.set('Connect an existing exit to this mission before applying. '+
+                         ('Sentry arenas include the two-pilot boss encounter and make the campaign two-player only.'
+                          if kind=='arena-sentry' else 'This native mission has no imported records yet.'))
 
     def delete(self):
         if self.loaded is None:return

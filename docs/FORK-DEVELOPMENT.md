@@ -174,6 +174,18 @@ arena-pack-desktop is the superseded failing clock diagnostic. This fixed
 sentry recipe does not establish walker mechanics, configurable arena content,
 campaign GPU geometry/lighting or physical-controller acceptance.
 
+The mission editor now creates and links sentry arena nodes with native-start
+and additional-exit controls disabled appropriately. Applying the route adds
+dependencies and two-player-only support atomically; undo restores the previous
+player modes and records. Bulk route JSON preserves mission kinds instead of
+dropping them. A hidden Tk check recreates the 832-byte tested arena recipe
+exactly, exercises both dialogs, rejects an unreachable arena without edits,
+and verifies preview player selection and undo/redo. Evidence is
+arena-editor/{receipt.json,baseline-receipt.json,check.py,project.json,campaign.sfcp}
+under the validation root. All 20 baseline suites pass (34 editor unit cases).
+No gameplay code or pack bytes changed in this editor step, so the preceding
+runtime receipts apply to the recreated pack without another replay batch.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

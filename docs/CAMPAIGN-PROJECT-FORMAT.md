@@ -404,6 +404,14 @@ existing exit to it before applying. Add/remove exits and Store mission update
 only the draft. Pending form edits must be stored or reverted before selecting
 another mission. The exit form scrolls to accommodate every supported outcome.
 
+In EX projects, Add sentry arena creates a typed arena node with the existing
+two-pilot sentry encounter. Native start and additional exit controls are
+disabled for that node; its clear destination remains editable. Applying a
+route containing an arena selects two-player-only support and adds the required
+mechanics in the same undo transaction. The dialog explains this change before
+apply. Native source records are retained. Removing the last arena does not
+silently expand the project's supported player counts or remove dependencies.
+
 Renaming a mission preserves its imported records and updates entry, incoming
 links and authored encounter mission bindings together. Delete mission leaves
 incoming links for explicit repair and rejects deletion while encounter programs
@@ -413,7 +421,10 @@ ending and stale drafts cannot overwrite the document. Cancel discards the draft
 
 Routes → JSON editor remains available for bulk editing; it retains source
 records by existing mission ID, so use the mission editor for reference-aware
-renames. New missions start with empty record inventories. All missions share the compiled in-memory image, so
+renames. It includes mission kinds and preserves an existing kind if an older
+bulk edit omits that field. Explicit arena additions have the same atomic
+dependencies/player-mode change as the typed editor. New missions start with
+empty record inventories. Native missions share the compiled in-memory image, so
 reusing the same native map also reuses its edits. Distinct encounter variants
 need distinct native slots or a later per-mission asset adapter.
 

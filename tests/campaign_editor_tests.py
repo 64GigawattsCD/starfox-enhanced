@@ -251,6 +251,62 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(load(path), doc.project)
 
 class RouteDraftTests(unittest.TestCase):
+    def test_arena_creation_rename_dependencies_and_undo_are_atomic(self):
+        from route_editor import RouteDraft
+        from compile import encode
+        from campaign_project_tests import IMAGE
+        doc=Document(fixture());before=copy.deepcopy(doc.project)
+        draft=RouteDraft(doc);mid=draft.add('arena-sentry')
+        with self.assertRaisesRegex(ProjectError,'unreachable'):draft.apply()
+        self.assertEqual(doc.project,before);self.assertFalse(doc.undo_stack)
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        draft.update(mid,'sentry','',{'clear':None});draft.apply()
+        changed=copy.deepcopy(doc.project)
+        self.assertEqual(changed['players'],[2])
+        self.assertIn('arena-sentry',changed['required_mechanics'])
+        self.assertEqual(changed['missions'][0]['records'],before['missions'][0]['records'])
+        self.assertEqual(changed['missions'][0]['exits'],{'clear':'sentry'})
+        self.assertEqual(changed['missions'][1]['kind'],'arena-sentry')
+        self.assertEqual(encode(changed,IMAGE,123)[:8],b'SFECPK07')
+        doc.undo();self.assertEqual(doc.project,before)
+        doc.redo();self.assertEqual(doc.project,changed)
+        for start,exits in [('LEVEL1_1',{'clear':None}),('',{'clear':None,'native-1':None})]:
+            draft=RouteDraft(doc);draft.update('sentry','sentry',start,exits)
+            with self.assertRaises(ProjectError):draft.apply()
+            self.assertEqual(doc.project,changed)
+
+    def test_bulk_routes_retain_arena_kind_and_roundtrip(self):
+        from compile import encode
+        from campaign_project_tests import IMAGE
+        doc=Document(fixture());before=copy.deepcopy(doc.project)
+        routes=[dict(id='stage',start_symbol='LEVEL1_1',exits={'clear':'sentry'}),
+                dict(id='sentry',kind='arena-sentry',start_symbol='',exits={'clear':None})]
+        doc.replace_routes('stage',routes);changed=copy.deepcopy(doc.project)
+        packed=encode(changed,IMAGE,123)
+        del routes[1]['kind']
+        doc.replace_routes('stage',routes)
+        self.assertEqual(encode(doc.project,IMAGE,123),packed)
+        doc.undo();doc.undo();self.assertEqual(doc.project,before)
+        doc.redo();self.assertEqual(doc.project,changed)
+        routes[0]['kind']='arena-sentry';routes[0]['start_symbol']=''
+        with self.assertRaisesRegex(ProjectError,'own their actors'):doc.replace_routes('stage',routes)
+        self.assertEqual(doc.project,changed)
+
+    def test_arena_rejects_original_and_adds_two_player_dependency_for_solo_ex(self):
+        from route_editor import RouteDraft
+        for experience in ('original','ex'):
+            p=fixture();p['base']['experience']=experience;p['players']=[1]
+            p['required_mechanics']=['native-map'];doc=Document(p);draft=RouteDraft(doc)
+            if experience=='original':
+                with self.assertRaisesRegex(ProjectError,'require an EX'):draft.add('arena-sentry')
+                self.assertEqual(draft.missions,p['missions']);self.assertEqual(doc.project,p)
+            else:
+                mid=draft.add('arena-sentry')
+                draft.update('stage','stage','LEVEL1_1',{'clear':mid});draft.apply()
+                self.assertIn('ex-two-player',doc.project['required_mechanics'])
+                self.assertEqual(doc.project['players'],[2])
+                doc.undo();self.assertEqual(doc.project,p)
+
     def test_mission_rename_preserves_records_entry_and_encounter_bindings(self):
         from route_editor import RouteDraft
         from campaign_mission_tests import example

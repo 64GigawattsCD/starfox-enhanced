@@ -122,6 +122,9 @@ combat and respawn countdowns with deterministic continuation. Version-7 packs
 now connect native stages and sentry arena missions in the desktop campaign,
 with split views, campaign-owned saves and matching checkpoint continuation.
 Campaign arena geometry uses software rendering under either window backend.
+Typed mission controls now create/connect sentry arenas, preserve kinds in bulk
+JSON, and apply required player modes/dependencies with undo. The editor recreates
+the tested mixed-route pack exactly.
 Lighting, physical-controller validation and broader arena authoring remain open.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
