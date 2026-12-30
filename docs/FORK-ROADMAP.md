@@ -119,8 +119,11 @@ The offline variation foundation now records seed/version/source provenance,
 offers independent placement/timing/route-outcome and explicit enemy-pool options,
 preserves graph reachability and passes generated co-op stages on software/GPU.
 Author-assigned pool cost caps now bound enemy selection without dropping actors.
-Pickup selection, calibrated difficulty across encounters/bosses, broader enemy
-coverage and whole-campaign construction remain open.
+Typed pickup selection is implemented. Seeded campaign route construction now
+connects authored mission layers, with reachable branches and a shared finale;
+two generated three-mission routes clear with independent players and native
+bosses. Calibrated difficulty, broader enemy coverage and synthesis of new
+mission/boss content remain open.
 
 The [pickup adapter audit](PICKUP-ADAPTER-AUDIT.md) identifies three directly
 spawnable candidates and source-level reward-ownership differences. Pickup

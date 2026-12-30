@@ -11,17 +11,21 @@ VERSION=1
 
 def validate_options(options, version=1):
     obj(options,'placement_radius wait_percent route_exits'+(' enemy_choices' if version>=2 else '')
-        +(' supply_choices' if version>=4 else ''),'generation.options')
+        +(' supply_choices' if version>=4 else '')+(' campaign_layers' if version>=6 else ''),'generation.options')
     integer(options['placement_radius'],0,512,'generation.options.placement_radius')
     integer(options['wait_percent'],0,50,'generation.options.wait_percent')
     require(type(options['route_exits']) is bool,'generation.options.route_exits','expected boolean')
     if version>=2:require(type(options['enemy_choices']) is bool,'generation.options.enemy_choices','expected boolean')
     if version>=4:require(type(options['supply_choices']) is bool,'generation.options.supply_choices','expected boolean')
+    if version>=6:
+        from campaign_routes import validate_layers
+        validate_layers(options['campaign_layers'])
+        require(not options['route_exits'],'campaign_layers','choose construction or exit permutation, not both')
 
 def validate_metadata(metadata):
     obj(metadata,'generator version seed source_sha256 options','generation')
     require(metadata['generator']==GENERATOR,'generation.generator','unsupported generator')
-    integer(metadata['version'],1,5,'generation.version')
+    integer(metadata['version'],1,6,'generation.version')
     integer(metadata['seed'],0,2**32-1,'generation.seed')
     digest=metadata['source_sha256']
     require(type(digest) is str and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
@@ -50,10 +54,11 @@ def generate(source, campaign_id, seed, options):
     require(campaign_id!=source['id'],'id','use a distinct generated campaign ID to isolate saves')
     require('generation' not in source,'generation','start from the original authoring project, not an existing variation')
     options=copy.deepcopy(options)
+    if 'campaign_layers' in options:options.setdefault('supply_choices',False)
     if 'supply_choices' in options:options.setdefault('enemy_choices',False)
     budgeted=options.get('enemy_choices') is True and any('max_cost' in p for p in source.get('enemy_pools',[]))
     extended_supplies=options.get('supply_choices') is True and any('kinds' in p for p in source.get('supply_pools',[]))
-    metadata={'generator':GENERATOR,'version':5 if extended_supplies else 4 if 'supply_choices' in options else 3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
+    metadata={'generator':GENERATOR,'version':6 if 'campaign_layers' in options else 5 if extended_supplies else 4 if 'supply_choices' in options else 3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
               'source_sha256':source_digest(source),'options':copy.deepcopy(options)}
     validate_metadata(metadata)
     require(any(options.values()),'generation.options','enable at least one variation option')
@@ -135,6 +140,10 @@ def generate(source, campaign_id, seed, options):
                 # Preserve positive waits and the byte-sized native operand.
                 value=draw(seed,where+['ticks'],max(1,command['ticks']-delta),min(255,command['ticks']+delta))
                 change(command,'ticks',value,where)
+    campaign_route=None
+    if 'campaign_layers' in options:
+        from campaign_routes import construct
+        campaign_route=construct(result,options['campaign_layers'],seed,draw,change)
     if options['route_exits']:
         require('native-route' in result['required_mechanics'],'generation.options.route_exits','requires native-route')
         for mission in result['missions']:
@@ -151,6 +160,7 @@ def generate(source, campaign_id, seed, options):
     changes.sort(key=lambda c:(c['target'],c['field']))
     report={'generation':metadata,'campaign':campaign_id,'changes':changes,
             'validation':'structural only; compile and playtest before distribution'}
+    if campaign_route is not None:report['campaign_route']=campaign_route
     if options.get('enemy_choices',False):report['enemy_selections']=selections
     if budgets:report['enemy_budgets']=budgets
     if options.get('supply_choices',False):
@@ -174,12 +184,16 @@ def main():
     parser.add_argument('--placement-radius',type=int,default=0)
     parser.add_argument('--wait-percent',type=int,default=0)
     parser.add_argument('--route-exits',action='store_true')
+    parser.add_argument('--campaign-layers',type=Path,help='JSON array of authored mission layers, opening to finale')
     parser.add_argument('--enemy-choices',action='store_true')
     parser.add_argument('--supply-choices',action='store_true')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
         options=dict(placement_radius=args.placement_radius,wait_percent=args.wait_percent,route_exits=args.route_exits)
+        if args.campaign_layers:
+            require(args.campaign_layers.stat().st_size<=65536,'campaign_layers','layout file exceeds 64 KiB')
+            options['campaign_layers']=json.loads(args.campaign_layers.read_text(encoding='utf-8'))
         if args.enemy_choices:options['enemy_choices']=True
         if args.supply_choices:options['supply_choices']=True
         result,report=generate(load(args.source),args.id,args.seed,options)

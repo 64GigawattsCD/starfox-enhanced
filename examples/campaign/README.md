@@ -182,3 +182,11 @@ players avoid the item and retain their native upgrade state. Miss runs reject
 progression, repair and repeated-pickup setup options.
 
 Load [mixed-supply-pools.json](mixed-supply-pools.json) in Supply pools for a bounded bomb/laser/wireframe choice at the example supply slot. The editor adds the required identity adapter in the same undo transaction.
+
+
+[campaign-layers.json](campaign-layers.json) demonstrates a four-mission catalog
+with stage, return-flight, city-return and finale IDs. It is a layout example,
+not a standalone mission catalog. Use --campaign-layers with variation.py after
+authoring/importing those missions, or enter stage / return-flight,city-return /
+finale in Seeded variation. Construction preserves encounter and boss content,
+connects every authored mission, and rejects insufficient exit coverage.

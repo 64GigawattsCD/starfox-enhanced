@@ -31,6 +31,40 @@ def pooled_source():
     return p
 
 class VariationTests(unittest.TestCase):
+    def test_campaign_layers_construct_reachable_forward_graph(self):
+        p=source();p['missions'].append(dict(id='finale',start_symbol='LEVEL3_1',exits={'clear':None},records=[]))
+        for m in p['missions'][1:3]:m['exits']['clear']='finale'
+        before=copy.deepcopy(p)
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,campaign_layers=[['stage'],['left','right'],['finale']])
+        routes=set()
+        for seed in range(16):
+            result,report=generate(p,'constructed',seed,options)
+            self.assertEqual(result['generation']['version'],6)
+            missions={m['id']:m for m in result['missions']}
+            self.assertEqual({target for name,target in missions['stage']['exits'].items() if name!='clear'},{'left','right'})
+            self.assertEqual(missions['stage']['exits']['clear'],missions['stage']['exits']['native-11'])
+            self.assertEqual(missions['left']['exits']['clear'],'finale')
+            self.assertEqual(missions['right']['exits']['clear'],'finale')
+            self.assertEqual(missions['finale']['exits']['clear'],None)
+            self.assertEqual(report['campaign_route']['missions_per_route'],3)
+            self.assertEqual(result['map_programs'],p['map_programs'])
+            self.assertEqual(result['programs'],p['programs'])
+            for old,new in zip(p['missions'],result['missions']):self.assertEqual(old['records'],new['records'])
+            routes.add(tuple(sorted(missions['stage']['exits'].items())))
+            other,again=generate(p,'constructed',seed,dict(options,campaign_layers=[['stage'],['right','left'],['finale']]))
+            self.assertEqual(result['missions'],other['missions']);self.assertEqual(report['campaign_route'],again['campaign_route'])
+        self.assertGreater(len(routes),1);self.assertEqual(p,before)
+        for layers in ([['stage'],['left']], [['stage'],[],['finale']], [['stage'],['left','stage'],['finale']], [['stage','left'],['right'],['finale']]):
+            with self.assertRaises(ProjectError):generate(p,'invalid',0,dict(options,campaign_layers=layers))
+        with self.assertRaisesRegex(ProjectError,'construction or exit permutation'):
+            generate(p,'invalid',0,dict(options,route_exits=True))
+        p['missions'][0]['exits']={'clear':'left','native-11':'right'}
+        with self.assertRaisesRegex(ProjectError,'not enough authored exits'):
+            generate(p,'invalid',0,options)
+        p['missions'][0]['exits']={'clear':'left'};p['missions'][1]['exits']['native-11']='right'
+        with self.assertRaisesRegex(ProjectError,'not enough authored exits'):
+            generate(p,'invalid',0,options)
+
     def supply_source(self):
         p=source();p['required_mechanics'].append('ex-bomb-collector')
         p['map_programs'][0]['commands'] += [dict(id='supply-'+str(i),op='spawn-pickup',kind='bomb',

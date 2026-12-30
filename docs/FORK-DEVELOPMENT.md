@@ -939,3 +939,33 @@ Real typed packs match native-spawn equivalents byte-for-byte; generated laser
 and wireframe packs collect with P2 and clear the boss. Prior example/seeded packs
 remain exact. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for evidence and the
 native resource semantics. Campaign difficulty calibration remains separate.
+
+
+### Seeded campaign route construction
+
+The generator now builds forward campaign graphs from authored mission layers,
+rather than only permuting destinations in an existing graph. It covers every
+mission, uses one opening/finale, rejects insufficient authored exits, and keeps
+clear fallbacks from being the sole route to a branch. Metadata version 6 records
+the layout and seed. The CLI and editor both expose construction; review/save
+leaves the source catalog unchanged. Existing encounters and bosses are preserved.
+
+A four-node catalog using the reviewed LEVEL1_1/LEVEL2_1 content produced two
+three-mission routes. Seed 0 visits return-flight and clears at tick 3847,
+checksum b4db746d67698c52; seed 1 visits city-return and clears at 3674,
+checksum 287e89abfa2410c5. Each visited mission records live independent players
+and a defeated native boss, including the shared finale. The alternative middle
+nodes reuse existing authored content; this is not a claim of three new stages.
+Hidden editor review/save and graph rejection tests pass. See the format guide
+for construction limits and required branch playtests. Full content synthesis,
+difficulty calibration and composite boss generation remain open.
+
+Receipts under the validation root: campaign-construction-final/{return-flight,
+city-return}/{project.json,report.json,campaign.sfcp,native.inputs,native.log},
+editor-receipt.json, receipt.json and campaign-construction-baseline.log.
+Initial campaign-construction runs both took city-return and exposed the
+fallback-only coverage issue; only the final directory proves both middle routes.
+
+The final city-return recording also matches at 120 FPS with presentation stalls
+(city-return/stalls.log). All 16 baseline suites pass. Tests stayed hidden and
+silent; no new desktop renderer claim is made by this construction checkpoint.

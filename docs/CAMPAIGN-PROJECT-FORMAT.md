@@ -825,3 +825,49 @@ creates a separate project/report and leaves the open authoring source unchanged
 Recipe 14 --supply bomb|laser|wireframe|none adds a typed slot. With --supply-pools,
 laser/wireframe recipes add a single-kind pool; edit kinds for mixed choices.
 Broader campaign balance/playability remains separate from these opportunity limits.
+
+
+### Constructing a campaign route from mission layers
+
+Use --campaign-layers LAYOUT.json with the variation CLI, or the editor's
+Construct route layers field, to build a new forward graph from an authored
+mission catalog. The layout is an array of nonempty arrays of mission IDs, such as:
+
+~~~json
+[["stage"],["left","right"],["finale"]]
+~~~
+
+The editor accepts the equivalent text stage / left,right / finale. Blank disables
+construction. Include every source mission exactly once; opening and finale each
+contain one mission. The catalog must already be a valid project with native-route,
+usable exit names and compiled encounter content. Construction never invents
+native exit producers or changes mission/actor/path/dialogue IDs, source records,
+encounters, bosses or their objectives. It sets entry to the first layer's mission.
+
+For each layer, the generator shuffles the available authored exit ports, assigns
+at least one to every next-layer mission, then assigns remaining ports using
+independent seeded choices. Named native exits take precedence: when a mission has
+these, clear is only a fallback and cannot be the sole edge that makes a destination
+reachable. Its fallback follows its first named exit. A clear-only mission contributes
+one port. Insufficient ports are rejected. Every edge moves one layer forward and
+all finale exits end the campaign, so the structural graph has no cycles or dead
+ends and every route visits exactly one mission per layer. Authors still must
+verify that the declared native outcomes can actually occur in their missions.
+
+Construction uses generation metadata version 6 with campaign_layers in options;
+enemy_choices and supply_choices default to false. It is mutually exclusive with
+route_exits permutation, and combines with placement, timing, enemy and supply
+choices. Earlier versions and their draw keys remain unchanged. Within-layer
+ordering does not change the constructed graph. Reports include campaign_route
+with layers, opening, finale, mission count, missions per route and connections.
+The editor shows layers and changed exits, invalidates saved review when settings
+change, and writes a separate project/report without altering the open catalog.
+
+~~~text
+python tools/campaign/variation.py CATALOG.json NEW-CAMPAIGN --id my-generated-campaign --seed 42 --campaign-layers LAYOUT.json
+~~~
+
+This constructs routing from authored content. It does not generate new geometry,
+mechanics, encounter templates or boss phases, and does not certify difficulty.
+Compile against the local companion and playtest each distinct branch before
+publishing a generated campaign.
