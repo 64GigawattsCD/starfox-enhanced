@@ -24,6 +24,33 @@ def source():
 OPTIONS=dict(placement_radius=64,wait_percent=25,route_exits=True)
 
 class VariationTests(unittest.TestCase):
+    def test_editor_draft_requires_review_and_preserves_open_document(self):
+        from editor import Document
+        from variation_editor import VariationDraft
+        doc=Document(source());before=copy.deepcopy(doc.project);draft=VariationDraft(doc)
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)/'generated'
+            with self.assertRaisesRegex(ProjectError,'review'):draft.save(output,'generated',42,OPTIONS)
+            self.assertFalse(output.exists())
+            report=draft.review('generated',42,OPTIONS)
+            with self.assertRaisesRegex(ProjectError,'review'):draft.save(output,'generated',43,OPTIONS)
+            draft.save(output,'generated',42,OPTIONS)
+            self.assertEqual(load(output/'project.json'),draft.result)
+            self.assertEqual(json.loads((output/'report.json').read_text()),report)
+            with self.assertRaisesRegex(ProjectError,'never overwritten'):draft.save(output,'generated',42,OPTIONS)
+        self.assertEqual(doc.project,before);self.assertFalse(doc.dirty)
+
+    def test_editor_rejects_stale_source_and_generated_source(self):
+        from editor import Document
+        from variation_editor import VariationDraft
+        doc=Document(source());draft=VariationDraft(doc);draft.review('generated',42,OPTIONS)
+        doc.change_encounter('encounter','enemy',{'x':0})
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ProjectError,'source changed'):
+                draft.save(Path(directory)/'generated','generated',42,OPTIONS)
+        with self.assertRaisesRegex(ProjectError,'source changed'):draft.review('generated',42,OPTIONS)
+        with self.assertRaisesRegex(ProjectError,'original authoring'):VariationDraft(Document(draft.result))
+
     def test_version_one_choice_vector(self):
         self.assertEqual([draw(42,['map_programs','encounter','enemy',axis],-64,64)
                           for axis in ('x','y')],[11,6])

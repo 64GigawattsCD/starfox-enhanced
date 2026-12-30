@@ -168,6 +168,7 @@ class Editor:
             ttk.Button(bar, text=title, command=lambda fn=action:self.safe(fn)).pack(side='left', padx=2)
         options = ttk.Frame(window, padding=(8, 0))
         options.pack(fill='x')
+        ttk.Button(options,text='Seeded variation',command=lambda:self.safe(self.edit_variation)).pack(side='right',padx=6)
         new_program=ttk.Menubutton(options,text='New program')
         menu=tk.Menu(new_program,tearoff=False)
         menu.add_command(label='Authored path',command=lambda:self.safe(lambda:self.new_program('programs')))
@@ -246,6 +247,11 @@ class Editor:
             action()
         except (OSError, ValueError, StopIteration) as error:
             messagebox.showerror('Campaign tools', str(error), parent=self.window)
+
+    def edit_variation(self):
+        if not self.doc:return
+        from variation_editor import VariationEditor
+        return VariationEditor(self)
 
     def discard_ok(self):
         from tkinter import messagebox

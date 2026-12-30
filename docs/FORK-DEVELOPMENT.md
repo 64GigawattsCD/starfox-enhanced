@@ -604,3 +604,21 @@ Route permutation is structurally tested across seeds, not a claim that every
 generated route/content combination is playable. This is an editable variation
 pass, not full G06/G08 acceptance: enemy/pickup selection, difficulty budgets,
 campaign construction and broader seed playtests still need implementation.
+
+### Editor variation controls
+
+Seeded variation now opens a typed draft with campaign ID, seed, placement radius,
+wait percentage and route-outcome toggle. Review changes displays exact entity,
+field, before and after values. Edited settings clear the review and disable save.
+Saving creates a separate directory/project/report, leaving the current document,
+its file path and unsaved edits intact. Stale source drafts and existing output
+directories are rejected. CLI and editor share the same output writer.
+
+The hidden Tk check exercises all controls against the serial paired-boss source,
+reviews 23 edits, changes the seed to invalidate saving, restores/reviews seed42,
+saves and reloads the result. Its compiled 1301 bytes exactly match the existing
+native/software/GPU-validated seed42 pack, so another gameplay run was unnecessary.
+The source remains byte-identical and clean. Receipt: variation-editor.log;
+saved copy: variation-editor-copy/project.json. Seven variation tests now include
+review-before-save, changed settings, stale-source rejection, source preservation
+and no-overwrite behavior.

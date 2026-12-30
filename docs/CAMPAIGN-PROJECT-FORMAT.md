@@ -614,6 +614,16 @@ to a parent, implement invulnerable cores, or provide arbitrary component counts
 
 ## Seeded offline variations
 
+In the editor, choose **Seeded variation** from an original authoring project.
+Set a new campaign ID, seed and option values, then **Review changes**. The table
+shows every affected entity/field and its before/after value. Changing any setting
+clears the table and disables saving until another review. **Save variation copy**
+asks for a parent folder and creates a new subfolder named after the campaign ID.
+It writes project.json and report.json without changing the open project or its
+unsaved edits. Open the saved project to edit, compile and preview it normally.
+Closing the dialog before saving discards only the variation draft. Changes to
+the source document while the dialog is open require reopening the controls.
+
 `tools/campaign/variation.py SOURCE.json NEW-DIRECTORY --id NEW-ID --seed 42
 --placement-radius 64 --wait-percent 25 --route-exits` produces an editable
 project.json and a before/after report.json. Choose a distinct campaign ID for

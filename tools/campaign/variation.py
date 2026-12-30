@@ -93,6 +93,14 @@ def generate(source, campaign_id, seed, options):
     return result,{'generation':metadata,'campaign':campaign_id,'changes':changes,
                    'validation':'structural only; compile and playtest before distribution'}
 
+def write_output(output, result, report):
+    output=Path(output)
+    require(not output.exists(),'output','choose a new directory; existing work is never overwritten')
+    validate(result)
+    output.mkdir(parents=True,exist_ok=False)
+    for name,value in [('project',result),('report',report)]:
+        (output/(name+'.json')).write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8')
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source',type=Path)
@@ -107,9 +115,7 @@ def main():
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
         result,report=generate(load(args.source),args.id,args.seed,
             dict(placement_radius=args.placement_radius,wait_percent=args.wait_percent,route_exits=args.route_exits))
-        args.output.mkdir(parents=True,exist_ok=False)
-        for name,value in [('project',result),('report',report)]:
-            (args.output/(name+'.json')).write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8')
+        write_output(args.output,result,report)
         print(f"Generated {args.id}: {len(report['changes'])} edits; seed {args.seed}")
     except (OSError,ValueError) as error:parser.exit(1,str(error)+'\n')
 

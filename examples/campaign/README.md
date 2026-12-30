@@ -41,6 +41,9 @@ The reusable JSON fragments below are also available independently.
 
 To make a reproducible placement/timing variation of an authored project:
 
+Use the editor's **Seeded variation** button, review the before/after table and
+save a separate copy, or use the equivalent command below:
+
 ```text
 python tools/campaign/variation.py SOURCE/project.json NEW-VARIATION --id ex-seed-42 --seed 42 --placement-radius 64 --wait-percent 25
 python tools/campaign/editor.py NEW-VARIATION/project.json
