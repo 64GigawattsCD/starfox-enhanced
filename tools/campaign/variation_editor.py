@@ -82,6 +82,9 @@ class VariationEditor:
         for choice in report.get('enemy_selections',[]):
             self.changes.insert('','end',text=choice['pool']+' / '+choice['actor'],
                                 values=('variant','',choice['variant']))
+        for budget in report.get('enemy_budgets',[]):
+            self.changes.insert('','end',text=budget['pool'],
+                                values=('cost used','',f"{budget['used']} / {budget['maximum']}"))
         self.save_button.configure(state='normal')
         self.message.set(f"{len(report['changes'])} edits for seed {report['generation']['seed']}. "
                          'Structure validated; compile and playtest the saved copy before distribution.')

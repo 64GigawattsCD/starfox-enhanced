@@ -61,6 +61,11 @@ from authored pools** in Seeded variation, or pass `--enemy-choices` to variatio
 The report and review table identify every selected variant, even when it matches
 the original actor. Boss objectives are excluded from ordinary enemy pools.
 
+Load enemy-pools-budgeted.json to add per-pool cost limits. The example patrol cap
+forces both light patrols; the review displays used / maximum cost. Adjust costs
+and limits in Enemy pools, then regenerate from the original authoring project.
+These estimates constrain selection; gameplay still needs difficulty review.
+
 These JSON files contain newly authored commands, not game assets. Load one with
 the editor's Authored paths / Load program file, then validate and apply. Compile
 against the existing companion to check native symbols and available slot space.

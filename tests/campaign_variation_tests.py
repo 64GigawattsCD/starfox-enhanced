@@ -31,6 +31,40 @@ def pooled_source():
     return p
 
 class VariationTests(unittest.TestCase):
+    def test_enemy_budget_fills_all_targets_without_exceeding_limit(self):
+        p=pooled_source();pool=p['enemy_pools'][0]
+        p['map_programs'][0]['commands'].append(dict(p['map_programs'][0]['commands'][0],id='enemy-two'))
+        pool['targets'].append(dict(encounter='encounter',actor='enemy-two'))
+        pool['max_cost']=4
+        for variant in pool['variants']:variant['cost']=3 if variant['id']=='standard' else 1
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,enemy_choices=True)
+        seen=set()
+        for seed in range(64):
+            result,report=generate(p,'generated',seed,options)
+            selected=report['enemy_selections'];used=sum(v['cost'] for v in selected)
+            self.assertEqual(len(selected),2);self.assertLessEqual(used,4)
+            self.assertEqual(report['enemy_budgets'],[dict(pool='patrol-choices',maximum=4,used=used,targets=2)])
+            self.assertEqual(result['generation']['version'],3)
+            self.assertTrue(all('cost' not in c for c in result['map_programs'][0]['commands']))
+            seen.update(v['variant'] for v in selected)
+            reordered=copy.deepcopy(p);reordered['enemy_pools'][0]['targets'].reverse()
+            reordered['enemy_pools'][0]['variants'].reverse()
+            other,again=generate(reordered,'generated',seed,options)
+            self.assertEqual(result['map_programs'],other['map_programs'])
+            self.assertEqual(selected,again['enemy_selections'])
+        self.assertEqual(seen,{'standard','light'})
+        pool['max_cost']=2
+        _,report=generate(p,'generated',42,options)
+        self.assertEqual([s['variant'] for s in report['enemy_selections']],['light','light'])
+
+    def test_invalid_or_impossible_enemy_budgets_rejected(self):
+        for budget,costs in [(0,[1,2]),(1,[2,3]),(True,[1,2]),(512001,[1,2]),(10,[0,2]),(10,[1,1001]),(10,[True,2])]:
+            p=pooled_source();pool=p['enemy_pools'][0];pool['max_cost']=budget
+            for variant,cost in zip(pool['variants'],costs):variant['cost']=cost
+            with self.subTest(budget=budget,costs=costs),self.assertRaises(ProjectError):validate(p)
+        p=pooled_source();p['enemy_pools'][0]['variants'][0]['cost']=1
+        with self.assertRaises(ProjectError):validate(p)
+
     def test_enemy_choices_use_complete_variants_and_stable_variant_ids(self):
         p=pooled_source();seen=set()
         options=dict(placement_radius=0,wait_percent=0,route_exits=False,enemy_choices=True)

@@ -645,7 +645,7 @@ All option groups default off; enable at least one:
   missions, exits or a new graph, or randomize the content of imported records.
 
 Generated projects add optional `generation` metadata: generator
-`native-variation`, version 1 (or version 2 with enemy options), unsigned 32-bit seed, canonical source-project
+`native-variation`, version 1 (2 with enemy options, 3 with cost limits), unsigned 32-bit seed, canonical source-project
 SHA-256 and the complete options object (`placement_radius`, `wait_percent`,
 `route_exits`). Validation rejects unknown versions and malformed settings.
 The original project is unchanged; start from it when selecting another seed.
@@ -700,3 +700,32 @@ The reviewed example mixes left/right native interceptors and standard/light
 path patrols while retaining both paired-boss objectives. All four choices appear
 in the tested seed42 run. This is explicit enemy-template selection, not a general
 random native-strategy mixer or a solved difficulty-budget system.
+
+### Enemy pool cost limits
+
+A pool may add `max_cost` (1–512000). When present, every variant must include
+`cost` (1–1000). Costs are author-assigned threat estimates, not calculated from
+health or a guarantee of player difficulty. The cap applies to all targets of
+that pool, including targets in different encounters. Use separate pools for
+separate encounter limits; unpooled actors and bosses are outside these sums.
+
+Validation rejects a cap below the cheapest variant cost times the target count.
+Generation sorts targets by encounter/actor ID, reserves the cheapest possible
+completion for the remaining targets and draws only from affordable variants.
+It always fills every target and never exceeds the cap. It does not retry until
+a favorable seed appears, remove actors, or promise uniform sampling across all
+possible complete combinations. Earlier sorted targets can spend more of the
+shared budget. Reordering JSON arrays has no effect.
+
+With enemy choices enabled and any cost-limited pool present, generation metadata
+uses version 3; option fields are unchanged from version 2. Older unconstrained
+seeds reproduce unchanged. Cost is selection metadata and never an actor operand.
+The report includes per-selection cost plus enemy_budgets with pool, maximum,
+used and targets; the editor displays used / maximum rows in the review table.
+
+Load examples/campaign/enemy-pools-budgeted.json through **Enemy pools** for the
+example stage. The patrol pool allows 3 total cost for two targets: standard costs
+3 and light costs 1, so both must be light (used 2). Raising the limit to 4 permits
+one standard patrol. The interceptor pool uses two cost-1 actors with a cap of 2.
+Compile and playtest to calibrate these estimates. Timing variation, scenery,
+boss pressure and co-op resource balance need separate difficulty assessment.

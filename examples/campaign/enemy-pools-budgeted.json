@@ -1,0 +1,64 @@
+[
+  {
+    "id": "interceptor-directions",
+    "op": "spawn-native",
+    "targets": [
+      {
+        "encounter": "authored-path-boss",
+        "actor": "left-interceptor"
+      },
+      {
+        "encounter": "authored-path-boss",
+        "actor": "right-interceptor"
+      }
+    ],
+    "variants": [
+      {
+        "id": "left-approach",
+        "shape": "ZACO_5",
+        "strategy": "ZACO1L_ISTRAT",
+        "cost": 1
+      },
+      {
+        "id": "right-approach",
+        "shape": "ZACO_5",
+        "strategy": "ZACO1R_ISTRAT",
+        "cost": 1
+      }
+    ],
+    "max_cost": 2
+  },
+  {
+    "id": "patrol-types",
+    "op": "spawn-path",
+    "targets": [
+      {
+        "encounter": "authored-path-boss",
+        "actor": "left-patrol"
+      },
+      {
+        "encounter": "authored-path-boss",
+        "actor": "right-patrol"
+      }
+    ],
+    "variants": [
+      {
+        "id": "standard",
+        "shape": "ZACO_A",
+        "path": "PATH_PATROL",
+        "health": 10,
+        "damage": 10,
+        "cost": 3
+      },
+      {
+        "id": "light",
+        "shape": "ZACO_5",
+        "path": "PATH_PATROL",
+        "health": 8,
+        "damage": 8,
+        "cost": 1
+      }
+    ],
+    "max_cost": 3
+  }
+]

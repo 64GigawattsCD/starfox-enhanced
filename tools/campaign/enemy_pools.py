@@ -8,7 +8,9 @@ def validate_pools(project):
     signaled={p['target'] for p in project.get('programs',[]) if p.get('defeat_signal')}
     ids=set();bound=set()
     for pool in pools:
-        obj(pool,'id op variants targets','enemy pool');ident(pool['id'],'enemy pool.id')
+        budgeted=type(pool) is dict and 'max_cost' in pool
+        obj(pool,'id op variants targets'+(' max_cost' if budgeted else ''),'enemy pool');ident(pool['id'],'enemy pool.id')
+        if budgeted:integer(pool['max_cost'],1,512000,pool['id']+'.max_cost')
         require(pool['id'] not in ids,pool['id'],'duplicate enemy pool ID');ids.add(pool['id'])
         require(pool['op'] in ('spawn-native','spawn-path'),pool['id'],'enemy pools support ordinary native/path spawns only')
         array(pool['variants'],pool['id']+'.variants',32)
@@ -16,7 +18,8 @@ def validate_pools(project):
         variants=set()
         fields='shape strategy' if pool['op']=='spawn-native' else 'shape path health damage'
         for variant in pool['variants']:
-            obj(variant,'id '+fields,pool['id']+'.variant');ident(variant['id'],pool['id']+'.variant.id')
+            obj(variant,'id '+fields+(' cost' if budgeted else ''),pool['id']+'.variant');ident(variant['id'],pool['id']+'.variant.id')
+            if budgeted:integer(variant['cost'],1,1000,pool['id']+'.variant.cost')
             require(variant['id'] not in variants,pool['id'],'duplicate variant ID');variants.add(variant['id'])
             for key in ('shape','strategy' if pool['op']=='spawn-native' else 'path'):
                 require(type(variant[key]) is str and SYMBOL.fullmatch(variant[key]),pool['id'],'invalid '+key+' symbol')
@@ -29,6 +32,9 @@ def validate_pools(project):
                 integer(variant['damage'],0,255,pool['id']+'.damage')
         array(pool['targets'],pool['id']+'.targets',512)
         require(pool['targets'],pool['id'],'pool has no target actors')
+        if budgeted:
+            require(min(v['cost'] for v in pool['variants'])*len(pool['targets'])<=pool['max_cost'],
+                    pool['id'],'cost budget cannot fill all target actors; raise max_cost or add a cheaper variant')
         for target in pool['targets']:
             obj(target,'encounter actor',pool['id']+'.target')
             ident(target['encounter'],pool['id']+'.encounter');ident(target['actor'],pool['id']+'.actor')

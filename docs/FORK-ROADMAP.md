@@ -118,8 +118,9 @@ close the full authoring gate or the remaining campaign-production work.
 The offline variation foundation now records seed/version/source provenance,
 offers independent placement/timing/route-outcome and explicit enemy-pool options,
 preserves graph reachability and passes generated co-op stages on software/GPU.
-Pickup selection, difficulty budgets, broader enemy coverage and whole-campaign
-construction remain open.
+Author-assigned pool cost caps now bound enemy selection without dropping actors.
+Pickup selection, calibrated difficulty across encounters/bosses, broader enemy
+coverage and whole-campaign construction remain open.
 
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.

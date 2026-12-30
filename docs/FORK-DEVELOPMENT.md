@@ -653,3 +653,28 @@ rows plus 28 edit rows, and saves a byte-identical pack with unchanged source.
 Receipt: enemy-pool-editor.log; baseline: enemy-pool-baseline.log. Tests are hidden
 and silent. Coverage is the reviewed example combinations, not every native model,
 strategy, difficulty level or random seed; pickup and difficulty work remains.
+
+### Enemy pool cost budgets
+
+Optional max_cost and per-variant cost constrain each pool's complete target set.
+Validation rejects impossible budgets; deterministic selection reserves a minimum
+cost completion before choosing each actor, filling every target within the cap.
+Version-3 generation metadata identifies cost-limited selection. Version-1 and
+version-2 saved source fixtures still reproduce their exact projects and reports.
+Costs stay in authoring/report metadata and never reach native actor operands.
+
+The 12-test variation suite includes 64 seeds with two-actor caps, tight caps
+forcing cheap variants, array-reordering invariance and invalid/impossible costs.
+All 16 baseline tests pass. The hidden editor rejects an impossible pool edit
+without changing the document, shows 31 edits/four variants/two budget rows, and
+saves a byte-identical copy of the tested pack. Receipts:
+enemy-budget-editor.log and enemy-budget-baseline.log.
+
+The budgeted example selects both light patrols (used 2 of cap 3) and both native
+interceptors (used 2 of cap 2). Its 1297-byte seed42 pack clears at 821 with 636
+both-alive ticks, 410 independent-input ticks, both paired objectives and 249
+aggregate-meter checks. Native final state e976b1b00baeced3; software/GPU agree
+at all nine checkpoints, final state 159e2d5f8a753b42, without path/checkpoint
+errors. Receipts: enemy-budget-seed-42/{report.json,native.log,desktop/receipt.json}.
+Tests ran hidden and silent. Costs are author estimates: actual difficulty,
+boss pressure, pickups and campaign resource balance still require calibration.
