@@ -991,6 +991,7 @@ if(STARFOX_BUILD_RUNTIME)
     endif()
     set(STARFOX_RUNTIME_SOURCES
         src/app/starfox_pc.cpp
+        src/app/all_range_desktop.cpp
         src/app/campaign_library_ui.cpp
         src/app/runtime_input.cpp)
     if(STARFOX_DXR_ENABLED)

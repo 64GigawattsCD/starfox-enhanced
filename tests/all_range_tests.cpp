@@ -1,4 +1,5 @@
 #include "starfox/simulation/all_range.hpp"
+#include "starfox/input/all_range_controls.hpp"
 #include "starfox/timing/fixed_step.hpp"
 
 #include <cmath>
@@ -182,6 +183,13 @@ void cadence(const TrigTables& trig) {
 }
 }
 int main() {
+    using namespace starfox::input;
+    const auto direction=all_range_controls(right|up|x);
+    require(direction.yaw==1 && direction.pitch==-1 && direction.boost && !direction.brake,
+        "desktop/replay button mapping changed");
+    const auto opposite=all_range_controls(left|right|up|down|y);
+    require(opposite.yaw==0 && opposite.pitch==0 && opposite.brake && !opposite.boost,
+        "opposing mapped directions did not cancel");
     const auto trig = test_trig();
     motion(trig); limits_and_restore(trig); energy(trig); cadence(trig);
     std::cout << "all-range mechanics core checks passed (arena integration pending)\n";

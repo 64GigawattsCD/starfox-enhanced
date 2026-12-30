@@ -34,6 +34,19 @@ in the local validation directory. Split-view validation uses
 Earlier view logs record the initial framing/stale-build failures; the final
 receipts and 420-unit chase distance supersede them.
 
+The built desktop executable exposes `--arena ASSETS.BIN` for the opt-in
+two-player flight prototype. It uses separate software chase views, keyboard
+or gamepad inputs, a shared world grid, pause and boost readouts. See
+[controls and test options](ALL-RANGE-DESIGN.md#desktop-flight-prototype).
+The hidden/silent `tools/fork-arena-runtime.py` batch passed 120-tick input
+replays at 30/60/120 FPS (including stalls and nine paused frames), with matching
+state `6262e0fbb89f48e4` and identical final captures. Neutral recording/replay
+also matched; a rail-stage replay was rejected. Receipts live in
+`all-range-desktop-final/receipt.json`. Hidden 120-frame Original and EX
+software startup/capture checks also passed in `all-range-original-smoke`.
+This proves the software flight window and normal startup, not
+physical-controller operation, GPU geometry, arena combat or campaign support.
+
 From a normal PowerShell terminal, with Visual Studio 2022 C++ tools and CMake:
 
 ```powershell

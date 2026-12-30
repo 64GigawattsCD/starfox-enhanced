@@ -1,7 +1,7 @@
 # All-range mechanics integration
 
-Status: experimental movement core and software chase views; **not a playable arena or an advertised
-campaign capability**. Original and EX rail gameplay do not call this core.
+Status: opt-in desktop flight prototype with software chase views; **not a
+combat arena or an advertised campaign capability**. Original and EX rail gameplay do not call this core.
 The G04/M3 acceptance item remains open.
 
 ## Existing runtime boundaries
@@ -57,7 +57,8 @@ The prototype camera sits 420 units behind and 48 units above its pilot in the
 pilot's pitch/yaw frame. Ship bank does not roll the camera. Camera basis vectors
 are normalized from the existing cartridge trigonometry and remain orthogonal
 at interpolated angles. Each view has a separate 224x192 framebuffer. The capture
-test composes them side by side; this is not yet desktop window/HUD integration.
+test composes them side by side. The desktop prototype uses the same views with
+pilot labels and boost readouts.
 Actor shape pointers are borrowed for preparation/drawing and must stay alive.
 The current path uses painter sorting, not a new depth buffer or GPU renderer.
 
@@ -69,6 +70,50 @@ not finished scenery. Native ship framing is checked at neutral/full bank.
 Asset-free tests verify opposing-camera visibility, camera basis and chase
 offset, actor-order stability, target isolation and no simulation mutation.
 
+## Desktop flight prototype
+
+Run the built game with an existing user asset companion:
+
+```powershell
+starfox_pc.exe --arena "E:\NativePorts\StarFoxSNES\game\Starfox-Assets.BIN"
+```
+
+This opens two live chase views over an authored wire grid. It uses the native
+EX ship and font with a diagnostic palette. There is no combat, collision with
+scenery, mission objective or campaign integration yet. Audio is not initialized.
+The mode bypasses ordinary settings/save loading and leaves Original untouched.
+
+| Action | Player 1 keyboard | Player 2 keyboard | Each gamepad |
+| --- | --- | --- | --- |
+| Steer / pitch | Arrow keys | WASD | Left stick or D-pad |
+| Boost | Z | Left Shift | South face button |
+| Brake | X | Left Ctrl | West face button |
+| Pause | P | P | Start |
+| Exit | Escape | Escape | Window close |
+
+The first two detected gamepads occupy independent slots and override the
+corresponding keyboard controls while connected. Removal releases that slot to
+keyboard; a newly connected pad fills the first free slot. Focus loss pauses a
+visible window. Physical-controller handling still needs direct validation.
+
+Presentation defaults to 60 FPS (`--fps 20..480`); simulation stays at 20 Hz.
+`--record FILE` writes tick-indexed button masks. `--replay FILE` accepts only
+the `ALL_RANGE_V1` recording identity and matching asset manifest. The replay
+defines the finite tick count unless `--ticks` requests a shorter prefix.
+Existing recording and capture files are not overwritten. There is no save-file
+format yet; recordings reproduce input from the standard initial arena state.
+Recording ends after 100,000 ticks to stay within the replay format's limit.
+
+For automation, `--hidden --ticks N` runs without a visible window. Finite runs
+use a synthetic presentation clock and run unpaced. `--stalls` and
+`--pause-at-frame N --pause-frames N` inject bounded timing cases, while
+`--capture FILE.bmp` saves the final composed frame. These test options do not
+claim measured wall-clock performance. Hidden runs must have a finite limit.
+`tools/fork-arena-runtime.py --exe EXE --assets BIN --output NEW_DIRECTORY`
+compares final state and captures at 30/60/120 FPS, with stalls/pause, checks
+record/replay and rejects a rail-stage replay. It disables physical-controller
+drivers for deterministic tests and starts all children with hidden consoles.
+
 ## Integration order and acceptance
 
 1. Add an opt-in arena configuration and select it only for compatible Enhanced
@@ -79,7 +124,8 @@ offset, actor-order stability, target isolation and no simulation mutation.
 3. Integrate the chase views with split-screen local co-op. A shared camera does
    not support independently turning pilots reliably. Validate projection, HUD,
    culling and software/GPU rendering separately for both views; this is a
-   design decision; only the isolated software view foundation exists so far.
+   design decision; the software desktop prototype exists, while GPU and full
+   combat HUD integration remain open.
 4. Add player-owned projectiles, collisions, damage, target selection and an
    original arena boss using the same world coordinates. Prove both players
    contribute damage and can survive, die and rejoin without actor aliasing.
@@ -96,5 +142,5 @@ disconnect/pause/inactive behavior, boost/brake, corner reflection, long bounded
 movement, rejected restores and restored continuation. Five presentation rates
 and batched catch-up must yield identical final state. These movement tests do
 not prove collision, combat, campaign or save-file integration. The separate
-view tests exercise software model rendering; GPU, HUD and desktop integration
-remain open.
+view tests exercise software model rendering; GPU, combat HUD and campaign
+integration remain open. Desktop replay tests cover the opt-in flight window.

@@ -110,9 +110,10 @@ close the full authoring gate or the remaining campaign-production work.
 
 The [all-range design and integration plan](ALL-RANGE-DESIGN.md) now has an
 experimental deterministic two-pilot movement core. It is not connected to a
-playable arena. Independent software chase views now render native EX ship
-models from the shared world state; desktop/HUD and GPU integration, combat,
-campaign and saves remain required.
+combat arena. Independent software chase views now render native EX ship
+models from the shared world state in an opt-in desktop flight prototype with
+two-player controls and boost readouts. GPU integration, combat, campaign and
+saves remain required.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
