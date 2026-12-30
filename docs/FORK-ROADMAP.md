@@ -90,8 +90,11 @@ Typed step drafts now add, reorder, delete and rename path/encounter commands
 with reference updates and atomic undo. A boss edited through these controls
 clears in native and software/GPU co-op replay. Program creation and metadata
 now have typed draft controls, including atomic actor retargeting; recreated
-content compiles byte-identically to that tested boss reference. Route metadata
-still uses the JSON dialog; this does not close the full authoring gate.
+content compiles byte-identically to that tested boss reference. Mission/exit
+drafts now preserve source records and update route/encounter references on
+rename; both branches of the edited outcome campaign match prior native co-op
+replays. The JSON dialogs remain optional bulk editors. These controls do not
+close the full authoring gate or the remaining campaign-production work.
 
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission previews and a two-visit native route are verified; broader host-encounter adapters remain in the tasks below.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.

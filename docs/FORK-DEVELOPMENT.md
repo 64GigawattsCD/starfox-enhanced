@@ -447,3 +447,30 @@ The first hidden-check assertion compared dependency list ordering rather than
 dependency identity. Creation adds the two capabilities in creation order; the
 corrected check compares their sets while still requiring exact compiled bytes.
 This was a test expectation correction, not a gameplay change.
+
+### Mission and exit editor
+
+Routes now offers Mission editor alongside the existing JSON editor. Its draft
+supports mission creation, reference-aware renaming, deletion, entry selection,
+native start symbols and all 14 supported exit controls. Source records remain
+attached during renames, while incoming links and authored encounter mission
+bindings update together. Invalid graphs and stale drafts cannot modify the
+document. Deleting a mission with encounter programs requires moving/removing
+those programs first; incoming route links are never silently converted to ends.
+
+The hidden check edited the existing three-mission outcome project: renamed
+stage to launch and return-flight to asteroid-return, deleted and recreated the
+city-return leaf, restored its exits, and exercised invalid entry/dangling-link
+rollback. All 2554 first-mission and 422 second-mission records were preserved.
+Undo restored the exact original compiled bytes. Receipt:
+campaign-route-editor-receipt.json; resulting pack is 997 bytes.
+
+Both existing two-player input recordings passed native replay against the
+edited pack. The native-11 branch clears at 2606 with 1741 both-alive and 1443
+independent-input ticks, state c60e256ea7280f41. The native-12 branch clears at
+2132 with 1762 both-alive and 1379 independent-input ticks, state
+cfc91b0ad6612dd1. These are unchanged from the prior outcome fixtures, including
+boss defeat in both visited missions. Receipts: campaign-route-editor-{fade,alternate}.{csv,err}.
+All tests ran hidden and silent; the 26 editor tests and complete 15-test baseline
+pass. Runtime rendering code is unchanged, and no additional renderer replay
+was needed for this route-authoring change.

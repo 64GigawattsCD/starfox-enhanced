@@ -1,0 +1,179 @@
+"""Mission and exit drafts with source-preserving reference updates."""
+import copy
+from project import ProjectError, ident
+
+EXITS=['clear']+[f'native-{n}' for n in range(1,17) if n not in (8,9,10)]
+ENDING='(Campaign end)'
+
+class RouteDraft:
+    def __init__(self, document):
+        self.document=document
+        self.original=copy.deepcopy(document.project['missions'])
+        self.original_entry=document.project['entry']
+        self.original_encounters=copy.deepcopy(document.project.get('map_programs',[]))
+        self.missions=copy.deepcopy(self.original)
+        self.encounters=copy.deepcopy(self.original_encounters)
+        self.entry=self.original_entry
+
+    def mission(self, mid):return next(m for m in self.missions if m['id']==mid)
+
+    def add(self):
+        ids={m['id'] for m in self.missions};index=1
+        while 'mission-'+str(index) in ids:index+=1
+        mid='mission-'+str(index)
+        self.missions.append({'id':mid,'start_symbol':'LEVEL1_1','exits':{'clear':None},'records':[]})
+        return mid
+
+    def update(self, old_id, new_id, start_symbol, exits):
+        ident(new_id,'mission.id')
+        if new_id!=old_id and any(m['id']==new_id for m in self.missions):
+            raise ProjectError('Duplicate mission ID: '+new_id)
+        mission=self.mission(old_id)
+        mission.update(id=new_id,start_symbol=start_symbol,exits=copy.deepcopy(exits))
+        if new_id!=old_id:
+            for item in self.missions:
+                item['exits']={name:new_id if target==old_id else target for name,target in item['exits'].items()}
+            for program in self.encounters:
+                if program['mission']==old_id:program['mission']=new_id
+            if self.entry==old_id:self.entry=new_id
+
+    def remove(self, mid):
+        if any(p['mission']==mid for p in self.encounters):
+            raise ProjectError('Move or remove this mission\'s encounter programs before deleting it.')
+        self.missions.remove(self.mission(mid))
+
+    def apply(self):
+        project=self.document.project
+        if (project['missions']!=self.original or project['entry']!=self.original_entry
+            or project.get('map_programs',[])!=self.original_encounters):
+            raise ProjectError('Missions or encounters changed while this draft was open. Reopen Routes.')
+        values={'missions':self.missions,'entry':self.entry}
+        if self.encounters!=self.original_encounters:values['map_programs']=self.encounters
+        mechanics=list(project['required_mechanics'])
+        if 'native-route' not in mechanics:mechanics.append('native-route')
+        values['required_mechanics']=mechanics
+        changes=[(project,key,project[key],copy.deepcopy(value)) for key,value in values.items() if project[key]!=value]
+        self.document.commit(changes)
+
+class RouteEditor:
+    def __init__(self, editor):
+        from tkinter import ttk
+        self.editor=editor;self.tk=editor.tk;self.draft=RouteDraft(editor.doc)
+        self.window=self.tk.Toplevel(editor.window);self.window.title('Campaign routes');self.window.geometry('900x720')
+        self.window.transient(editor.window)
+        ttk.Label(self.window,text='Build the mission graph, then validate and apply it as one change. '
+                  'Mission renames preserve imported records and update links and encounter bindings. '
+                  'Every mission must be reachable and have a route to an ending.',wraplength=860,padding=10).pack(fill='x')
+        top=ttk.Frame(self.window,padding=(10,0));top.pack(fill='x')
+        ttk.Label(top,text='Entry mission').pack(side='left')
+        self.entry=self.tk.StringVar(value=self.draft.entry)
+        self.entry_choice=ttk.Combobox(top,textvariable=self.entry,state='readonly',width=32)
+        self.entry_choice.pack(side='left',padx=8)
+        ttk.Button(top,text='Add mission',command=lambda:editor.safe(self.add)).pack(side='right')
+        pane=ttk.Panedwindow(self.window,orient='horizontal');pane.pack(fill='both',expand=True,padx=10,pady=10)
+        left=ttk.Frame(pane);right_view=ttk.Frame(pane);pane.add(left,weight=1);pane.add(right_view,weight=2)
+        canvas=self.tk.Canvas(right_view,highlightthickness=0)
+        form_scroll=ttk.Scrollbar(right_view,orient='vertical',command=canvas.yview)
+        canvas.configure(yscrollcommand=form_scroll.set);form_scroll.pack(side='right',fill='y');canvas.pack(fill='both',expand=True)
+        right=ttk.Frame(canvas);item=canvas.create_window(0,0,window=right,anchor='nw')
+        right.bind('<Configure>',lambda event:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',lambda event:canvas.itemconfigure(item,width=event.width))
+        self.missions=ttk.Treeview(left,columns=('start',),show='tree headings',selectmode='browse')
+        self.missions.heading('#0',text='Mission ID');self.missions.heading('start',text='Native start')
+        self.missions.column('#0',width=140);self.missions.column('start',width=140)
+        scroll=ttk.Scrollbar(left,orient='vertical',command=self.missions.yview)
+        self.missions.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');self.missions.pack(fill='both',expand=True)
+        self.missions.bind('<<TreeviewSelect>>',lambda event:self.select())
+        self.mid=self.tk.StringVar();self.start=self.tk.StringVar()
+        ttk.Label(right,text='Mission ID').pack(anchor='w');ttk.Entry(right,textvariable=self.mid).pack(fill='x')
+        ttk.Label(right,text='Native start symbol').pack(anchor='w');ttk.Entry(right,textvariable=self.start).pack(fill='x')
+        ttk.Label(right,text='Exit → destination').pack(anchor='w',pady=(10,0))
+        self.exit_form=ttk.Frame(right);self.exit_form.pack(fill='x')
+        self.exit_values={};self.loaded=None;self.snapshot=None
+        add=ttk.Frame(right);add.pack(fill='x',pady=8)
+        self.exit_name=self.tk.StringVar(value='native-11')
+        ttk.Combobox(add,textvariable=self.exit_name,values=EXITS,state='readonly',width=16).pack(side='left')
+        ttk.Button(add,text='Add exit',command=lambda:editor.safe(self.add_exit)).pack(side='left',padx=8)
+        for title,action in [('Store mission',self.store),('Revert form',self.revert),('Delete mission',self.delete)]:
+            ttk.Button(right,text=title,command=lambda fn=action:editor.safe(fn)).pack(fill='x',pady=3)
+        self.message=self.tk.StringVar(value='Native start symbols are checked against your asset companion when compiling.')
+        ttk.Label(self.window,textvariable=self.message,wraplength=860,padding=10).pack(fill='x')
+        bottom=ttk.Frame(self.window,padding=10);bottom.pack(fill='x')
+        ttk.Button(bottom,text='Validate and apply',command=lambda:editor.safe(self.apply)).pack(side='right')
+        ttk.Button(bottom,text='Cancel',command=self.window.destroy).pack(side='right',padx=8)
+        self.refresh(self.draft.entry);self.window.grab_set()
+
+    def selected(self):
+        selected=self.missions.selection()
+        return selected[0] if selected else None
+
+    def state(self):return (self.mid.get(),self.start.get(),{k:v.get() for k,v in self.exit_values.items()})
+
+    def dirty(self):return self.snapshot is not None and self.state()!=self.snapshot
+
+    def refresh(self, mid):
+        self.loaded=None;self.snapshot=None
+        self.missions.delete(*self.missions.get_children())
+        for mission in self.draft.missions:
+            self.missions.insert('','end',iid=mission['id'],text=mission['id'],values=(mission['start_symbol'],))
+        self.entry_choice.configure(values=[m['id'] for m in self.draft.missions])
+        self.entry.set(self.draft.entry)
+        if mid is not None:self.missions.selection_set(mid);self.missions.see(mid)
+        else:
+            self.mid.set('');self.start.set('');self.exit_values={};self.render_exits()
+        self.select()
+
+    def select(self):
+        mid=self.selected()
+        if mid is None or mid==self.loaded:return
+        if self.dirty():
+            self.missions.selection_set(self.loaded)
+            self.message.set('Store this mission or Revert form before selecting another mission.')
+            return
+        mission=self.draft.mission(mid);self.loaded=mid
+        self.mid.set(mid);self.start.set(mission['start_symbol'])
+        self.exit_values={name:self.tk.StringVar(value=ENDING if target is None else target) for name,target in mission['exits'].items()}
+        self.render_exits();self.snapshot=self.state()
+
+    def render_exits(self):
+        from tkinter import ttk
+        for child in self.exit_form.winfo_children():child.destroy()
+        choices=[ENDING]+[m['id'] for m in self.draft.missions]
+        for row,(name,value) in enumerate(self.exit_values.items()):
+            ttk.Label(self.exit_form,text=name).grid(row=row,column=0,sticky='w')
+            ttk.Combobox(self.exit_form,textvariable=value,values=choices,state='readonly',width=26).grid(row=row,column=1,padx=8,pady=2)
+            if name!='clear':ttk.Button(self.exit_form,text='Remove',command=lambda n=name:self.remove_exit(n)).grid(row=row,column=2)
+
+    def add_exit(self):
+        if self.loaded is None:return
+        name=self.exit_name.get()
+        if name not in self.exit_values:self.exit_values[name]=self.tk.StringVar(value=ENDING);self.render_exits()
+
+    def remove_exit(self, name):
+        self.exit_values.pop(name);self.render_exits()
+
+    def store(self):
+        if self.loaded is None:return
+        self.draft.entry=self.entry.get()
+        self.draft.update(self.loaded,self.mid.get(),self.start.get(),
+                          {name:None if value.get()==ENDING else value.get() for name,value in self.exit_values.items()})
+        self.refresh(self.mid.get());self.message.set('Mission stored in draft. Validate and apply to update the project.')
+
+    def revert(self):
+        self.draft.entry=self.entry.get()
+        self.refresh(self.loaded)
+
+    def add(self):
+        if self.dirty():self.store()
+        self.draft.entry=self.entry.get();self.refresh(self.draft.add())
+        self.message.set('New mission added. Connect an existing exit to it before applying. It has no imported records yet.')
+
+    def delete(self):
+        if self.loaded is None:return
+        self.draft.entry=self.entry.get();self.draft.remove(self.loaded)
+        self.refresh(self.draft.missions[0]['id'] if self.draft.missions else None)
+        self.message.set('Mission removed from draft. Repair incoming links and the entry before applying.')
+
+    def apply(self):
+        self.store();self.draft.entry=self.entry.get()
+        self.draft.apply();self.editor.populate();self.window.destroy()

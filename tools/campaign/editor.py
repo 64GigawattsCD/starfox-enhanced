@@ -188,7 +188,11 @@ class Editor:
         filters = ttk.Frame(window, padding=(8, 0))
         filters.pack(fill='x')
         ttk.Button(filters, text='Edit steps', command=lambda:self.safe(self.edit_steps)).pack(side='right', padx=4)
-        ttk.Button(filters, text='Routes', command=lambda:self.safe(self.edit_routes)).pack(side='right', padx=8)
+        route_menu=ttk.Menubutton(filters,text='Routes')
+        route_actions=tk.Menu(route_menu,tearoff=False)
+        route_actions.add_command(label='Mission editor',command=lambda:self.safe(self.edit_routes))
+        route_actions.add_command(label='JSON editor',command=lambda:self.safe(self.edit_routes_json))
+        route_menu.configure(menu=route_actions);route_menu.pack(side='right',padx=8)
         ttk.Button(filters, text='Dialogue', command=lambda:self.safe(lambda:self.edit_programs('dialogue'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Encounters', command=lambda:self.safe(lambda:self.edit_programs('map_programs'))).pack(side='right', padx=8)
         ttk.Button(filters, text='Authored paths', command=lambda:self.safe(self.edit_programs)).pack(side='right')
@@ -548,6 +552,11 @@ class Editor:
         return Path(output).resolve(), Path(bundle).resolve()
 
     def edit_routes(self):
+        if not self.doc:return
+        from route_editor import RouteEditor
+        return RouteEditor(self)
+
+    def edit_routes_json(self):
         if not self.doc:return
         from tkinter import ttk
         dialog=self.tk.Toplevel(self.window);dialog.title('Campaign routes');dialog.geometry('760x620')

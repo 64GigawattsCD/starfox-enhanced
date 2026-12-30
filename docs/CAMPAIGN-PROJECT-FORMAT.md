@@ -214,7 +214,7 @@ the values before storing. Path loops still require positive waits, every firing
 path needs weapon initialization, and boss waits must follow their matching
 spawns. Reordering does not automatically rewrite these gameplay rules. Program
 metadata is available through **Program metadata** in the same draft; route
-metadata remains in the Routes dialog.
+metadata is edited through **Routes → Mission editor**.
 
 ### Creating programs and editing their bindings
 
@@ -316,9 +316,23 @@ All counts/indices are 32-bit little-endian; 0xffffffff denotes an ending. The
 whole-file CRC remains last. Decoding validates bounds, identities, graph
 reachability, termination paths and consistency with the header start symbol.
 
-The Routes editor changes entry and links as one validated undo transaction.
-Source records remain attached to existing mission IDs; new missions start with
-empty record inventories. All missions share the compiled in-memory image, so
+Routes → Mission editor provides an entry selector, a mission list, native start
+fields and destination selectors for clear and all supported native-N exits.
+Choose (Campaign end) for an ending. Add mission creates a draft node; connect an
+existing exit to it before applying. Add/remove exits and Store mission update
+only the draft. Pending form edits must be stored or reverted before selecting
+another mission. The exit form scrolls to accommodate every supported outcome.
+
+Renaming a mission preserves its imported records and updates entry, incoming
+links and authored encounter mission bindings together. Delete mission leaves
+incoming links for explicit repair and rejects deletion while encounter programs
+still belong to the mission. Validate and apply checks the entire graph before
+one undo transaction; unreachable nodes, missing destinations, routes with no
+ending and stale drafts cannot overwrite the document. Cancel discards the draft.
+
+Routes → JSON editor remains available for bulk editing; it retains source
+records by existing mission ID, so use the mission editor for reference-aware
+renames. New missions start with empty record inventories. All missions share the compiled in-memory image, so
 reusing the same native map also reuses its edits. Distinct encounter variants
 need distinct native slots or a later per-mission asset adapter.
 

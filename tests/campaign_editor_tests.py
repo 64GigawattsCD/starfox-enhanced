@@ -250,6 +250,65 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(recovery.read_text(encoding='utf-8'), 'recovery')
             self.assertEqual(load(path), doc.project)
 
+class RouteDraftTests(unittest.TestCase):
+    def test_mission_rename_preserves_records_entry_and_encounter_bindings(self):
+        from route_editor import RouteDraft
+        from campaign_mission_tests import example
+        doc=Document(fixture());doc.replace_programs([example()],'map_programs')
+        doc.change('stage','actor-1','x',20);before=copy.deepcopy(doc.project)
+        draft=RouteDraft(doc)
+        draft.update('stage','corneria','LEVEL1_1',{'clear':None})
+        draft.apply()
+        self.assertEqual(doc.project['entry'],'corneria')
+        self.assertEqual(doc.project['missions'][0]['records'],before['missions'][0]['records'])
+        self.assertEqual(doc.project['map_programs'][0]['mission'],'corneria')
+        doc.undo();self.assertEqual(doc.project,before)
+        doc.undo();self.assertEqual(doc.project['missions'][0]['records'],fixture()['missions'][0]['records'])
+        doc.redo();doc.redo();self.assertEqual(doc.project['entry'],'corneria')
+
+    def test_new_mission_remains_a_draft_until_reachable(self):
+        from route_editor import RouteDraft
+        doc=Document(fixture());before=copy.deepcopy(doc.project);draft=RouteDraft(doc)
+        mid=draft.add()
+        with self.assertRaisesRegex(ProjectError,'unreachable'):draft.apply()
+        self.assertEqual(doc.project,before);self.assertFalse(doc.undo_stack)
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        draft.update(mid,'asteroids','LEVEL1_2',{'clear':None})
+        draft.apply()
+        self.assertEqual(doc.project['missions'][0]['exits'],{'clear':'asteroids'})
+        self.assertEqual(doc.project['missions'][1]['records'],[])
+        doc.undo();self.assertEqual(doc.project,before)
+
+    def test_bad_outcomes_and_nonterminating_routes_roll_back(self):
+        from route_editor import RouteDraft
+        doc=Document(fixture());before=copy.deepcopy(doc.project)
+        for exits in ({'clear':'stage'},{'clear':'missing'},{'clear':None,'native-8':None}):
+            draft=RouteDraft(doc);draft.update('stage','stage','LEVEL1_1',exits)
+            with self.assertRaises(ProjectError):draft.apply()
+            self.assertEqual(doc.project,before)
+
+    def test_deletion_does_not_drop_bound_encounters_or_rewrite_incoming_links(self):
+        from route_editor import RouteDraft
+        from campaign_mission_tests import example
+        from campaign_route_tests import routed
+        p=routed();doc=Document(p);doc.replace_programs([example()],'map_programs')
+        draft=RouteDraft(doc)
+        with self.assertRaisesRegex(ProjectError,'encounter programs'):draft.remove('stage')
+        before=copy.deepcopy(doc.project);draft.remove('second')
+        with self.assertRaisesRegex(ProjectError,'unknown mission'):draft.apply()
+        self.assertEqual(doc.project,before)
+        draft.update('stage','stage','LEVEL1_1',{'clear':None});draft.apply()
+        self.assertEqual(len(doc.project['missions']),1)
+        doc.undo();self.assertEqual(doc.project,before)
+
+    def test_stale_route_draft_cannot_overwrite_source_edits(self):
+        from route_editor import RouteDraft
+        doc=Document(fixture());draft=RouteDraft(doc)
+        draft.update('stage','renamed','LEVEL1_1',{'clear':None})
+        doc.change('stage','actor-1','x',20);before=copy.deepcopy(doc.project)
+        with self.assertRaisesRegex(ProjectError,'changed while'):draft.apply()
+        self.assertEqual(doc.project,before)
+
 class CommandDraftTests(unittest.TestCase):
     def test_new_program_adds_dependency_and_undo_restores_absence(self):
         from step_editor import CommandDraft
