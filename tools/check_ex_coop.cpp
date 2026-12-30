@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2] [--bomb-outcome collect|capped|miss] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -39,6 +39,9 @@ int main(int argc, char** argv) try {
     unsigned expected_component_groups=1;
     unsigned bomb_pickup_player{};
     std::string bomb_outcome="collect";
+    bool bomb_alternate_ship{};
+    std::optional<unsigned long> bomb_p2_knockout_at;
+    bool bomb_p2_dead_seen{},bomb_p2_revived{};
     bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
     std::uint32_t previous_map_cursor{};
     struct TimedInput {unsigned long tick;unsigned player,buttons;};
@@ -46,6 +49,14 @@ int main(int argc, char** argv) try {
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
         if (option == "--require-clear") require_clear = true;
+        else if(option=="--bomb-alternate-ship") bomb_alternate_ship=true;
+        else if(option=="--bomb-p2-knockout-at" && index+1<argc) {
+            const std::string value=argv[++index];
+            if(value.empty() || value.find_first_not_of("0123456789")!=std::string::npos)
+                throw std::runtime_error("P2 knockout tick must be an unsigned integer");
+            bomb_p2_knockout_at=std::stoul(value);
+            if(*bomb_p2_knockout_at>=max_ticks) throw std::runtime_error("P2 knockout tick exceeds run limit");
+        }
         else if(option=="--bomb-outcome" && index+1<argc) {
             bomb_outcome=argv[++index];
             if(bomb_outcome!="collect" && bomb_outcome!="capped" && bomb_outcome!="miss")
@@ -85,6 +96,10 @@ int main(int argc, char** argv) try {
     std::optional<starfox::campaign::Pack> campaign_pack;
     if(bomb_outcome!="collect" && !bomb_pickup_player)
         throw std::runtime_error("Bomb outcome requires a pickup player");
+    if(bomb_alternate_ship && !bomb_pickup_player)
+        throw std::runtime_error("Alternate-ship pickup check requires a pickup player");
+    if(bomb_p2_knockout_at && bomb_pickup_player!=1)
+        throw std::runtime_error("P2 knockout pickup check requires P1 as collector");
     if(expected_component_groups!=1 && observed_component_shapes.empty())
         throw std::runtime_error("Component group count requires component observation");
     if(!campaign_path.empty()) {
@@ -123,6 +138,9 @@ int main(int argc, char** argv) try {
     // Select the native two-human mode, not the one-controller mirrored mode
     // or the CPU wingman. The source strategy performs the actual spawn.
     game->configure_local_players(2);
+    // Native EX ship preference, set before gameplay initialization. The
+    // observer below verifies that the native spawn actually selected it.
+    if(bomb_alternate_ship) game->map().write_native_byte(address("SHPMODE"),1);
     const auto byte = [&](const char* name) {
         const auto value = game->map().peek_ram_byte(address(name));
         if (!value) throw std::runtime_error(std::string("Not mapped RAM: ") + name);
@@ -310,6 +328,15 @@ int main(int argc, char** argv) try {
             }
             if(replay_path.empty() && game->campaign_active() && game->stage_results_state().active)
                 held[0]=ticks%20==0?starfox::input::start:0;
+            if(bomb_p2_knockout_at && ticks==*bomb_p2_knockout_at) {
+                const auto p2=object_handle(word("PLAYPTTWO"));
+                if(!game->objects().is_active(p2) || !game->objects().at(p2).health)
+                    throw std::runtime_error("P2 knockout requires a living native player");
+                // Explicit test fault: let the native zero-HP death handler
+                // own lives, delay, respawn and resources. Never write those.
+                game->objects().at(p2).health=0;
+                std::cerr<<"p2-knockout injected-health-zero tick="<<ticks<<'\n';
+            }
             starfox::simulation::ObjectHandle pickup_handle{};
             std::uint64_t pickup_generation{};
             std::array<bool,2> pickup_near{};
@@ -330,6 +357,8 @@ int main(int argc, char** argv) try {
                     for(unsigned player=0;player<2;++player) {
                         if(!game->objects().is_active(ships[player])) continue;
                         const auto& ship=game->objects().at(ships[player]);
+                        if(bomb_alternate_ship && player==1 && ship.shape!=address("PLAYER2SHPARWING"))
+                            throw std::runtime_error("Alternate P2 ship was not spawned by native initialization");
                         const int dx=static_cast<std::int16_t>(item.world_x-ship.world_x);
                         const int dy=static_cast<std::int16_t>(item.world_y-ship.world_y);
                         const int dz=static_cast<std::int16_t>(item.world_z-ship.world_z);
@@ -348,7 +377,9 @@ int main(int argc, char** argv) try {
                         }
                         pickup_previous_positions[player]={ship.world_x,ship.world_y};pickup_position_known[player]=true;
                         if(ticks%20==0) std::cerr<<"pickup-approach tick="<<ticks<<" player="<<player+1
-                            <<" delta="<<dx<<','<<dy<<','<<dz<<" bombs="<<bombs_before[player]<<'\n';
+                            <<" delta="<<dx<<','<<dy<<','<<dz<<" bombs="<<bombs_before[player]
+                            <<" hp="<<unsigned(ship.health)<<" p2-dead="<<unsigned(byte("PTWODEAD"))
+                            <<" shape="<<std::hex<<ship.shape<<std::dec<<'\n';
                     }
                     pickup_seen_ahead|=pickup_deltas[0][2]>200 && pickup_deltas[1][2]>200;
                     break;
@@ -380,6 +411,16 @@ int main(int argc, char** argv) try {
             game->set_secondary_inputs(secondary);
             const bool was_paused = game->paused();
             static_cast<void>(game->tick(input(0)));
+            if(bomb_p2_knockout_at && ticks>=*bomb_p2_knockout_at) {
+                const auto p2=object_handle(word("PLAYPTTWO"));
+                const bool dead=game->objects().is_active(p2) && !game->objects().at(p2).health && byte("PTWODEAD");
+                if(dead && !bomb_p2_dead_seen) std::cerr<<"p2-native-dead tick="<<ticks+1<<'\n';
+                bomb_p2_dead_seen|=dead;
+                if(bomb_p2_dead_seen && !bomb_p2_revived && game->objects().is_active(p2)
+                    && game->objects().at(p2).health>0 && !byte("PTWODEAD")) {
+                    bomb_p2_revived=true;std::cerr<<"p2-native-revived tick="<<ticks+1<<'\n';
+                }
+            }
             if(bomb_pickup_player && pickup_handle) {
                 const std::array<unsigned,2> bombs_after{word("SPECWEPCNTONE"),word("SPECCNTTWO")};
                 const bool item_changed=!game->objects().is_active(pickup_handle)
@@ -419,6 +460,13 @@ int main(int argc, char** argv) try {
                     }
                     if(!pickup_near[bomb_pickup_player-1] || pickup_near[2-bomb_pickup_player])
                         throw std::runtime_error("Bomb reward without isolated intended collector contact");
+                    if(bomb_p2_knockout_at) {
+                        const auto p2=object_handle(word("PLAYPTTWO"));
+                        if(!bomb_p2_dead_seen || bomb_p2_revived || !byte("PTWODEAD")
+                            || !game->objects().is_active(p2) || game->objects().at(p2).health)
+                            throw std::runtime_error("Knockout pickup did not occur during native P2 death delay");
+                        std::cerr<<"pickup-p2-dead health=0 native-dead=1 tick="<<ticks+1<<'\n';
+                    }
                     bomb_verified=true;
                     const auto saved=game->save_state();game=game->restored_state(saved);
                     if(game->save_state()!=saved) throw std::runtime_error("Post-pickup state round-trip mismatch");
@@ -649,6 +697,8 @@ int main(int argc, char** argv) try {
     }
     if(require_clear && bomb_pickup_player && !bomb_verified)
         throw std::runtime_error("Expected bomb outcome was not observed: "+bomb_outcome);
+    if(require_clear && bomb_p2_knockout_at && (!bomb_p2_dead_seen || !bomb_p2_revived))
+        throw std::runtime_error("Expected native P2 death and revival were not observed");
     if(game->campaign_active()) {
         if(component_shapes[0]) {
             std::cerr<<"component-meter checks="<<component_meter_checks<<" maximum="<<component_meter_max

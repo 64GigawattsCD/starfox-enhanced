@@ -158,9 +158,8 @@ The 948-byte recipe 6 output reproduces the tested pack exactly:
 
 Receipts: bomb-repair-player-{1,2}.log, bomb-repair-replay.log,
 bomb-repair-desktop/receipt.json and bomb-repair-baseline.log. Tests ran hidden
-and silent. The cap/miss extension below adds further coverage. Alternate-ship
-and absent/dead-P2 cases remain open; the ordinary P2 case does not close those
-acceptance checks or the pickup randomizer.
+and silent. The extensions below add cap/miss, alternate-ship and temporary-death
+coverage. Exhausted/removed-P2 coverage and the pickup randomizer remain open.
 
 ## Caps, misses and resource policy
 
@@ -208,4 +207,44 @@ player receiving a bomb, and a fully capped team still consumes the pickup.
 Authoring budgets should count placed supply opportunities, while difficulty
 estimates account for zero to two actual inventory increments and missed items.
 Do not assume guaranteed supply from a placement or make collector-owned rewards
-the default. Absent/dead P2 and the alternate ship remain implementation gates.
+the default. The lifecycle checks below extend this policy; a permanently removed
+P2 remains an implementation gate.
+
+## Alternate ship and temporary native death
+
+`--bomb-alternate-ship` sets the native SHPMODE preference before gameplay starts.
+It does not replace an object shape directly. The probe requires EX to spawn
+P2's PLAYER2SHPARWING shape (0xcbc0) before accepting collection evidence, thereby
+exercising the repair's alternate lookup after the normal shape is not found.
+With P2 collecting, counts rise 4,4 to 5,5 at 559 and the stage clears at 648.
+Both players are alive for 463 ticks, with 255 independent-input ticks. The
+120-FPS/stalled replay matches native state 52753e917c292d2c. Receipts:
+bomb-lifecycle-alternate.log/.inputs and bomb-lifecycle-alternate-replay.log.
+
+`--bomb-p2-knockout-at 500` is an explicit test fault, separate from the normal
+controller-only pickup tests. It changes P2's health to zero once, then leaves
+death handling, lives, resource counts, respawn delay and revival to native EX.
+It requires P1 as collector, observed native death, zero HP and PTWODEAD at the
+collection event, followed by an observed native revival before the final check.
+It does not synthesize a death flag, edit lives or inject a reward.
+
+The repaired fixture enters native death at 501. P1 collects at 560 while P2
+has zero HP and PTWODEAD is set; both bomb counts rise from 4 to 5. P2 revives,
+with the native death flag cleared at 562, and the stage/boss clears at 653.
+There are 408 both-alive ticks and 272 independent-input ticks. The 120-FPS/stalled
+replay matches native state b4c9a72e2a1aab57. Receipts:
+bomb-knockout-original-repair.log/.inputs and bomb-knockout-replay.log.
+This establishes that a living P1 can collect while P2 waits to respawn, with
+the existing shared reward applied to P2's inventory during that delay.
+
+Run either scenario with the repaired pack and the usual A presses
+450:1:128 and 360:2:128. Add the same alternate-ship or knockout flag when replaying;
+the input recording does not encode test setup flags. The alternate-ship preference
+and injected knockout were tested natively, not through a desktop replay.
+
+The pinned source also contains a left+A+Start P2 death shortcut, but one-tick
+and three-tick attempts did not trigger death in this runtime. Those diagnostic
+runs are not death coverage. No conclusion about the shortcut's cause is claimed.
+Exhausting P2's lives/removing its object, other selectable EX ship models, and
+wireframe/laser pickup policies remain separate work. These tests do not enable
+pickup randomization or close whole-campaign acceptance.

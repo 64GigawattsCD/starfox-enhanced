@@ -734,3 +734,15 @@ Normal, both-full and miss recordings match 120-FPS/stalled replay. A normal
 collection presented as a cap test fails as expected. No game or pack change was
 needed. The pickup audit records commands, receipts and the resulting shared
 resource policy. Alternate-ship and absent/dead-P2 coverage remain open.
+
+### Alternate-ship and temporary-death pickups
+
+The probe can select the native alternate-ship preference and requires the
+expected P2 shape to appear. That case collects and clears, with an identical
+120-FPS/stalled replay. A separate, explicit zero-HP fault invokes native P2
+death handling: P1 collects during the observed death delay, P2 receives the
+shared reward, then revives before the boss clear. The dead-at-collection gate
+requires both zero HP and the native dead flag; setup failure cannot silently pass.
+These are native-only scenarios, and replay requires their setup flags again.
+See the pickup audit for receipts and the distinction from ordinary controller
+tests. Exhausted/removed P2 and other pickup types remain open.

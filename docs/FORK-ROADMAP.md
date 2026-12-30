@@ -131,8 +131,9 @@ source lookup are documented in the audit. The opt-in ex-bomb-collector repair n
 passes P1 and P2 collection, state restoration and software/GPU replay. Native
 full/mixed inventories and deliberate misses now pass with a two-player boss
 clear; normal, capped and missed recordings also pass stalled timing replay.
-Absent/dead-player and alternate-ship coverage remain required before exposing
-pickup randomization.
+The native alternate ship and P1 collection during an explicitly injected P2
+death/respawn cycle also pass timing replay. Exhausted/removed-player coverage
+and other pickup policies remain required before exposing pickup randomization.
 
 - [ ] Seeded randomizer first: legal mission graph, reproducible encounters and boss placement.
 - [ ] Optional cached speech with subtitles and original-chatter fallback.
