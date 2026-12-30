@@ -156,7 +156,7 @@ Flight-to-walker presentation now folds/retracts the ship shell and deploys the
 walker chassis/legs, with matching software/GPU and checkpoint continuation.
 Normal mode boundaries now smoothly blend pose, camera and deployment, and
 native animation-frame vertices correctly retract with the flight shell.
-Turn-in-place animation, walker interiors and physical handling acceptance
+Turn-in-place animation, broader interior designs and physical handling acceptance
 remain open. The [interior integration plan](WALKER-INTERIOR-DESIGN.md) now has
 tested solid-box sweeps and bounded wall-sliding response for low entrances,
 walls and ceilings. Pilot movement and version-4 flight saves now retain the
@@ -168,7 +168,8 @@ Pilot interpolation now follows validated collision paths, including ground
 clearance and transformation boundaries. A standalone two-entrance walker room
 now clears with both players, matching software/GPU and saved continuation.
 Natural death/respawn and retry preserve player slots and layout. Authored
-campaign/editor integration and human handling acceptance remain pending.
+campaign/editor integration now passes the checks recorded below; human handling
+acceptance remains pending.
 
 - [ ] Implement/test all-range flight and walker transformation independently; add co-op behavior to both.
   The campaign simulation owns arena missions and passes headless

@@ -43,7 +43,8 @@ keyboard fallback, while sentry combat supplies death and respawn rules below.
 
 State restoration validates all pilots before committing. The desktop now has
 a [versioned bounded checkpoint format](ARENA-SAVE-FORMAT.md), with mode, rules
-and content checks. Campaign ownership and save integration remain separate work.
+and content checks. The arena-sentry campaign adapter now owns mission entry,
+layout validation, checkpoints and handoff to native stages.
 
 ## Implemented view foundation
 
@@ -81,8 +82,9 @@ starfox_pc.exe --arena "E:\NativePorts\StarFoxSNES\game\Starfox-Assets.BIN"
 
 This opens two live chase views over an authored wire grid. It uses the native
 EX ship and font with a diagnostic palette. Add `--boss` for the original sentry
-encounter described below. There is no scenery collision or campaign integration
-yet. Audio is not initialized.
+encounter described below. Optional terrain and interior solids provide scenery
+collision; authored arena-sentry missions use the campaign adapter. Audio is not
+initialized in the standalone arena.
 The mode bypasses ordinary settings/save loading and leaves Original untouched.
 
 Add `--gpu` to run model transform, clipping and rasterization through the
