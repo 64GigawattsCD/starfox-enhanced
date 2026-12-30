@@ -1,0 +1,73 @@
+{
+  "format_version": 1,
+  "id": "native-boss-objective",
+  "mission": "stage",
+  "target": "MAP1_1B",
+  "resume_record": "record-0313b8",
+  "commands": [
+    {
+      "id": "left-interceptor",
+      "op": "spawn-native",
+      "shape": "ZACO_5",
+      "strategy": "ZACO1L_ISTRAT",
+      "x": -400,
+      "y": -200,
+      "z": -200,
+      "delay": 1600
+    },
+    {
+      "id": "right-interceptor",
+      "op": "spawn-native",
+      "shape": "ZACO_5",
+      "strategy": "ZACO1R_ISTRAT",
+      "x": 400,
+      "y": -200,
+      "z": -200,
+      "delay": 1600
+    },
+    {
+      "id": "left-patrol",
+      "op": "spawn-path",
+      "shape": "ZACO_A",
+      "path": "PATH_PATROL",
+      "x": -600,
+      "y": -250,
+      "z": 2000,
+      "health": 10,
+      "damage": 10,
+      "delay": 1600
+    },
+    {
+      "id": "right-patrol",
+      "op": "spawn-path",
+      "shape": "ZACO_A",
+      "path": "PATH_PATROL",
+      "x": 600,
+      "y": -250,
+      "z": 2000,
+      "health": 10,
+      "damage": 10,
+      "delay": 1600
+    },
+    {
+      "id": "approach-boss",
+      "op": "wait-distance",
+      "distance": 3000
+    },
+    {
+      "id": "corneria-boss",
+      "op": "spawn-native",
+      "shape": "BOSS_7_1",
+      "strategy": "BOSS7_ISTRAT",
+      "x": 0,
+      "y": -560,
+      "z": -200,
+      "delay": 1000
+    },
+    {
+      "id": "defeat-boss",
+      "op": "wait-native-boss",
+      "boss": "corneria-boss"
+    }
+  ]
+}

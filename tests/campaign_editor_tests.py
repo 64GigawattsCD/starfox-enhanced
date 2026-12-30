@@ -60,6 +60,23 @@ class EditorTests(unittest.TestCase):
         doc.undo()
         self.assertEqual(doc.project,fixture())
 
+    def test_encounter_edit_and_invalid_objective_roll_back(self):
+        from campaign_mission_tests import BossObjectiveTests
+        doc=Document(fixture())
+        encounter=BossObjectiveTests().boss()
+        doc.replace_programs([encounter], 'map_programs')
+        before=copy.deepcopy(doc.project)
+        doc.change_encounter('encounter','boss',{'x':120,'y':-200})
+        doc.undo()
+        self.assertEqual(doc.project,before)
+        doc.redo()
+        self.assertEqual(doc.project['map_programs'][0]['commands'][0]['x'],120)
+        changed=copy.deepcopy(doc.project)
+        encounter['commands'][1]['boss']='missing'
+        with self.assertRaises(ProjectError):
+            doc.replace_programs([encounter], 'map_programs')
+        self.assertEqual(doc.project,changed)
+
     def test_save_load_retains_opaque_records_and_recovery_file(self):
         doc = Document(fixture())
         doc.change('stage', 'actor-1', 'x', 20)

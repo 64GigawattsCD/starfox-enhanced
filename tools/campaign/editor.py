@@ -386,7 +386,7 @@ class Editor:
         dialog.geometry('760x620')
         help_text=('Edit the program array. Steps have stable IDs and typed operations. PATH_ slots bound authored paths; '
                    'branches target step IDs and every loop needs a positive wait.' if kind=='programs' else
-                   'Author waves with spawn-native, spawn-path and wait-distance. Give every actor a stable ID. '
+                   'Author waves with spawn-native, spawn-path and wait-distance; wait-native-boss gates supported boss completion. Give every actor a stable ID. '
                    'The target map prefix continues at an imported resume_record; compilation checks symbols and available space.')
         ttk.Label(dialog,text=help_text,wraplength=720,padding=10).pack(fill='x')
         text = self.tk.Text(dialog, wrap='none', undo=True)

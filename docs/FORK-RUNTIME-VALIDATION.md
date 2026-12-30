@@ -186,3 +186,15 @@ windows and dummy audio. The source-only baseline passes 11/11 tests, including
 An initial native probe caught a map jump incorrectly encoded as a CPU address;
 the compiler now emits the native bank-relative operand, covered by its fixture
 test and both successful runtime replays. Failed-run evidence remains separate.
+
+### Authored native boss objective
+
+The native-boss-objective example explicitly spawns BOSS7 and gates continuation
+on CHKBOSSDEAD. Its 372-byte pack passes the adaptive native probe and desktop
+software replay at tick 1752. Both players are active and alive for 1285 ticks;
+the probe observes boss damage and defeat, with 1004 independent-input ticks.
+Headless checksum 473cb53540d3ce6b; desktop checksum 06edcd5ff1117020, 18
+checkpoints, no dispatch errors. Desktop run took 26.39 seconds, hidden/silent.
+Receipt: campaign-boss-objective-desktop/receipt.json in the validation tree.
+This is a single-renderer check; the preceding encounter revision separately
+passed matching software/GPU traces. Baseline passes 11/11 (38 Python cases).

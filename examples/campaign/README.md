@@ -25,3 +25,8 @@ it in the map_programs array and add native-map-program to required_mechanics.
 It places four actors and resumes the existing Corneria boss. The full encounter
 and boss clear with two players in matching software/GPU replays at tick 1752.
 It replaces the opening prefix, rather than adding a complete standalone route.
+
+native-boss-objective.encounter.json extends that encounter with an explicit
+BOSS7 spawn and wait-native-boss objective, then resumes record-0313b8. Native
+and desktop two-player validation clears at tick 1752. This reuses the native
+boss behavior; it is not a newly generated boss or a general death callback.

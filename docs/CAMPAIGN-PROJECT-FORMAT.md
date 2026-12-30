@@ -176,3 +176,12 @@ The opening-patrol example introduces four actors, then rejoins the native
 Corneria boss. Software and GPU replays clear at tick 1752 with identical traces.
 This is bounded encounter authoring; arbitrary objectives, new boss completion,
 relocation and multi-mission route execution remain separate work.
+
+wait-native-boss adds a typed defeat objective referring to a prior spawn-native
+actor ID. Its first supported strategy is BOSS7_ISTRAT. Objectives must be
+sequential and each completion can be consumed once: the native completion flag
+cannot identify overlapping bosses. Assembly uses CHKBOSSDEAD through mapif,
+which yields on false and consumes the defeat flag on true. It neither infers
+victory from disappearance nor writes a victory flag. The native-boss-objective
+example authors the boss spawn and wait, then resumes record-0313b8 for results.
+New custom boss strategies still need a completion adapter and playtesting.

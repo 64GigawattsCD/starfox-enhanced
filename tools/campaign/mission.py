@@ -15,15 +15,27 @@ def validate(program):
     array(program['commands'],program['id'],512)
     require(program['commands'],program['id'],'empty encounter program')
     ids=set()
+    bosses={}
+    completed=set()
     for command in program['commands']:
-        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance'),
+        require(type(command) is dict and command.get('op') in ('spawn-native','spawn-path','wait-distance','wait-native-boss'),
                 program['id'],'unsupported encounter operation')
         op=command['op']
-        keys='id op distance' if op=='wait-distance' else COMMON+(' strategy' if op=='spawn-native' else ' path health damage')
+        keys=('id op boss' if op=='wait-native-boss' else 'id op distance' if op=='wait-distance'
+              else COMMON+(' strategy' if op=='spawn-native' else ' path health damage'))
         obj(command,keys,program['id'])
         ident(command['id'],program['id']+'.actor/step')
         require(command['id'] not in ids,program['id'],'duplicate actor/step ID')
         ids.add(command['id'])
+        if op=='wait-native-boss':
+            ident(command['boss'],command['id']+'.boss')
+            require(command['boss'] in bosses,command['id'],'objective must follow a supported native boss spawn')
+            require(command['boss'] not in completed,command['id'],'boss completion is consumed only once')
+            require(len(bosses)-len(completed)==1,command['id'],'native boss objectives must be sequential')
+            completed.add(command['boss'])
+            continue
+        if op=='spawn-native' and command['strategy']=='BOSS7_ISTRAT':
+            bosses[command['id']]=command
         if op=='wait-distance':
             integer(command['distance'],1,32767,command['id']+'.distance')
             continue
@@ -64,7 +76,16 @@ def assemble(program, project, image, symbols):
     def emit(value,width=1,signed=False):
         integer(value,-(1<<(width*8-1)) if signed else 0,(1<<(width*8-int(signed)))-1,'native operand')
         code.extend(value.to_bytes(width,'little',signed=signed))
+    def map_pointer(at):
+        return ((at//0x8000)<<16)|(at%0x8000)
     for command in program['commands']:
+        if command['op']=='wait-native-boss':
+            at=start+len(code)
+            # CHKBOSSDEAD consumes the native completion flag. False mapif
+            # yields before the following backward jump; true skips the loop.
+            emit(44);emit(symbol('CHKBOSSDEAD'),3);emit((at+10)%0x8000,2)
+            emit(46);emit(map_pointer(at),3)
+            continue
         if command['op']=='wait-distance':
             emit(18);emit(command['distance'],2)
             continue

@@ -59,5 +59,37 @@ class MissionTests(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError,'expected integer'):
             mission.validate(p)
 
+class BossObjectiveTests(unittest.TestCase):
+    def boss(self):
+        p=example()
+        p['commands']=[{'id':'boss','op':'spawn-native','shape':'SHIP',
+            'strategy':'BOSS7_ISTRAT','x':0,'y':0,'z':2000,'delay':1000},
+            {'id':'defeat','op':'wait-native-boss','boss':'boss'}]
+        return p
+
+    def test_false_condition_yields_and_rechecks_true_skips_loop(self):
+        symbols=dict(SYMBOLS,BOSS7_ISTRAT=[0x028000],CHKBOSSDEAD=[0x028200])
+        start,code=mission.assemble(self.boss(),PROJECT,IMAGE,symbols)
+        # 14-byte spawn + 3-byte distance wait. mapif success skips 10 bytes.
+        self.assertEqual(code[17:27],bytes([44,0,130,2,27,0,46,17,0,0]))
+        self.assertEqual(code[27:],bytes([46,128,0,0]))
+
+    def test_objective_requires_prior_supported_boss_and_single_consumption(self):
+        p=self.boss();p['commands'].reverse()
+        with self.assertRaisesRegex(ProjectError,'must follow'):
+            mission.validate(p)
+        p=self.boss();p['commands'][0]['strategy']='ENEMY_ISTRAT'
+        with self.assertRaisesRegex(ProjectError,'must follow'):
+            mission.validate(p)
+        p=self.boss();p['commands'].append({'id':'again','op':'wait-native-boss','boss':'boss'})
+        with self.assertRaisesRegex(ProjectError,'only once'):
+            mission.validate(p)
+
+    def test_concurrent_boss_flags_cannot_be_attributed(self):
+        p=self.boss();other=dict(p['commands'][0],id='another')
+        p['commands'].insert(1,other)
+        with self.assertRaisesRegex(ProjectError,'sequential'):
+            mission.validate(p)
+
 if __name__=='__main__':
     unittest.main()
