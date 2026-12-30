@@ -168,6 +168,11 @@ class Editor:
             ttk.Button(bar, text=title, command=lambda fn=action:self.safe(fn)).pack(side='left', padx=2)
         options = ttk.Frame(window, padding=(8, 0))
         options.pack(fill='x')
+        new_program=ttk.Menubutton(options,text='New program')
+        menu=tk.Menu(new_program,tearoff=False)
+        menu.add_command(label='Authored path',command=lambda:self.safe(lambda:self.new_program('programs')))
+        menu.add_command(label='Encounter',command=lambda:self.safe(lambda:self.new_program('map_programs')))
+        new_program.configure(menu=menu);new_program.pack(side='right')
         ttk.Label(options, text='Players').pack(side='left')
         self.player_count = tk.StringVar(value='1')
         self.player_choice = ttk.Combobox(options, state='readonly', width=3,
@@ -566,6 +571,13 @@ class Editor:
             raise ProjectError('Select an authored encounter or path step, then choose Edit steps.')
         from step_editor import StepEditor
         return StepEditor(self,'programs' if record.get('_path') else 'map_programs',record['_program']['id'])
+
+    def new_program(self, kind):
+        if not self.doc:return
+        from step_editor import StepEditor
+        steps=StepEditor(self,kind)
+        steps.edit_metadata()
+        return steps
 
     def edit_programs(self, kind='programs'):
         if not self.doc:

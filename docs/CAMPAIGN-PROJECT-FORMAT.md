@@ -187,14 +187,17 @@ syntax and dependencies; compilation with the asset companion checks actual
 native bindings and table membership. These suggestions are not a complete asset
 catalog. Select an authored command and choose **Edit steps** to add/remove,
 reorder, rename or change its operation. The Encounters JSON dialog remains
-available for program metadata and bulk editing.
+available for bulk editing.
 
 ### Structured command drafts
 
 Edit steps works with both authored paths and encounter programs. Select an
 existing step to edit its ID, operation and typed operands. **New step** starts
 a command after the selection; **Store step** puts the form into the draft.
-Move up/down changes execution order. Delete removes the selected step.
+Move up/down stores pending form edits and changes execution order. Delete removes
+the selected step. Selecting a different step preserves an unstored form: use
+Store step to keep it or **Revert form** to reload the draft values. Revert form
+also discards a pending new step without closing the program draft.
 Renaming a path step updates local branch targets; renaming an encounter actor
 updates its boss-objective references. Native symbols and radio IDs are distinct
 references and are not renamed as a side effect.
@@ -210,8 +213,29 @@ Operation changes reset the operand form to that operation's defaults; review
 the values before storing. Path loops still require positive waits, every firing
 path needs weapon initialization, and boss waits must follow their matching
 spawns. Reordering does not automatically rewrite these gameplay rules. Program
-creation, target slots, mission bindings and route metadata remain in the
-Authored paths / Encounters / Routes dialogs.
+metadata is available through **Program metadata** in the same draft; route
+metadata remains in the Routes dialog.
+
+### Creating programs and editing their bindings
+
+Use **New program → Authored path / Encounter** to create a program without JSON.
+Set its stable ID and native target in Program metadata, then build its commands
+with Edit steps. New paths start with an end command; new encounters start with
+a one-unit distance wait. These are editable starters, not finished content.
+Replace the placeholder target with an exported native slot before compiling.
+
+Path metadata includes an optional native defeat signal and boss meter maximum.
+A meter requires the defeat signal and a native-route campaign. Changing an
+existing path target retargets authored spawn-path and spawn-path-boss references
+in the same atomic transaction. It does not rewrite opaque native callers.
+Encounter metadata selects a mission and one of its imported continuation
+records. Compilation still verifies that the continuation follows the target in
+the same native bank and that the authored commands fit the available prefix.
+
+**Store metadata** changes only the draft. Validate and apply commits metadata,
+commands, required path/encounter capability and any actor retargeting together.
+Undo restores the previous program and references, including absence of a newly
+created category. Conflicting edits made after opening a draft are rejected.
 The opening-patrol example introduces four actors, then rejoins the native
 Corneria boss. Software and GPU replays clear at tick 1752 with identical traces.
 This is bounded encounter authoring; arbitrary objectives, new boss completion,

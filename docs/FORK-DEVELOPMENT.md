@@ -422,3 +422,28 @@ The editor suite now has 18 tests and the complete 15-test baseline passes.
 An initial baseline launcher timed out while the native check ran; its process
 and children were confirmed terminal before a tracked batch completed. That
 interrupted attempt is not counted as a passing test run.
+
+### Typed program creation and metadata
+
+New program creates paths and encounters through forms, and Program metadata
+edits stable IDs, native target slots, boss settings, mission and continuation
+bindings within the same draft. Changing a path slot retargets authored actor
+references atomically. Capability additions, metadata and commands share one
+undo transaction; stale encounter edits prevent a path retarget from overwriting
+newer references. Pending step forms survive attempted selection changes and
+are stored before moving steps; Revert form explicitly discards those changes.
+
+The hidden authoring check started with the imported source records and no
+authored path/encounter programs, then recreated both through the new forms.
+Its 710-byte compiled pack is exactly equal to the previously tested metered-boss
+reference. Two program-level undos restore the original document, and redos
+restore the authored result. Invalid maximum health rejects the complete draft;
+pending step edits remain visible when selecting another row. Receipt:
+campaign-program-authoring-receipt.json. No new gameplay replay is needed for
+byte-identical content; the previous native/software/GPU receipts remain its
+runtime evidence. The editor suite contains 21 tests.
+
+The first hidden-check assertion compared dependency list ordering rather than
+dependency identity. Creation adds the two capabilities in creation order; the
+corrected check compares their sets while still requiring exact compiled bytes.
+This was a test expectation correction, not a gameplay change.

@@ -39,12 +39,38 @@ def new_command(kind, operation, command_id, previous=None):
 
 class CommandDraft:
     """Incomplete drafts never mutate the document or its undo history."""
-    def __init__(self, document, kind, program_id):
+    def __init__(self, document, kind, program_id=None):
         operations(kind)
         self.document,self.kind=document,kind
         self.original=copy.deepcopy(document.project.get(kind,[]))
         self.programs=copy.deepcopy(self.original)
-        self.program=next(p for p in self.programs if p['id']==program_id)
+        self.original_encounters=copy.deepcopy(document.project.get('map_programs',[]))
+        self.original_target=None
+        if program_id is None:
+            ids={p['id'] for category in ('programs','map_programs') for p in document.project.get(category,[])}
+            index=1
+            while 'program-'+str(index) in ids:index+=1
+            self.program={'format_version':1,'id':'program-'+str(index),'target':'PATH_NAME' if kind=='programs' else 'MAP_NAME',
+                          'commands':[{'id':'entry','op':'end'}] if kind=='programs' else [{'id':'entry','op':'wait-distance','distance':1}]}
+            if kind=='map_programs':
+                mission=next(m for m in document.project['missions'] if m['id']==document.project['entry'])
+                records=self.continuations(mission)
+                self.program.update(mission=mission['id'],resume_record=records[0] if records else '')
+            self.programs.append(self.program)
+        else:
+            self.program=next(p for p in self.programs if p['id']==program_id)
+            self.original_target=self.program['target']
+
+    @staticmethod
+    def continuations(mission):
+        return [r['id'] for r in mission['records'] if r['id']==f"record-{r['offset']:06x}"]
+
+    def metadata(self, values):
+        allowed={'id','target','defeat_signal','boss_meter'} if self.kind=='programs' else {'id','target','mission','resume_record'}
+        if set(values)-allowed:raise ProjectError('Unsupported program metadata')
+        for key,value in values.items():
+            if value is None:self.program.pop(key,None)
+            else:self.program[key]=value
 
     @property
     def commands(self):return self.program['commands']
@@ -87,15 +113,35 @@ class CommandDraft:
     def apply(self):
         if self.document.project.get(self.kind,[])!=self.original:
             raise ProjectError('Programs changed while this draft was open. Reopen the step editor.')
-        self.document.replace_programs(self.programs,self.kind)
+        from editor import MISSING
+        project=self.document.project
+        changes=[]
+        if self.programs!=self.original:
+            changes.append((project,self.kind,project.get(self.kind,MISSING),copy.deepcopy(self.programs)))
+        if self.kind=='programs' and self.original_target is not None and self.program['target']!=self.original_target:
+            if project.get('map_programs',[])!=self.original_encounters:
+                raise ProjectError('Encounters changed while this draft was open. Reopen before changing the path slot.')
+            if sum(p['target']==self.original_target for p in self.original)!=1:
+                raise ProjectError('Cannot retarget an ambiguous path slot')
+            encounters=copy.deepcopy(self.original_encounters)
+            for program in encounters:
+                for command in program['commands']:
+                    if command['op'] in ('spawn-path','spawn-path-boss') and command['path']==self.original_target:
+                        command['path']=self.program['target']
+            if encounters!=self.original_encounters:
+                changes.append((project,'map_programs',project['map_programs'],encounters))
+        capability='native-path-program' if self.kind=='programs' else 'native-map-program'
+        if self.programs and capability not in project['required_mechanics']:
+            changes.append((project,'required_mechanics',project['required_mechanics'],project['required_mechanics']+[capability]))
+        self.document.commit(changes)
 
 class StepEditor:
-    def __init__(self, editor, kind, program_id):
+    def __init__(self, editor, kind, program_id=None):
         from tkinter import ttk
         self.editor=editor;self.tk=editor.tk
         self.draft=CommandDraft(editor.doc,kind,program_id)
         self.window=self.tk.Toplevel(editor.window)
-        self.window.title('Edit steps — '+program_id)
+        self.window.title('Edit steps — '+self.draft.program['id'])
         self.window.geometry('920x720')
         self.window.transient(editor.window)
         ttk.Label(self.window,text='Edit a draft, then validate and apply the whole program. Renaming a step updates its local branch or boss references. '
@@ -117,15 +163,17 @@ class StepEditor:
         self.form=ttk.Frame(right,padding=(0,10));self.form.pack(fill='x')
         self.values={}
         bar=ttk.Frame(right);bar.pack(fill='x')
-        for title,action in [('New step',self.new),('Store step',self.store),('Delete',self.delete),
+        for title,action in [('New step',self.new),('Store step',self.store),('Revert form',self.revert_form),('Delete',self.delete),
                              ('Move up',lambda:self.move(-1)),('Move down',lambda:self.move(1))]:
             ttk.Button(bar,text=title,command=lambda fn=action:editor.safe(fn)).pack(side='top',fill='x',pady=2)
         self.message=self.tk.StringVar(value='Select a step to edit. New steps are inserted after the selection.')
         ttk.Label(self.window,textvariable=self.message,wraplength=880,padding=10).pack(fill='x')
         bottom=ttk.Frame(self.window,padding=10);bottom.pack(fill='x')
+        ttk.Button(bottom,text='Program metadata',command=lambda:editor.safe(self.edit_metadata)).pack(side='left')
         ttk.Button(bottom,text='Validate and apply',command=lambda:editor.safe(self.apply)).pack(side='right')
         ttk.Button(bottom,text='Cancel',command=self.window.destroy).pack(side='right',padx=8)
         self.new_after=None
+        self.loaded_index=None;self.form_snapshot=None
         self.refresh(0 if self.draft.commands else None)
         self.window.grab_set()
 
@@ -134,6 +182,7 @@ class StepEditor:
         return int(selected[0]) if selected else None
 
     def refresh(self, index):
+        self.loaded_index=None;self.form_snapshot=None;self.new_after=None
         self.steps.delete(*self.steps.get_children())
         for i,command in enumerate(self.draft.commands):
             self.steps.insert('','end',iid=str(i),text=command['id'],values=(command['op'],))
@@ -143,9 +192,29 @@ class StepEditor:
     def select(self):
         index=self.index()
         if index is None:return
+        if index==self.loaded_index:return
+        if self.dirty_form():
+            if self.loaded_index is not None:self.steps.selection_set(str(self.loaded_index))
+            else:self.steps.selection_remove(*self.steps.selection())
+            self.message.set('Store this step or Revert form before selecting another step.')
+            return
         command=self.draft.commands[index]
         self.new_after=None
         self.step_id.set(command['id']);self.operation.set(command['op']);self.fields(command)
+        self.loaded_index=index;self.form_snapshot=self.form_state()
+
+    def form_state(self):
+        return (self.step_id.get(),self.operation.get(),{k:v.get() for k,v in self.values.items()})
+
+    def dirty_form(self):
+        return self.new_after is not None or (self.form_snapshot is not None and self.form_state()!=self.form_snapshot)
+
+    def revert_form(self):
+        index=self.loaded_index
+        if index is None and self.draft.commands:
+            index=max(0,min((self.new_after or 1)-1,len(self.draft.commands)-1))
+        self.refresh(index)
+        self.message.set('Form restored from the draft.')
 
     def fields(self, previous=None):
         from tkinter import ttk
@@ -170,9 +239,11 @@ class StepEditor:
             entry.grid(row=row,column=1,sticky='ew',padx=8,pady=2)
 
     def new(self):
+        if self.dirty_form():self.store()
         index=self.index()
         self.new_after=len(self.draft.commands) if index is None else index+1
         self.steps.selection_remove(*self.steps.selection())
+        self.loaded_index=None;self.form_snapshot=None
         self.step_id.set(self.draft.fresh_id())
         self.fields()
         self.message.set('New step: choose its operation and operands, then Store step.')
@@ -191,12 +262,15 @@ class StepEditor:
         self.message.set('Step stored in draft. Validate and apply to update the project.')
 
     def delete(self):
+        if self.new_after is not None:
+            self.revert_form();return
         index=self.index()
         if index is None:return
         self.draft.remove(index);self.refresh(min(index,len(self.draft.commands)-1) if self.draft.commands else None)
         self.message.set('Step removed from draft. Repair any references before applying.')
 
     def move(self, delta):
+        if self.dirty_form():self.store()
         index=self.index()
         if index is not None:self.refresh(self.draft.move(index,delta))
 
@@ -205,3 +279,63 @@ class StepEditor:
         index=self.index()
         if self.new_after is not None or index is not None:self.store()
         self.draft.apply();self.editor.populate();self.window.destroy()
+
+    def edit_metadata(self):
+        self.metadata_dialog=MetadataEditor(self)
+        return self.metadata_dialog
+
+class MetadataEditor:
+    """Metadata edits stay in the enclosing command draft until it is applied."""
+    def __init__(self, steps):
+        from tkinter import ttk
+        self.steps=steps;self.values={}
+        tk=steps.tk;program=steps.draft.program
+        self.window=tk.Toplevel(steps.window);self.window.title('Program metadata')
+        self.window.transient(steps.window)
+        self.window.protocol('WM_DELETE_WINDOW',self.close)
+        form=ttk.Frame(self.window,padding=12);form.pack(fill='both',expand=True)
+        keys=['id','target']+(['defeat_signal','boss_meter'] if steps.draft.kind=='programs' else ['mission','resume_record'])
+        self.widgets={}
+        for row,key in enumerate(keys):
+            ttk.Label(form,text=key).grid(row=row,column=0,sticky='w',pady=5)
+            value=tk.BooleanVar(value=program.get(key,False)) if key=='defeat_signal' else tk.StringVar(value=str(program.get(key,'')))
+            self.values[key]=value
+            choices=None
+            if key=='mission':choices=[m['id'] for m in steps.editor.doc.project['missions']]
+            if key=='resume_record':choices=[]
+            widget=(ttk.Checkbutton(form,variable=value) if key=='defeat_signal' else
+                    ttk.Combobox(form,textvariable=value,values=choices,state='readonly',width=40) if choices is not None else
+                    ttk.Entry(form,textvariable=value,width=42))
+            self.widgets[key]=widget;widget.grid(row=row,column=1,sticky='ew',padx=10,pady=5)
+        if 'mission' in self.values:
+            self.widgets['mission'].bind('<<ComboboxSelected>>',lambda event:self.continuations())
+            self.continuations()
+        help_text=('Target is an exported PATH_ slot. A changed slot retargets authored actor references when the draft is applied. '
+                   'Boss meter is optional: leave blank to disable, or use 1–127 with defeat signal and a routed campaign.'
+                   if steps.draft.kind=='programs' else
+                   'Target is the native map prefix to replace. Choose its mission and an imported continuation after the prefix. '
+                   'Compilation checks the native bank and available space.')
+        ttk.Label(form,text=help_text,wraplength=480).grid(row=len(keys),column=0,columnspan=2,pady=10)
+        bar=ttk.Frame(self.window,padding=12);bar.pack(fill='x')
+        ttk.Button(bar,text='Store metadata',command=lambda:steps.editor.safe(self.store)).pack(side='right')
+        ttk.Button(bar,text='Cancel',command=self.close).pack(side='right',padx=8)
+        self.window.grab_set()
+
+    def continuations(self):
+        mission=next(m for m in self.steps.editor.doc.project['missions'] if m['id']==self.values['mission'].get())
+        choices=CommandDraft.continuations(mission)
+        self.widgets['resume_record'].configure(values=choices)
+        if self.values['resume_record'].get() not in choices:self.values['resume_record'].set(choices[0] if choices else '')
+
+    def store(self):
+        values={key:value.get() for key,value in self.values.items()}
+        if 'defeat_signal' in values:
+            values['defeat_signal']=True if values['defeat_signal'] else None
+            values['boss_meter']=int(values['boss_meter']) if values['boss_meter'] else None
+        self.steps.draft.metadata(values)
+        self.steps.window.title('Edit steps — '+self.steps.draft.program['id'])
+        self.steps.message.set('Metadata stored in draft. Validate and apply to update the project.')
+        self.close()
+
+    def close(self):
+        self.window.destroy();self.steps.window.grab_set()

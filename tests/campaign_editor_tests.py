@@ -251,6 +251,50 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(load(path), doc.project)
 
 class CommandDraftTests(unittest.TestCase):
+    def test_new_program_adds_dependency_and_undo_restores_absence(self):
+        from step_editor import CommandDraft
+        doc=Document(fixture());before=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'programs')
+        draft.metadata({'id':'new-path','target':'PATH_TEST'})
+        draft.apply()
+        self.assertIn('native-path-program',doc.project['required_mechanics'])
+        self.assertEqual(doc.project['programs'][0]['commands'],[{'id':'entry','op':'end'}])
+        changed=copy.deepcopy(doc.project)
+        doc.undo();self.assertEqual(doc.project,before)
+        doc.redo();self.assertEqual(doc.project,changed)
+        draft=CommandDraft(doc,'map_programs')
+        draft.metadata({'id':'new-path','target':'MAP_TEST','resume_record':'record-000080'})
+        with self.assertRaisesRegex(ProjectError,'duplicate program ID'):draft.apply()
+        self.assertEqual(doc.project,changed)
+
+    def test_path_slot_retargets_authored_actors_atomically(self):
+        from step_editor import CommandDraft
+        from campaign_mission_tests import example
+        doc=self.path_document();encounter=example();encounter['commands'][0]['path']='PATH_TEST'
+        doc.replace_programs([encounter],'map_programs');before=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'programs','patrol');draft.metadata({'target':'PATH_RELOCATED'})
+        draft.apply()
+        self.assertEqual(doc.project['map_programs'][0]['commands'][0]['path'],'PATH_RELOCATED')
+        self.assertEqual(doc.project['programs'][0]['target'],'PATH_RELOCATED')
+        changed=copy.deepcopy(doc.project)
+        doc.undo();self.assertEqual(doc.project,before)
+        doc.redo();self.assertEqual(doc.project,changed)
+        draft=CommandDraft(doc,'programs','patrol');draft.metadata({'target':'invalid slot'})
+        with self.assertRaises(ProjectError):draft.apply()
+        self.assertEqual(doc.project,changed)
+
+    def test_metadata_dependency_and_concurrent_reference_edits_are_rejected(self):
+        from step_editor import CommandDraft
+        from campaign_mission_tests import example
+        doc=self.path_document();before=copy.deepcopy(doc.project)
+        draft=CommandDraft(doc,'programs','patrol');draft.metadata({'boss_meter':100,'defeat_signal':True})
+        with self.assertRaisesRegex(ProjectError,'native-route'):draft.apply()
+        self.assertEqual(doc.project,before)
+        draft=CommandDraft(doc,'programs','patrol');draft.metadata({'target':'PATH_OTHER'})
+        doc.replace_programs([example()],'map_programs');changed=copy.deepcopy(doc.project)
+        with self.assertRaisesRegex(ProjectError,'Encounters changed'):draft.apply()
+        self.assertEqual(doc.project,changed)
+
     def path_document(self):
         from campaign_program_tests import authored
         doc=Document(fixture());doc.replace_programs([authored()])
