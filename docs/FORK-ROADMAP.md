@@ -144,8 +144,10 @@ also matches software/GPU. Laser/wireframe have opt-in collection repairs;
 ex-player-pickups now resolves P2 by active object identity across transformations.
 Controller-driven wireframe-to-bomb and wireframe-to-laser stages collect twice
 and clear with matching software/GPU traces. CPU cases reject stale/reused P2
-pointers. Upgrade progression, wing repair, shield exhaustion/restoration and
-broader lifecycle coverage still gate typed laser/wireframe randomizer options.
+pointers. Laser fixtures now verify double/beam progression, maximum-tier
+collection and both players' owned default-weapon projectiles. Wing repair,
+shield exhaustion/restoration and broader lifecycle coverage still gate typed
+laser/wireframe randomizer options.
 Calibrated campaign resource balance and broader generated-campaign playability
 remain open.
 

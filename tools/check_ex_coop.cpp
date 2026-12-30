@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--laser-progression] [--bomb-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--bomb-p2-knockout-at TICK ...] [--bomb-p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -41,6 +41,8 @@ int main(int argc, char** argv) try {
     std::string upgrade_pickup;
     bool pickup_after_wireframe{},wireframe_phase_done{};
     bool check_pickup_identity{};
+    bool laser_progression{};
+    unsigned laser_collections{},laser_fire_checks{};
     std::string bomb_outcome="collect";
     bool bomb_alternate_ship{};
     std::vector<unsigned long> bomb_p2_knockout_ticks;
@@ -54,6 +56,7 @@ int main(int argc, char** argv) try {
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
         if (option == "--require-clear") require_clear = true;
+        else if(option=="--laser-progression") laser_progression=true;
         else if(option=="--check-pickup-identity") check_pickup_identity=true;
         else if(option=="--pickup-after-wireframe") pickup_after_wireframe=true;
         else if(option=="--upgrade-pickup" && index+1<argc) {
@@ -108,6 +111,8 @@ int main(int argc, char** argv) try {
         } else throw std::runtime_error("Unknown or incomplete replay option: " + option);
     }
     std::optional<starfox::campaign::Pack> campaign_pack;
+    if(laser_progression && (upgrade_pickup!="laser" || !bomb_pickup_player))
+        throw std::runtime_error("Laser progression requires a laser pickup and collector");
     if(pickup_after_wireframe && (bomb_pickup_player!=2 || upgrade_pickup=="wireframe"
         || bomb_outcome!="collect" || bomb_alternate_ship || !bomb_p2_knockout_ticks.empty() || bomb_p2_expect_removed))
         throw std::runtime_error("Wireframe sequence requires P2 bomb/laser collection without bomb-specific setup");
@@ -311,6 +316,47 @@ int main(int argc, char** argv) try {
             for (const auto byte : state) checksum = (checksum ^ byte) * 1099511628211ULL;
         return checksum;
     };
+    const auto check_laser_fire=[&](unsigned tier) {
+        const auto saved=game->save_state();
+        for(unsigned player=0;player<2;++player) {
+            auto branch=game->restored_state(saved);
+            const auto p2=branch->map().peek_ram_word(address("PLAYPTTWO"));
+            if(!p2) throw std::runtime_error("Missing P2 pointer in firing branch");
+            const auto shooter=player?object_handle(*p2):branch->player();
+            const auto weapon=branch->map().peek_ram_byte(address(player?"WEAPONNUMBERPTWO":"WEAPONNUMBERPONE"));
+            if(!weapon || *weapon || !branch->objects().is_active(shooter))
+                throw std::runtime_error("Shared laser firing check requires both default weapons and active players");
+            const auto initial=address(tier==2?"PBEAM_ISTRAT":"PELASER_ISTRAT");
+            const auto active=address(tier==2?"PBEAM_STRAT":"PELASER_STRAT");
+            const auto damage=address(tier==2?"PLAYERBEAMAP":"ELASERAP");
+            unsigned maximum_burst{},initialized{};
+            for(unsigned step=0;step<12;++step) {
+                std::vector<std::uint64_t> generations(branch->objects().capacity()+1);
+                for(const auto handle:branch->objects().active_handles()) generations[handle]=branch->objects().generation(handle);
+                do {branch->present_frame();} while(!branch->logic_tick_ready());
+                std::array<starfox::input::TickInput,2> inputs{};
+                if(step) inputs[player]={starfox::input::y,static_cast<starfox::input::ButtonMask>(step==1?starfox::input::y:0),0};
+                else for(auto& input:inputs) input.released=0xffff;
+                const std::array secondary{inputs[1]};branch->set_secondary_inputs(secondary);
+                static_cast<void>(branch->tick(inputs[0]));
+                unsigned born{};
+                for(const auto handle:branch->objects().active_handles()) {
+                    const auto& shot=branch->objects().at(handle);
+                    if(shot.immune_object!=shooter && shot.fire_object!=shooter) continue;
+                    if(shot.strategy_address!=initial && shot.strategy_address!=active) continue;
+                    if(branch->objects().generation(handle)!=generations[handle]) ++born;
+                    if(shot.strategy_address==active && shot.attack_power==damage) ++initialized;
+                }
+                maximum_burst=std::max(maximum_burst,born);
+            }
+            std::cerr<<"laser-fire tier="<<tier<<" player="<<player+1<<" burst="<<maximum_burst
+                <<" initialized="<<initialized<<" attack-power="<<damage<<'\n';
+            if(maximum_burst!=(tier?2u:1u) || !initialized)
+                throw std::runtime_error("Shared laser firing did not produce the expected owned projectiles");
+            ++laser_fire_checks;
+        }
+        if(game->save_state()!=saved) throw std::runtime_error("Firing branches changed the main simulation");
+    };
     for (unsigned long frame = 0; ticks < max_ticks && frame < max_ticks * fps; ++frame) {
         if (schedule_stalls && frame % 127 == 126) continue;
         auto batch = clock.advance(static_cast<std::uint32_t>(fps));
@@ -483,6 +529,7 @@ int main(int argc, char** argv) try {
                 }
             }
             if(pickup_handle && !pickup_before_restored) {
+                if(laser_progression && current_upgrade=="laser" && laser_collections==0) check_laser_fire(0);
                 if(!current_upgrade.empty()) {
                     std::cerr<<"upgrade-before kind="<<current_upgrade<<" flags2,flags3,p2flags2,shield1,shield2,ship=";
                     for(const auto value:upgrade_before) std::cerr<<value<<',';
@@ -555,8 +602,15 @@ int main(int argc, char** argv) try {
                 const auto wire_mask=address("PSF2_WIRESHIP"),wire_two_mask=address("PTWOSF2_WIRESHIP");
                 // Verify native reward state, not merely disappearance. These
                 // flags do not by themselves establish projectile or shield behavior.
-                const bool laser_reward=!(upgrade_before[0]&double_mask)?(after[0]&double_mask)!=0
+                bool laser_reward=!(upgrade_before[0]&double_mask)?(after[0]&double_mask)!=0
                     :!(upgrade_before[1]&beam_mask) && (after[1]&beam_mask);
+                if(laser_progression && current_upgrade=="laser") {
+                    const auto before_tier=(upgrade_before[1]&beam_mask)?2u:(upgrade_before[0]&double_mask)?1u:0u;
+                    const auto after_tier=(after[1]&beam_mask)?2u:(after[0]&double_mask)?1u:0u;
+                    laser_reward=before_tier==std::min(laser_collections,2u)
+                        && after_tier==std::min(laser_collections+1,2u)
+                        && (laser_collections<2 || (after[0]==upgrade_before[0] && after[1]==upgrade_before[1]));
+                }
                 const bool wire_reward=!(upgrade_before[0]&wire_mask) && !(upgrade_before[2]&wire_two_mask)
                     && (after[0]&wire_mask) && (after[2]&wire_two_mask) && after[3]==1 && after[4]==1;
                 const auto upgrade_p2=second_player();
@@ -589,6 +643,11 @@ int main(int argc, char** argv) try {
                     if(game->save_state()!=saved) throw std::runtime_error("Post-upgrade state round-trip mismatch");
                     std::cerr<<"upgrade-collected kind="<<current_upgrade<<" player="<<bomb_pickup_player
                         <<" tick="<<ticks+1<<" native-reward=1 state-roundtrip=1\n";
+                    if(laser_progression && current_upgrade=="laser") {
+                        ++laser_collections;
+                        if(laser_collections<3) check_laser_fire(laser_collections);
+                        std::cerr<<"laser-progression collected="<<laser_collections<<" maximum="<<(laser_collections==3)<<'\n';
+                    }
                 }
             }
             if(bomb_pickup_player && pickup_handle && current_upgrade.empty()) {
@@ -659,6 +718,10 @@ int main(int argc, char** argv) try {
                 pickup_before_restored=false;pickup_seen_ahead=false;pickup_position_known={};
                 previous_pickup_handle={};previous_pickup_generation=0;
                 std::cerr<<"pickup-sequence wireframe=1 next="<<(upgrade_pickup.empty()?"bomb":upgrade_pickup)<<'\n';
+            }
+            if(laser_progression && current_upgrade=="laser" && bomb_verified && laser_collections<3) {
+                bomb_verified=false;pickup_before_restored=false;pickup_seen_ahead=false;pickup_position_known={};
+                previous_pickup_handle={};previous_pickup_generation=0;
             }
             if(trace_map && game->map().cursor()!=previous_map_cursor) {
                 previous_map_cursor=game->map().cursor();
@@ -882,6 +945,8 @@ int main(int argc, char** argv) try {
     if(require_clear && bomb_pickup_player && bomb_outcome!="absent" && !bomb_verified)
         throw std::runtime_error(upgrade_pickup.empty()?"Expected bomb outcome was not observed: "+bomb_outcome
             :"Expected native upgrade collection was not observed: "+upgrade_pickup);
+    if(require_clear && laser_progression && (laser_collections!=3 || laser_fire_checks!=6))
+        throw std::runtime_error("Laser progression did not verify all three collections and both players' firing tiers");
     if(require_clear && !bomb_p2_knockout_ticks.empty()
         && (bomb_p2_knockouts!=bomb_p2_knockout_ticks.size() || bomb_p2_deaths!=bomb_p2_knockouts
             || (bomb_p2_expect_removed?(!bomb_p2_removed || bomb_p2_revivals+1!=bomb_p2_knockouts)

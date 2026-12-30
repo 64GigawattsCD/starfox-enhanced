@@ -446,3 +446,69 @@ packs. This resolves the transformed-P2 lookup dependency for the tested sequenc
 Beam progression, wing repair, projectile effects, shield exhaustion/restoration,
 repeated upgrades and broader lifecycle/campaign balance remain separate gates
 before adding more typed randomizer kinds.
+
+## Laser tiers, maximum level and shared default firing
+
+Recipe 11 --upgrade-pickup laser --laser-progression --player-pickups places
+three laser pickups with 3000 native distance units between them. Add
+--pickup-after-wireframe for the transformed-P2 case. The matching probe option
+requires the tier sequence single -> double -> beam -> capped beam, three
+independent collection transitions with isolated contact, and exact state
+restoration before/after every pickup. A one-pickup pack still clears its boss
+but fails this progression check, so a stage clear alone cannot satisfy it.
+
+At the initial, double and beam tiers, the probe restores separate saved-state
+branches for each shooter. It releases both controllers, holds only the selected
+player's fire button for a bounded 12 simulation ticks, and observes newly born
+projectiles through object generations and native shooter ownership. It requires
+the expected player projectile strategy, maximum same-tick birth count and
+initialized native attack power. The main simulation's serialized state must
+remain exactly unchanged after these branches. These are real native firing
+paths driven by input, not writes to weapon flags or projectile objects.
+
+| Shared tier | Owned projectiles per firing burst, each player | Native strategy | Attack power |
+|---|---|---|---|
+| Initial | 1 | PELASER_STRAT | 2 |
+| Double | 2 | PELASER_STRAT | 2 |
+| Beam | 2 | PBEAM_STRAT | 3 |
+
+Both WEAPONNUMBERPONE and WEAPONNUMBERPTWO must be zero for these checks. This
+confirms shared default-weapon progression even when the other player collects
+the pickup. It does not claim every selectable EX weapon follows those flags.
+The logged initialized count is repeated observations of initialized projectiles,
+not a count of unique shots. Attack power is the native projectile field; the
+probe does not infer every target's collision/damage rule from that field.
+
+P1 collects at 560, 609 and 658, then both players clear at 764 (579 both-alive
+and 302 independent-input ticks), native final f52c44a943e643ea. The 1338-byte
+fixture verifies all six firing branches and the maximum-tier pickup. P2 first
+collects wireframe at 559, then lasers at 609, 658 and 707; the actual wire model
+remains required at each approach. Both clear at 806 (621 both-alive and 335
+independent-input ticks), native final c5890488f406fa3f, in the 1381-byte fixture.
+
+~~~text
+python tools/campaign/example.py ASSETS.BIN NEW-STAGE --id ex-laser-progression --upgrade-pickup laser --player-pickups --laser-progression
+starfox_ex_coop_check ASSETS.BIN LEVEL1_1 3500 60 --campaign NEW-STAGE/campaign.sfcp --upgrade-pickup laser --pickup-player 1 --laser-progression --observe-path-boss BOSS_A_1 --require-clear --record LASER.inputs
+~~~
+
+For transformed P2 use a distinct campaign ID, add --pickup-after-wireframe to
+both commands and select --pickup-player 2. Both recordings reproduce at 120 FPS
+with presentation stalls. The transformed sequence also matches software/GPU at
+all nine checkpoints, final 1f4b17c65d36c5cd, without checkpoint/path errors.
+No new desktop claim is made for the plain P1 progression. All tests ran hidden
+and silent. All 16 baseline suites pass; prior bomb/laser/wireframe example packs
+remain byte-identical when the new recipe option is omitted.
+
+Receipts: laser-progression/{final.log,final.inputs,replay.log},
+laser-progression-wire/{final.log,final.inputs,replay.log,desktop/receipt.json},
+laser-progression-missing-pickups.log and laser-progression-baseline.log. Initial
+diagnostic runs used the enemy ELASER_STRAT instead of the observed player
+PELASER_STRAT; those failed probes are not gameplay regressions or acceptance
+receipts. The final logs above contain the corrected ownership/type checks.
+
+The third pickup consumes the item while preserving maximum weapon flags; other
+native side effects such as score remain native. Wing-damage repair still needs
+a separate test: ITEM7 prioritizes P1's broken-wing flags over a laser upgrade,
+and PSTRATS clears shared double/beam flags when P1 has a broken wing. Shield
+exhaustion/restoration and broader lifecycle coverage also remain open before
+exposing typed laser/wireframe randomizer options.

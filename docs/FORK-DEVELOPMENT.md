@@ -852,3 +852,19 @@ with stalls and across hidden/silent software/GPU runs. Alternate-Arwing bomb
 collection also passes. All 16 baseline suites and real pack conflict/compatibility
 checks pass. See the [pickup audit](PICKUP-ADAPTER-AUDIT.md) for commands, receipts
 and remaining upgrade progression, projectile, shield and lifecycle gates.
+
+### Laser progression and shared firing verification
+
+Recipe 11 adds a three-pickup progression fixture, optionally following wireframe.
+The probe verifies double, beam and maximum-tier collection for P1 and transformed
+P2. At each weapon tier, saved-state branches independently fire each player
+through the native input path and verify owned projectile count/type/attack power,
+without changing the main playthrough. The default weapon tier is shared; both
+players fire one laser, two lasers and then two beam projectiles respectively.
+
+Both stages clear and match 120-FPS/stalled replay. The transformed sequence
+matches all nine software/GPU checkpoints. A one-pickup stage fails the progression
+requirement despite clearing. All 16 baseline suites pass and existing example
+pack bytes remain unchanged. Tests ran hidden and silent. See the
+[pickup audit](PICKUP-ADAPTER-AUDIT.md) for receipts, reproduction and the remaining
+wing-repair, nondefault-weapon, shield and lifecycle coverage.
