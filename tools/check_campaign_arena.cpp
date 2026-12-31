@@ -120,6 +120,13 @@ int main(int argc,char** argv) try {
         try {static_cast<void>(terrain_game->restored_state(unsupported));}
         catch(const std::runtime_error& error) {interior_rejected=std::string(error.what()).find("interior does not match")!=std::string::npos;}
         check(interior_rejected,"campaign accepted an unauthored interior checkpoint");
+        auto programmed=prior;programmed.boss_program=simulation::pulse_sentry_program();
+        programmed.boss_health=360;programmed.boss_delay=0;programmed.damage_dealt={};programmed.boss_runtime={};
+        injected->restore(programmed);const auto unowned_program=terrain_game->save_state();injected->restore(prior);
+        bool program_rejected=false;
+        try {static_cast<void>(terrain_game->restored_state(unowned_program));}
+        catch(const std::runtime_error& error) {program_rejected=std::string(error.what()).find("boss program is not supported")!=std::string::npos;}
+        check(program_rejected,"campaign accepted an unauthored boss program checkpoint");
         auto mismatch=make();terrain_route.missions[0].terrain.fill(64);mismatch->configure_campaign_route(terrain_route);
         bool rejected=false;try {static_cast<void>(mismatch->restored_state(snapshot));}catch(const std::runtime_error&){rejected=true;}
         check(rejected,"campaign save accepted different terrain with the same route identity");

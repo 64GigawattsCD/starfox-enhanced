@@ -208,6 +208,44 @@ int main() try {
     check(full.size()==4215 && std::get<ArenaCombatState>(decode_arena_save(full,manifest,true))==maximum_combat,
         "maximum interior combat checkpoint exceeds shared reader bound");
 
+    ArenaCombat programmed({}, {},pulse_sentry_program()),program_resume;
+    bool windup_saved=false,recovery_saved=false;
+    for(unsigned tick=0;tick<240;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(unsigned p=0;p<2;++p){input[p].transform=tick==0;input[p].brake=tick>=15;input[p].pitch=tick>=15 && tick<23+p?-1:0;}
+        programmed.tick(input,{tick>=26,tick>=26},trig);
+        const auto bytes=encode_arena_save(programmed.state(),manifest);
+        check(bytes[8]==5 && bytes.size()==3825,"program save version/size changed");
+        const auto decoded=decode_arena_save(bytes,manifest,true);
+        check(std::get<ArenaCombatState>(decoded)==programmed.state() && encode_arena_save(decoded,manifest)==bytes,"program save lost canonical state");
+        windup_saved|=programmed.state().boss_runtime.stage==ArenaBossStage::windup;
+        recovery_saved|=programmed.state().boss_runtime.stage==ArenaBossStage::recovery;
+        if(tick==20) {
+            program_resume.restore(std::get<ArenaCombatState>(decoded));
+            for(std::size_t length=0;length<bytes.size();++length)rejects([&]{decode_arena_save(std::span(bytes).first(length),manifest,true);});
+            for(const auto offset:{3759U,3763U,3773U,3802U,3803U,3804U}) {
+                auto bad=bytes;bad[offset]=255;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,true);});
+            }
+            rejects([&]{decode_arena_save(bytes,manifest,false);});
+        } else if(tick>20)program_resume.tick(input,{tick>=26,tick>=26},trig);
+    }
+    check(windup_saved && recovery_saved && programmed.state().clear_tick && programmed.state()==program_resume.state(),
+        "programmed boss checkpoint continuation diverged");
+    ArenaCombat program_lifecycle({}, {},pulse_sentry_program());
+    for(unsigned tick=0;tick<2000 && !program_lifecycle.state().respawn[0] && !program_lifecycle.state().respawn[1];++tick) {
+        std::array<AllRangeControls,2> input{};for(auto& p:input){p.transform=tick==0;p.brake=tick>=15;}
+        program_lifecycle.tick(input,{},trig);
+    }
+    check(program_lifecycle.state().respawn[0] || program_lifecycle.state().respawn[1],"program fixture missed natural death");
+    ArenaCombat lifecycle_resume;lifecycle_resume.restore(std::get<ArenaCombatState>(decode_arena_save(encode_arena_save(program_lifecycle.state(),manifest),manifest,true)));
+    for(unsigned tick=0;tick<70;++tick){program_lifecycle.tick({}, {},trig);lifecycle_resume.tick({}, {},trig);}
+    check(program_lifecycle.state()==lifecycle_resume.state(),"programmed respawn continuation changed target or timing");
+    auto largest=pulse_sentry_program();largest.phases.clear();
+    for(unsigned i=0;i<8;++i)largest.phases.push_back({static_cast<std::uint16_t>(i+1),static_cast<std::uint16_t>(4096-i*100),120,120,128,512,5,true});
+    ArenaCombat maximum_program(plateau,maximum.interior,largest);
+    const auto program_bytes=encode_arena_save(maximum_program.state(),manifest);
+    check(program_bytes.size()==4343 && std::get<ArenaCombatState>(decode_arena_save(program_bytes,manifest,true))==maximum_program.state(),"maximum program/interior save failed");
+
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

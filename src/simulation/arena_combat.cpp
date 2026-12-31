@@ -81,7 +81,8 @@ Point aim(const Point& origin,const Point& target,int speed) {
 std::array<std::int32_t,3> ArenaCombat::sentry_position(const ArenaTerrain& terrain) noexcept {
     auto point=boss_position;point[1]+=terrain.surface_y(point[0],point[2]);return point;
 }
-ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior) :flight_(2,{},terrain) {
+ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program) :flight_(2,{},terrain) {
+    if(program) {program->validate();state_.boss_health=program->phases.front().health;state_.boss_delay=0;state_.boss_program=std::move(program);}
     auto initial=flight_.state();
     initial.pilots[0].position={-48*unit,-256*unit,-1400*unit};
     initial.pilots[1].position={48*unit,-256*unit,-1400*unit};
@@ -106,11 +107,27 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
 void ArenaCombat::restore(const ArenaCombatState& next) {
     auto replacement=flight_;replacement.restore(next.flight);
     validate_arena_sentry_layout(next.flight.interior,next.flight.terrain);
-    if(next.boss_health>240 || next.boss_delay>20 || next.boss_target>1
+    const auto maximum=next.boss_program?(next.boss_program->validate(),next.boss_program->phases.front().health):240U;
+    if(!next.boss_program && next.boss_runtime!=ArenaBossRuntime{})throw std::invalid_argument("legacy boss has authored runtime state");
+    if(next.boss_program) {
+        const auto& runtime=next.boss_runtime;
+        if(runtime.phase!=next.boss_program->phase_at(next.boss_health) || runtime.stage>ArenaBossStage::recovery)
+            throw std::invalid_argument("invalid boss phase state");
+        const auto& phase=next.boss_program->phases[runtime.phase];
+        if(runtime.stage==ArenaBossStage::ready) {
+            if(next.boss_delay || runtime.locked_player!=2 || runtime.aim!=Point{})throw std::invalid_argument("invalid ready boss state");
+        } else {
+            if(!next.boss_delay || next.boss_delay>(runtime.stage==ArenaBossStage::windup?phase.windup:phase.recovery)
+                || runtime.locked_player>1 || (next.clear_tick || next.lost))throw std::invalid_argument("invalid active boss stage");
+            if(runtime.aim[0]<-4096*unit || runtime.aim[0]>4096*unit || runtime.aim[2]<-4096*unit || runtime.aim[2]>4096*unit
+                || runtime.aim[1]<-2048*unit || runtime.aim[1]>0)throw std::invalid_argument("boss aim outside arena");
+        }
+    }
+    if(next.boss_health>maximum || next.boss_delay>(next.boss_program?120:20) || next.boss_target>1
         || (next.boss_health==0)!=(next.clear_tick!=0) || next.clear_tick>next.flight.ticks
         || (next.lost && next.clear_tick)) throw std::invalid_argument("invalid arena boss state");
-    if(next.damage_dealt[0]>240 || next.damage_dealt[1]>240
-        || next.damage_dealt[0]+next.damage_dealt[1]!=240U-next.boss_health
+    if(next.damage_dealt[0]>maximum || next.damage_dealt[1]>maximum
+        || next.damage_dealt[0]+next.damage_dealt[1]!=maximum-next.boss_health
         || next.lost!=(!next.clear_tick && !next.health[0] && !next.health[1]
             && !next.respawn[0] && !next.respawn[1]))
         throw std::invalid_argument("inconsistent arena outcome or damage accounting");
@@ -135,6 +152,31 @@ void ArenaCombat::restore(const ArenaCombatState& next) {
             throw std::invalid_argument("active arena shot embedded in interior");
     }
     flight_=replacement;state_=next;state_.flight=flight_.state();motions_=flight_.motions();
+}
+void ArenaCombat::sync_boss_phase() {
+    const auto phase=state_.boss_program->phase_at(state_.boss_health);
+    if(phase!=state_.boss_runtime.phase || state_.clear_tick || state_.lost) {
+        state_.boss_runtime={};state_.boss_runtime.phase=static_cast<std::uint8_t>(phase);state_.boss_delay=0;
+    }
+}
+void ArenaCombat::tick_boss_program(const Point& boss) {
+    auto& runtime=state_.boss_runtime;const auto& phase=state_.boss_program->phases[runtime.phase];
+    if(runtime.stage==ArenaBossStage::windup) {
+        if(--state_.boss_delay)return;
+        const int half=phase.shots/2;
+        for(int spread=-half;spread<=half;++spread) {
+            auto point=runtime.aim;point[0]+=spread*phase.spread*unit;
+            spawn({boss,aim(boss,point,phase.speed),60,2});
+        }
+        runtime.stage=ArenaBossStage::recovery;state_.boss_delay=phase.recovery;return;
+    }
+    if(runtime.stage==ArenaBossStage::recovery && --state_.boss_delay)return;
+    runtime.stage=ArenaBossStage::ready;runtime.locked_player=2;runtime.aim={};
+    auto target=state_.boss_target;if(!state_.health[target])target^=1;
+    if(!state_.health[target])return;
+    state_.boss_target=static_cast<std::uint8_t>(target^1);
+    runtime.locked_player=target;runtime.aim=state_.flight.pilots[target].position;
+    runtime.stage=ArenaBossStage::windup;state_.boss_delay=phase.windup;
 }
 void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     const std::array<bool,2>& firing,const TrigTables& trig,bool paused) {
@@ -168,6 +210,8 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
             }
         }
     }
+    if(state_.boss_program)tick_boss_program(boss);
+    else {
     if(state_.boss_delay) --state_.boss_delay;
     if(!state_.boss_delay) {
         auto target=state_.boss_target;state_.boss_target^=1;
@@ -181,6 +225,8 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
             state_.boss_delay=second_phase?12:20;
         }
     }
+    }
+    bool phase_changed=false;
     for(auto& shot:state_.shots) if(shot.life) {
         const auto from=shot.position;
         for(unsigned i=0;i<3;++i) shot.position[i]+=shot.velocity[i];
@@ -197,9 +243,16 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
         const auto divisor=std::gcd(stop_n,stop_d);stop_n/=divisor;stop_d/=divisor;
         --shot.life;
         if(shot.owner<2 && state_.boss_health && touches(from,shot.position,boss,120)) {
-            const auto damage=std::min<unsigned>(10,state_.boss_health);
+            const bool vulnerable=!phase_changed && (!state_.boss_program || !state_.boss_program->phases[state_.boss_runtime.phase].recovery_only
+                || state_.boss_runtime.stage==ArenaBossStage::recovery);
+            auto damage=vulnerable?std::min<unsigned>(10,state_.boss_health):0;
+            if(state_.boss_program && state_.boss_runtime.phase+1<state_.boss_program->phases.size())
+                damage=std::min<unsigned>(damage,state_.boss_health-state_.boss_program->phases[state_.boss_runtime.phase+1].health);
             state_.boss_health-=static_cast<std::uint16_t>(damage);
             state_.damage_dealt[shot.owner]+=damage;shot.life=0;
+            if(state_.boss_program && state_.boss_program->phase_at(state_.boss_health)!=state_.boss_runtime.phase) {
+                sync_boss_phase();phase_changed=true;
+            }
             if(!state_.boss_health) {state_.clear_tick=state_.flight.ticks;break;}
         } else if(shot.owner==2) {
             for(unsigned p=0;p<2;++p) if(state_.health[p]) {
@@ -239,6 +292,7 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     state_.lost=!state_.clear_tick && !state_.health[0] && !state_.health[1]
         && !state_.respawn[0] && !state_.respawn[1];
     if(state_.lost) for(auto& shot:state_.shots) shot.life=0;
+    if(state_.boss_program)sync_boss_phase();
     flight_.restore(state_.flight);motions_=motions;
 }
 } // namespace starfox::simulation

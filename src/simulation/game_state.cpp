@@ -190,6 +190,8 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
                 result->campaign_arena_->restore(std::get<ArenaCombatState>(decode_arena_save(arena,campaign_route_->identity,true)));
                 if(result->campaign_arena_->state().flight.terrain.elevations!=campaign_route_->missions[result->campaign_mission_].terrain)
                     throw std::runtime_error("Saved arena terrain does not match this mission");
+                if(result->campaign_arena_->state().boss_program)
+                    throw std::runtime_error("Saved arena boss program is not supported by this mission");
                 auto expected_interior=campaign_route_->missions[result->campaign_mission_].interior;
                 std::sort(expected_interior.solids.begin(),expected_interior.solids.end(),[](const auto& a,const auto& b){return a.id<b.id;});
                 if(result->campaign_arena_->state().flight.interior!=expected_interior)

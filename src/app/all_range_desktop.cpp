@@ -29,7 +29,7 @@ namespace {
 struct Options {
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
-    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, sample_capture{};
+    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, sample_capture{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -41,7 +41,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear] [--pulse-sentry] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -52,6 +52,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--gpu") options.gpu=true;
         else if (option=="--terrain-hills") options.terrain=true;
         else if (option=="--interior-room") options.interior_room=true;
+        else if (option=="--pulse-sentry") options.pulse_sentry=true;
         else if (option=="--require-clear") options.require_clear=true;
         else if (option=="--retry-on-clear") options.retry_on_clear=true;
         else {
@@ -80,6 +81,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("terrain-hills starts a fresh arena; terrain saves carry their own grid");
     if(options.interior_room && (!options.boss || options.terrain || !options.load.empty()))
         throw std::invalid_argument("interior-room requires a fresh flat --boss session; saved interiors load their own layout");
+    if(options.pulse_sentry && (!options.boss || !options.load.empty()))
+        throw std::invalid_argument("pulse-sentry requires a fresh --boss session; saves own the program");
     if(options.require_clear && !options.boss) throw std::invalid_argument("arena clear check requires --boss");
     if((options.require_respawn || !options.lifecycle_captures.empty() || options.retry_on_clear)
         && (!options.boss || (!options.ticks && options.replay.empty())))
@@ -184,6 +187,12 @@ std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation
             for(auto v:shot.velocity) word(static_cast<std::uint32_t>(v));
         }
     }
+    if(combat && combat->boss_program) {
+        word(0x42505247);word(combat->boss_program->phases.size());
+        for(const auto& p:combat->boss_program->phases) {word(p.id);word(p.health);word(p.windup);word(p.recovery);word(p.speed);word(p.spread);word(p.shots);word(p.recovery_only);}
+        word(combat->boss_runtime.phase);word(static_cast<unsigned>(combat->boss_runtime.stage));word(combat->boss_runtime.locked_player);
+        for(auto v:combat->boss_runtime.aim)word(static_cast<std::uint32_t>(v));
+    }
     return hash;
 }
 }
@@ -203,13 +212,6 @@ int run_all_range_desktop(int argc,char** argv) try {
     const auto symbols=assets::SymbolMap::parse(bundle.starfox_ex_symbols);
     const auto trig=simulation::TrigTables::load(rom,symbols);
     const render::ArenaScene scene{rom,symbols};
-    const auto replay_identity=options.boss?"ALL_RANGE_BOSS_V1":"ALL_RANGE_V1";
-    input::CoopReplay replay;
-    if(!options.replay.empty()) {
-        replay=input::load_coop_replay(options.replay,replay_identity,manifest);
-        if(!options.ticks) options.ticks=static_cast<unsigned>(replay.size());
-        if(options.ticks>replay.size()) throw std::invalid_argument("arena replay too short");
-    }
     simulation::ArenaTerrain terrain;
     if(options.terrain) for(unsigned z=0;z<9;++z)for(unsigned x=0;x<9;++x) {
         // Original preview hills, with different slopes along X and Z.
@@ -218,7 +220,8 @@ int run_all_range_desktop(int argc,char** argv) try {
     }
     simulation::AllRangeFlight flight{2,{},terrain};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
-    simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{}};
+    simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{},
+        options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
@@ -233,6 +236,16 @@ int run_all_range_desktop(int argc,char** argv) try {
             throw std::invalid_argument("arena end tick must follow loaded tick");
         std::cout<<"arena_loaded tick="<<current().ticks<<'\n';
     }
+    const std::string replay_identity=options.boss && combat.state().boss_program
+        ?simulation::arena_boss_replay_identity(*combat.state().boss_program):options.boss?"ALL_RANGE_BOSS_V1":"ALL_RANGE_V1";
+    input::CoopReplay replay;
+    if(!options.replay.empty()) {
+        replay=input::load_coop_replay(options.replay,replay_identity,manifest);
+        if(!options.ticks)options.ticks=static_cast<unsigned>(replay.size());
+        if(options.ticks>replay.size())throw std::invalid_argument("arena replay too short");
+    }
+    if(!options.load.empty() && options.ticks && current().ticks>=options.ticks)
+        throw std::invalid_argument("arena end tick must follow loaded tick");
     if(!options.save.empty() && std::filesystem::exists(options.save))
         throw std::invalid_argument("arena save destination already exists");
     std::ofstream recording;
@@ -304,7 +317,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             else paused=!paused;
         }
         if(retry_requested) {
-            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior};clock.reset();paused=false;
+            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program};clock.reset();paused=false;
             downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }

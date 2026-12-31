@@ -506,3 +506,18 @@ save and image (state 4e2d740a68d541aa).
 The first runtime fixture incorrectly assumed sentry spawn positions in a
 flight-only arena; its failure is superseded by the final receipt. Physical
 handling acceptance, broader mechanics and full campaign gates remain open.
+
+
+## Programmed sentry prototype
+
+Add --boss --pulse-sentry to a fresh standalone arena for an original three-phase
+encounter with 360 HP. It locks a pilot position during windup, fires a 1/3/5-shot
+fan, and exposes its core during recovery. The HUD shows phase, locked player
+and countdown; a wireframe marker shows the aim point. Existing --boss alone
+retains its historical behavior. Saved programs load with --boss --load FILE,
+without --pulse-sentry. Retry retains the program definition.
+
+See [the boss authoring contract and receipts](ARENA-BOSS-AUTHORING.md). The
+program is not yet a campaign mission/editor field, and does not implement
+moving bosses or independent weak points. The existing gameplay remains the
+foundation for those next content adapters.

@@ -193,6 +193,16 @@ editor round-trip/undo checks pass. Existing flat/terrain pack bytes are unchang
 See [walker integration evidence](WALKER-INTERIOR-DESIGN.md#authored-campaign-interiors)
 for receipts and remaining human handling/full-campaign gates.
 
+
+
+The [arena boss-program foundation](ARENA-BOSS-AUTHORING.md) now executes bounded
+health phases with locked-aim windups, recovery vulnerability and shot fans.
+An opt-in three-phase pulse sentry clears with both walkers (180/180 damage),
+with exact software/GPU, four-rate, checkpoint and retry comparisons. Version-5
+saves retain definitions and attack state; unprogrammed saves and the old room
+remain byte-identical. Mission/pack/editor boss records are still pending.
+This advances authored boss behavior, not full boss variety or the Corneria slice.
+
 ### M4 — Randomization, voices and new campaign generation
 
 The offline variation foundation now records seed/version/source provenance,

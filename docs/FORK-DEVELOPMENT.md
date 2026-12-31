@@ -1553,3 +1553,12 @@ checkpoint and independent-stop captures; walker-turn-legacy/receipt.json keeps
 the existing room's exact final save/image. Full build and all 21 baseline suites
 pass in walker-turn-runtime-final-build.log and walker-turn-baseline-final.log.
 See [the turning contract](ALL-RANGE-DESIGN.md#stationary-walker-turning).
+
+
+The [arena boss-program foundation](ARENA-BOSS-AUTHORING.md) now executes bounded
+health phases with locked-aim windups, recovery vulnerability and shot fans.
+An opt-in three-phase pulse sentry clears with both walkers (180/180 damage),
+with exact software/GPU, four-rate, checkpoint and retry comparisons. Version-5
+saves retain definitions and attack state; unprogrammed saves and the old room
+remain byte-identical. Mission/pack/editor boss records are still pending.
+This advances authored boss behavior, not full boss variety or the Corneria slice.

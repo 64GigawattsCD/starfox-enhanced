@@ -1,5 +1,7 @@
 #pragma once
 #include "starfox/simulation/all_range.hpp"
+#include "starfox/simulation/arena_boss.hpp"
+#include <optional>
 
 namespace starfox::simulation {
 struct ArenaShot {
@@ -19,12 +21,15 @@ struct ArenaCombatState {
     std::uint8_t boss_target{};
     std::uint64_t clear_tick{};
     bool lost{};
+    std::optional<ArenaBossProgram> boss_program;
+    ArenaBossRuntime boss_runtime;
     bool operator==(const ArenaCombatState&) const = default;
 };
 class ArenaCombat {
 public:
     static constexpr std::array<std::int32_t,3> boss_position{0,-256*256,0};
-    explicit ArenaCombat(ArenaTerrain terrain = {}, ArenaInterior interior = {});
+    explicit ArenaCombat(ArenaTerrain terrain = {}, ArenaInterior interior = {},
+        std::optional<ArenaBossProgram> program = std::nullopt);
     static std::array<std::int32_t,3> sentry_position(const ArenaTerrain& terrain) noexcept;
     void tick(const std::array<AllRangeControls,2>& controls,
               const std::array<bool,2>& firing, const TrigTables& trig, bool paused=false);
@@ -36,6 +41,8 @@ private:
     ArenaCombatState state_;
     std::array<ArenaMotion,2> motions_{}; // transient; reset by restore, never saved
     void hurt(unsigned player, unsigned damage);
+    void tick_boss_program(const std::array<std::int32_t,3>& boss);
+    void sync_boss_phase();
     bool spawn(ArenaShot shot);
 };
 } // namespace starfox::simulation

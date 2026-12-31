@@ -2,6 +2,7 @@
 #include "starfox/simulation/arena_room.hpp"
 #include "starfox/timing/fixed_step.hpp"
 #include <cmath>
+#include <algorithm>
 #include <iostream>
 #include <numbers>
 #include <stdexcept>
@@ -26,6 +27,77 @@ ArenaShot lethal(const AllRangePilot& pilot) {
     return {position,{0,0,-100*256},10,2};
 }
 
+
+void authored_boss_checks(const TrigTables& trig) {
+    const auto rejects=[](auto action) {bool bad=false;try{action();}catch(const std::invalid_argument&){bad=true;}check(bad,"invalid boss program accepted");};
+    const auto preset=pulse_sentry_program();preset.validate();
+    for(unsigned kind=0;kind<10;++kind) {
+        auto bad=preset;
+        if(kind==0)bad.phases.clear();
+        if(kind==1)bad.phases.resize(9);
+        if(kind==2)bad.phases[1].id=bad.phases[0].id;
+        if(kind==3)bad.phases[1].health=bad.phases[0].health;
+        if(kind==4)bad.phases[0].windup=0;
+        if(kind==5)bad.phases[0].recovery=121;
+        if(kind==6)bad.phases[0].speed=129;
+        if(kind==7)bad.phases[0].shots=2;
+        if(kind==8)bad.phases[0].spread=1;
+        if(kind==9)bad.phases[0].health=4097;
+        rejects([&]{ArenaCombat invalid({}, {},bad);});
+    }
+    auto edited=preset;edited.phases[0].windup++;
+    check(arena_boss_replay_identity(edited)!=arena_boss_replay_identity(preset),"program change did not invalidate input identity");
+    ArenaBossProgram short_program{{{1,60,3,4,32,0,1,true},{2,40,2,4,40,64,3,true},{3,20,1,4,48,64,5,true}}};
+    ArenaCombat game({}, {},short_program);game.tick({}, {},trig);
+    auto charge=game.state();const auto locked=charge.boss_runtime.aim;
+    check(charge.boss_runtime.stage==ArenaBossStage::windup && charge.boss_runtime.locked_player==0 && charge.boss_delay==3,"first telegraph missing");
+    game.tick({}, {},trig,true);check(game.state()==charge,"pause advanced boss telegraph");
+    for(unsigned i=0;i<2;++i){game.tick({}, {},trig);check(game.state().boss_runtime.aim==locked,"windup tracked moving target");}
+    check(std::none_of(game.state().shots.begin(),game.state().shots.end(),[](const auto& shot){return shot.life;}),"shot fired before telegraph ended");
+    game.tick({}, {},trig);
+    check(game.state().boss_runtime.stage==ArenaBossStage::recovery && game.state().boss_delay==4
+        && std::count_if(game.state().shots.begin(),game.state().shots.end(),[](const auto& shot){return shot.life && shot.owner==2;})==1,"telegraphed attack did not enter recovery");
+    auto hit=game.state();hit.shots[10]={ArenaCombat::boss_position,{},5,0};hit.shots[11]={ArenaCombat::boss_position,{},5,1};
+    game.restore(hit);game.tick({}, {},trig);
+    check(game.state().boss_health==40 && game.state().boss_runtime.phase==1 && game.state().boss_runtime.stage==ArenaBossStage::ready,
+        "threshold did not transition and reset attack state");
+    hit=game.state();hit.shots[10]={ArenaCombat::boss_position,{},5,0};game.restore(hit);game.tick({}, {},trig);
+    check(game.state().boss_health==40 && !game.state().shots[10].life,"shielded windup accepted damage or retained shot");
+    auto bad=game.state();bad.boss_runtime.phase=7;rejects([&]{game.restore(bad);});
+    bad=game.state();bad.boss_delay=121;rejects([&]{game.restore(bad);});
+    bad=game.state();bad.boss_runtime.aim[0]=4097*256;rejects([&]{game.restore(bad);});
+    auto fallback=ArenaCombat({}, {},short_program).state();fallback.health[0]=0;fallback.reserves[0]=0;fallback.flight.pilots[0].active=false;
+    game.restore(fallback);game.tick({}, {},trig);check(game.state().boss_runtime.locked_player==1,"dead target did not fall back to live partner");
+    for(unsigned shots:{1U,3U,5U}) {
+        ArenaBossProgram fan{{{1,60,1,4,40,static_cast<std::uint16_t>(shots==1?0:64),static_cast<std::uint8_t>(shots),false}}};
+        ArenaCombat attack({}, {},fan);attack.tick({}, {},trig);attack.tick({}, {},trig);
+        check(std::count_if(attack.state().shots.begin(),attack.state().shots.end(),[](const auto& shot){return shot.life && shot.owner==2;})==shots,"fan count differs from authored phase");
+    }
+    ArenaBossProgram close_thresholds{{{1,30,3,4,32,0,1,false},{2,29,3,4,32,0,1,false},{3,28,3,4,32,0,1,false}}};
+    ArenaCombat bounded({}, {},close_thresholds);auto clustered=bounded.state();
+    for(unsigned i=0;i<8;++i)clustered.shots[i]={ArenaCombat::boss_position,{},5,static_cast<std::uint8_t>(i%2)};
+    bounded.restore(clustered);bounded.tick({}, {},trig);
+    check(bounded.state().boss_health==29 && bounded.state().boss_runtime.phase==1 && bounded.state().damage_dealt[0]==1
+        && !bounded.state().damage_dealt[1],"clustered hits skipped or overran a phase threshold");
+    clustered=bounded.state();clustered.shots[0]={ArenaCombat::boss_position,{},5,1};bounded.restore(clustered);bounded.tick({}, {},trig);
+    check(bounded.state().boss_health==28 && bounded.state().boss_runtime.phase==2,"adjacent threshold was unreachable");
+    ArenaCombat defeated({}, {},preset);auto final_life=defeated.state();
+    for(unsigned p=0;p<2;++p){final_life.health[p]=12;final_life.reserves[p]=0;final_life.shots[p]=lethal(final_life.flight.pilots[p]);}
+    defeated.restore(final_life);defeated.tick({}, {},trig);
+    check(defeated.state().lost && defeated.state().boss_runtime.stage==ArenaBossStage::ready && !defeated.state().boss_delay,
+        "programmed boss did not stop on team defeat");
+    ArenaCombat clear({}, {},preset);std::array<bool,3> phases{};
+    for(unsigned tick=0;tick<500;++tick) {
+        std::array<AllRangeControls,2> controls{};
+        for(unsigned p=0;p<2;++p){controls[p].transform=tick==0;controls[p].brake=tick>=15;controls[p].pitch=tick>=15 && tick<23+p?-1:0;}
+        clear.tick(controls,{tick>=26,tick>=26},trig);phases[clear.state().boss_runtime.phase]=true;
+        if(clear.state().clear_tick || clear.state().lost)break;
+    }
+    check(clear.state().clear_tick && clear.state().damage_dealt[0] && clear.state().damage_dealt[1]
+        && phases[0] && phases[1] && phases[2],"two walkers did not clear all programmed phases");
+    check(clear.state().boss_runtime.stage==ArenaBossStage::ready && !clear.state().boss_delay,"clear retained active windup");
+    std::cout<<"programmed boss clear="<<clear.state().clear_tick<<" damage="<<clear.state().damage_dealt[0]<<','<<clear.state().damage_dealt[1]<<'\n';
+}
 
 void interior_collision(const TrigTables& trig) {
     const auto rejects=[](auto action) {bool bad=false;try{action();}catch(const std::invalid_argument&){bad=true;}
@@ -243,6 +315,7 @@ void terrain_collision(const TrigTables& trig) {
 }
 int main() try {
     const auto trig=trig_fixture();
+    authored_boss_checks(trig);
     terrain_collision(trig);
     interior_collision(trig);
     training_room(trig);

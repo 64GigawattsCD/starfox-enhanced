@@ -41,6 +41,10 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
         const auto& poses=visual?visual->flight:flight;
         const auto* render_combat=visual && visual->combat?&*visual->combat:combat;
         std::array<assets::Shape,2> walkers,folding_ships;
+        auto authored_sentry=sentry_;auto aim_marker=arena_crystal(40,6);
+        aim_marker.faces.clear();
+        for(const auto edge:std::array<std::array<std::uint8_t,2>,12>{{{0,2},{2,1},{1,3},{3,0},{0,4},{1,4},{2,4},{3,4},{0,5},{1,5},{2,5},{3,5}}})
+            aim_marker.faces.push_back({-1,0,{0,0,127},{edge[0],edge[1]}});
         std::vector<ArenaTerrainPatch> ground;
         auto surfaces=arena_interior_surfaces(flight.interior);
         std::vector<render::AllRangeInstance> actors;
@@ -88,7 +92,16 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             }
         }
         if(combat) {
-            if((*combat).boss_health) actors.push_back({&sentry_,4,simulation::ArenaCombat::sentry_position(flight.terrain)});
+            if((*combat).boss_health) {
+                if(combat->boss_program) {
+                    const auto stage=combat->boss_runtime.stage;
+                    authored_sentry.colour_words[0]=stage==simulation::ArenaBossStage::windup?0xc006:
+                        stage==simulation::ArenaBossStage::recovery?0xc00e:0xc008;
+                    if(stage==simulation::ArenaBossStage::windup)
+                        actors.push_back({&aim_marker,5,combat->boss_runtime.aim});
+                }
+                actors.push_back({combat->boss_program?&authored_sentry:&sentry_,4,simulation::ArenaCombat::sentry_position(flight.terrain)});
+            }
             unsigned id=10;
             for(const auto& shot:render_combat->shots) {
                 if(shot.life) actors.push_back({shot.owner==2?&enemy_shot_:&laser_,id,shot.position});
@@ -116,6 +129,14 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             if(combat) {
                 text_.draw_ascii("HP "+std::to_string((*combat).health[p])+"  LIVES "+std::to_string((*combat).reserves[p]),4,30,view,14,0);
                 text_.draw_ascii("SENTRY "+std::to_string((*combat).boss_health),4,43,view,14,0);
+                if(combat->boss_program && !combat->clear_tick && !combat->lost) {
+                    const auto& runtime=combat->boss_runtime;
+                    text_.draw_ascii("PHASE "+std::to_string(runtime.phase+1)+"/"+std::to_string(combat->boss_program->phases.size()),4,56,view,14,0);
+                    const auto label=runtime.stage==simulation::ArenaBossStage::windup
+                        ?"LOCK P"+std::to_string(runtime.locked_player+1)+" "+std::to_string(combat->boss_delay)
+                        :runtime.stage==simulation::ArenaBossStage::recovery || !combat->boss_program->phases[runtime.phase].recovery_only?"CORE OPEN":"CORE SHIELDED";
+                    text_.draw_ascii(label,4,69,view,14,0);
+                }
                 if((*combat).clear_tick) text_.draw_ascii("ARENA CLEAR",64,80,view,14,0);
                 else if((*combat).lost) text_.draw_ascii("TEAM DOWN",64,80,view,14,0);
                 else if((*combat).respawn[p]) text_.draw_ascii("RESPAWNING",64,80,view,14,0);

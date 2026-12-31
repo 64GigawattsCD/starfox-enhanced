@@ -1,4 +1,4 @@
-# Arena checkpoint format, versions 1 through 4
+# Arena checkpoint format, versions 1 through 5
 
 This is the opt-in desktop arena's checkpoint format, separate from native
 Original/EX saves and campaign progress. It supports the default two-pilot
@@ -10,12 +10,13 @@ representation. Boolean bytes must be exactly zero or one. There is no padding.
 The whole file is bounded to 8192 bytes. Version-1 flight files are 88 bytes and
 combat files are 3600 bytes. Vehicle-state version 2 adds four bytes to either.
 Version 3 adds an 81-entry terrain grid (162 bytes). Version 4 adds nonempty
-interior geometry to flight and sentry-combat simulation.
+interior geometry to flight and sentry-combat simulation. Version 5 adds an
+explicit boss phase program and its runtime state; it requires combat mode.
 
 | Offset | Bytes | Header field |
 | --- | --- | --- |
 | 0 | 8 | ASCII `SFEARENA` |
-| 8 | 2 | Format version: 1, 2, 3 or 4 |
+| 8 | 2 | Format version: 1, 2, 3, 4 or 5 |
 | 10 | 2 | Mode: 0 flight, 1 sentry combat |
 | 12 | 4 | Rules revision: equal to format version |
 | 16 | 4 | Content ID: asset companion manifest for standalone files |
@@ -110,3 +111,39 @@ either existing replay identity.
 images, including saves inside both pilots' natural respawn countdowns. The
 asset-free codec test checks canonical encoding, signed fields, every truncated
 prefix, incompatible identities, corruption, bounds and combat continuation.
+
+
+## Version 5: authored boss program
+
+Version 5 always stores vehicle records, terrain and an interior count, including
+zero solids. It then stores the unchanged combat body and shot array. After the
+shot array, append a u8 phase count (1..8), followed by 14 bytes per phase:
+
+| Bytes | Field |
+|---:|---|
+| 2 | Stable phase ID, 1..65535, unique |
+| 2 | Health threshold, 1..4096, strictly decreasing |
+| 2 | Windup source ticks, 1..120 |
+| 2 | Recovery source ticks, 1..120 |
+| 2 | Shot speed, 1..128 world units/tick |
+| 2 | Horizontal fan spacing, 0..512 world units |
+| 1 | Shot count, 1/3/5 |
+| 1 | Recovery-only vulnerability boolean |
+
+A single shot requires zero spacing; multi-shot fans require nonzero spacing.
+The first threshold is maximum health. Runtime fields follow: phase index u8,
+stage u8 (0 ready, 1 windup, 2 recovery), locked player u8 (0/1 or 2 for none),
+then locked aim X/Y/Z as three signed i32 Q8 coordinates. The existing boss_delay
+field stores the current stage countdown. Ready requires zero delay, no target
+and zero aim. Windup/recovery require a valid target, bounded aim and a nonzero
+countdown no larger than that phase's configured duration. Clear/defeat requires
+ready state. The phase index must match remaining health, and both damage totals
+must sum to maximum health minus remaining health.
+
+Total size is 3783 + 14 * phase_count + 14 * solid_count bytes. The three-phase
+flat preset is 3825 bytes; eight phases and 32 solids occupy 4343 bytes, within
+the unchanged 8192-byte limit. All fields are validated before live restoration.
+Unprogrammed states retain their existing canonical version-1..4 encoding.
+Standalone saves own their program; input replay identity additionally includes
+the program definition. Campaign restoration currently rejects these programs
+until mission records can verify exact ownership.
