@@ -16,17 +16,26 @@ spec.loader.exec_module(module)
 
 class AndroidPackageTest(unittest.TestCase):
     def fixture(self, root, extra=None, omit='', machine=183, payload=None,
-                duplicate=False, native_suffix=b''):
-        header = bytearray(64)
-        header[:6] = b'\x7fELF\x02\x01'
+                duplicate=False, native_suffix=b'', abi='arm64-v8a', elf_class=2,
+                alignment=None, segment_type=1):
+        header = bytearray(120)
+        header[:6] = b'\x7fELF' + bytes((elf_class, 1))
         struct.pack_into('<HH', header, 16, 3, machine)
+        wide = elf_class == 2
+        struct.pack_into('<Q' if wide else '<I', header, 32 if wide else 28, 64)
+        struct.pack_into('<HHH', header, 52 if wide else 40, 64 if wide else 52,
+                         56 if wide else 32, 1)
+        page = alignment if alignment is not None else (16384 if wide else 4096)
+        fields = ((segment_type, 5, 0, 0, 0, 120, 120, page) if wide else
+                  (segment_type, 0, 0, 0, 120, 120, 5, page))
+        struct.pack_into('<IIQQQQQQ' if wide else '<IIIIIIII', header, 64, *fields)
         backdrop = root / 'expected.bmp'
         backdrop.write_bytes(b'BM' + bytes(range(2, 80)))
         entries = {'AndroidManifest.xml': b'manifest', 'classes.dex': b'dex'}
         for library in ('main', 'SDL3', 'c++_shared'):
-            entries[f'lib/arm64-v8a/lib{library}.so'] = bytes(header)
-        entries['lib/arm64-v8a/libmain.so'] += backdrop.read_bytes() if payload is None else payload
-        entries['lib/arm64-v8a/libmain.so'] += native_suffix
+            entries[f'lib/{abi}/lib{library}.so'] = bytes(header)
+        entries[f'lib/{abi}/libmain.so'] += backdrop.read_bytes() if payload is None else payload
+        entries[f'lib/{abi}/libmain.so'] += native_suffix
         if extra:
             entries[extra] = b'forbidden'
         entries.pop(omit, None)
@@ -39,6 +48,31 @@ class AndroidPackageTest(unittest.TestCase):
                     warnings.simplefilter('ignore', UserWarning)
                     apk.writestr('classes.dex', b'other')
         return path, [backdrop]
+
+    def test_tv_architecture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            options = dict(abi='armeabi-v7a', machine=40, elf_class=1)
+            path, backdrops = self.fixture(root, **options)
+            self.assertEqual(module.check(path, backdrops, abi='armeabi-v7a'), 1)
+            with self.assertRaises(ValueError):
+                module.check(path, backdrops)  # TV artifact cannot masquerade as phone APK.
+            for change in ({'machine': 183}, {'elf_class': 2},
+                           {'omit': 'lib/armeabi-v7a/libSDL3.so'},
+                           {'extra': 'lib/arm64-v8a/libmain.so'}):
+                path, backdrops = self.fixture(root, **(options | change))
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    module.check(path, backdrops, abi='armeabi-v7a')
+            with self.assertRaises(ValueError):
+                module.check(path, backdrops, abi='unknown')
+
+    def test_phone_page_alignment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for changes in ({'alignment': 4096}, {'alignment': 24576}, {'segment_type': 0}):
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    module.check(*self.fixture(root, **changes))
+            self.assertEqual(module.check(*self.fixture(root, alignment=65536)), 1)
 
     def test_runtime_and_private_data(self):
         with tempfile.TemporaryDirectory() as directory:

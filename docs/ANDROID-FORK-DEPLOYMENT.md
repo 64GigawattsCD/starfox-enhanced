@@ -1,0 +1,100 @@
+# Android fork deployment
+
+The phone and TCL TV need different native packages: `arm64-v8a` and
+`armeabi-v7a`, respectively. The default Gradle ABI remains ARM64. Select the
+TV ABI with `-PstarfoxAbi=armeabi-v7a`; unsupported values fail configuration.
+Both builds use application ID `com.starfox.enhanced`. The activity is exposed
+to both the normal Android launcher and the TV launcher.
+
+## Reusing an installed toolchain
+
+The app accepts these optional Gradle properties, leaving CI defaults intact:
+
+| Property | Purpose |
+| --- | --- |
+| `starfoxAbi` | One of `arm64-v8a` or `armeabi-v7a` |
+| `starfoxNdkPath` | Existing NDK directory; otherwise use the pinned NDK version |
+| `starfoxCmakeVersion` | Installed CMake version, with `cmake.dir` in local.properties |
+| `starfoxSdlAar` | Existing verified SDL3 AAR |
+| `starfoxBuildDir` | App packaging output directory |
+| `starfoxNativeBuildDir` | Native CMake staging directory |
+
+Quest is configured for explicit `:quest` tasks, or with
+`-PstarfoxIncludeQuest=true` for IDE use. Ordinary builds do not install its NDK.
+
+Use `--project-cache-dir` and `GRADLE_USER_HOME` to keep new Gradle scratch in
+the same validation directory. Build architectures sequentially. The SDL
+archive URL and checksum remain pinned in `tools/build_android.sh`.
+
+Validate each APK with `tools/check_android_package.py --abi ABI --source-root
+REPO APK`. Validation requires all three native libraries to match the selected
+ELF architecture, checks embedded backdrops and rejects private ROM/BIN/signing
+files, system stubs and unexpected ABIs. Every load segment must support 16 KiB
+pages on ARM64, or 4 KiB on ARMv7. This is package validation, not proof
+of gameplay on the device.
+
+## Device acceptance
+
+Recheck the authorized ADB serial, model, ABI, storage and existing package
+before installing. Update in place; preserve settings and saves. Import only
+the user's local asset bundle through the app's supported storage. Keep TV
+on-screen buttons off in saved settings. Test silently, inspect startup and a
+two-player stage/boss run, and record the APK hash, source commit, device and
+observed result. Physical-controller acceptance remains a separate check.
+
+## Verified deployment, 2027-01-01
+
+Both debug APKs are installed with the existing local asset bundle, verified
+byte-for-byte after transfer. The TV's Leanback launcher activity resolves.
+
+| Device | ABI | APK SHA-256 |
+| --- | --- | --- |
+| Samsung SM-S948U | arm64-v8a | `ecf537f40ff1248e14c2ae6d61817f068f19c308d400f3fac0e14d662983659c` |
+| TCL G10 | armeabi-v7a | `d4c3c36700cc539d6446a855149cce8b50937226ca5616984d335db3ba1a4888` |
+
+The initial phone build triggered an ELF-alignment complaint: its main library
+used 4 KiB segments while SDL and libc++ already used 16 KiB. The replacement
+explicitly links ARM64 with 16 KiB maximum/common page size. All three libraries
+pass the new segment check, and Android's `zipalign -c -P 16 4` passes. The phone
+currently reports 4 KiB kernel pages; native 16 KiB hardware execution is not
+claimed. The eight package-test cases cover architecture and alignment failures.
+
+Authoritative local receipts under the Android validation directory:
+
+- `phone-gameplay-final/receipt.json` and `tv-gameplay-final/receipt.json`:
+  Original and EX, 240 preroll ticks and 120 presented frames, software renderer,
+  silent audio. Captures are nonblank and identical across devices.
+- `phone-software-final/receipt.json` and `tv-software-final/receipt.json`:
+  use the **arena case** for the programmed two-player sentry. Earlier short
+  startup cases captured the initial black frame and are superseded above.
+  Both pilots clear at tick 180 with 180/180 damage and 76/64 health. The final
+  tick-240 save and split-screen capture exactly match desktop.
+- `device-presets.json`: software renderer, 60 FPS presentation on phone and
+  30 FPS on TV; phone touch controls on, TV touch controls off. Normal audio
+  volumes remain at 100; test audio used SDL's dummy driver.
+
+`tools/fork-android-runtime.py` provisions the authorized local bundle into an
+installed debug app, verifies the transfer, rejects blank smoke captures and
+compares the arena save against the desktop receipt. Use `adb push` for uploads;
+stdin-based transfers truncated binary data on this host. Runtime overrides
+require uppercase `SOFTWARE`; lowercase is ignored by the native launcher.
+Finite arena validation uses `--hidden` to avoid focus-change pause input.
+Unlock the phone before tests. Test configuration is removed afterward.
+
+These receipts establish software startup and deterministic automated co-op,
+not physical-controller play, full native campaign routes, sustained performance
+or GPU/lighting acceptance. The TV GPU path remains unvalidated.
+
+The user approved a temporary 3 GiB scratch cap for Android builds, with at least
+20 GiB free on C:. The repository's usual scratch limit remains 1 GiB after this
+deployment work. Regenerable desktop DXR headers and completed mobile embedding
+sources/intermediates were pruned to bring retained scratch under the temporary cap.
+
+Debug APKs optionally read `files/starfox-validation.json` inside their private
+sandbox. It contains `arguments` (an array of native command-line arguments)
+and `environment` (string values for `STARFOX_*`, `SDL_AUDIO_DRIVER` or
+`SDL_AUDIODRIVER`). It is limited to 64 KiB and 64 arguments. Provision it using
+authorized ADB `run-as`, then remove it before normal launch. Release APKs
+ignore the file, and exported activity Intent extras cannot configure it.
+This permits silent startup and deterministic replay tests without embedding
+test inputs or private assets in distributable packages.

@@ -2,6 +2,12 @@
 
 Updated: 2026-12-30. Source-built Original/EX smoke checks passed; full-route and human co-op playtests remain pending.
 
+2027-01-01 Android milestone: ARM64 phone and ARMv7 TCL TV builds are installed.
+Original/EX software captures and the programmed two-player sentry replay pass
+on both devices, with desktop-identical arena saves/images. The phone's reported
+ELF alignment issue is corrected and checked during packaging. See
+[deployment receipts and remaining hardware gates](ANDROID-FORK-DEPLOYMENT.md).
+
 ## Located project
 
 - Installed port: `E:\NativePorts\StarFoxSNES`; executable: `game\starfox_pc.exe`.

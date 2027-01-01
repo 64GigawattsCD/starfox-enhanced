@@ -9,6 +9,7 @@
 - Installed comparison build: `E:\NativePorts\StarFoxSNES\game` (v0.0.9).
 - Goals, existing mods, gaps and acceptance criteria: [FORK-ROADMAP.md](FORK-ROADMAP.md).
 - Source pins, notices and private-asset boundaries: [FORK-DEPENDENCIES.md](FORK-DEPENDENCIES.md).
+- Android phone/TV builds, installed artifacts and hardware receipts: [ANDROID-FORK-DEPLOYMENT.md](ANDROID-FORK-DEPLOYMENT.md).
 
 `main` holds the fork's shared baseline. Use `codex/<feature>` branches for
 implementation and push to `origin`. `upstream` is read-only for our workflow.

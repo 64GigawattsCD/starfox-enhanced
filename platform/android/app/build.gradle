@@ -2,11 +2,48 @@ plugins {
     id 'com.android.application'
 }
 
+// Build one ABI at a time on storage-constrained hosts. The default remains
+// compatible with the existing ARM64 CI artifact.
+def starfoxAbi = providers.gradleProperty('starfoxAbi').getOrElse('arm64-v8a')
+if (!(starfoxAbi in ['arm64-v8a', 'armeabi-v7a'])) {
+    throw new GradleException("Unsupported Star Fox Android ABI: ${starfoxAbi}")
+}
+if (providers.gradleProperty('starfoxBuildDir').isPresent()) {
+    layout.buildDirectory.set(file(providers.gradleProperty('starfoxBuildDir').get()))
+}
+def sdlAar = file(providers.gradleProperty('starfoxSdlAar').getOrElse('libs/SDL3-3.4.14.aar'))
+def sdlJniDirectory = layout.buildDirectory.dir('generated/sdl-jni')
+def extractSdlJni = tasks.register('extractSdlJni', Sync) {
+    inputs.property('starfoxAbi', starfoxAbi)
+    // SDL's AAR contains Prefab libraries, not a conventional jni/ directory.
+    // Explicit packaging also works with newer host CMake file-API versions.
+    from(zipTree(sdlAar)) {
+        include "prefab/modules/SDL3-shared/libs/android.${starfoxAbi}/libSDL3.so"
+        eachFile { path = "${starfoxAbi}/libSDL3.so" }
+        includeEmptyDirs = false
+    }
+    into sdlJniDirectory
+}
+
 android {
     namespace 'com.starfox.enhanced'
     sourceSets.main.res.srcDir '../../../assets/icons/android'
+    sourceSets.main.jniLibs.srcDir sdlJniDirectory
     compileSdk 35
-    ndkVersion '28.2.13676358'
+    buildToolsVersion '35.0.0'
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    if (providers.gradleProperty('starfoxNdkPath').isPresent()) {
+        def installedNdk = file(providers.gradleProperty('starfoxNdkPath').get())
+        def ndkMetadata = new Properties()
+        file("${installedNdk}/source.properties").withInputStream { ndkMetadata.load(it) }
+        ndkPath installedNdk.absolutePath
+        ndkVersion ndkMetadata.getProperty('Pkg.Revision').trim()
+    } else {
+        ndkVersion '28.2.13676358'
+    }
 
     defaultConfig {
         applicationId 'com.starfox.enhanced'
@@ -24,7 +61,7 @@ android {
                     '-DSTARFOX_BUILD_RUNTIME=ON',
                     '-DSTARFOX_EMBED_RUNTIME_ASSETS=ON',
                     '-DSTARFOX_PACKAGE_MSU1_MUSIC=OFF'
-                abiFilters 'arm64-v8a'
+                abiFilters starfoxAbi
             }
         }
     }
@@ -79,16 +116,25 @@ android {
     externalNativeBuild {
         cmake {
             path file('../../../CMakeLists.txt')
+            if (providers.gradleProperty('starfoxCmakeVersion').isPresent()) {
+                version providers.gradleProperty('starfoxCmakeVersion').get()
+            }
+            if (providers.gradleProperty('starfoxNativeBuildDir').isPresent()) {
+                buildStagingDirectory file(providers.gradleProperty('starfoxNativeBuildDir').get())
+            }
         }
     }
 
     packaging {
         jniLibs {
             useLegacyPackaging true
+            pickFirsts += ['**/libSDL3.so']
         }
     }
 }
 
 dependencies {
-    implementation files('libs/SDL3-3.4.14.aar')
+    implementation files(sdlAar)
 }
+
+tasks.named('preBuild').configure { dependsOn extractSdlJni }

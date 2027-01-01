@@ -16,6 +16,10 @@ dependencyResolutionManagement {
 
 rootProject.name = 'StarFoxEnhanced'
 include ':app'
-// Opt-in standalone Quest APK; the ordinary Android app is unchanged.
-include ':quest'
-project(':quest').projectDir = file('../quest')
+// Do not configure Quest (and auto-install its NDK) for ordinary phone/TV
+// builds. Explicit :quest tasks and IDE opt-in still expose that module.
+if (gradle.startParameter.taskNames.any { it.tokenize(':').contains('quest') }
+        || providers.gradleProperty('starfoxIncludeQuest').getOrElse('false').toBoolean()) {
+    include ':quest'
+    project(':quest').projectDir = file('../quest')
+}

@@ -1019,6 +1019,15 @@ if(STARFOX_BUILD_RUNTIME)
         # otherwise-identical portable runtime entry point.
         add_library(starfox_pc SHARED ${STARFOX_RUNTIME_SOURCES})
         set_target_properties(starfox_pc PROPERTIES OUTPUT_NAME main)
+        # Some host CMake/NDK combinations omit the implicit C++ runtime.
+        # Match the shared STL selected by the Android package explicitly.
+        target_link_libraries(starfox_pc PRIVATE c++_shared)
+        if(ANDROID_ABI STREQUAL "arm64-v8a")
+            # NDK r27 defaults to 4 KiB ELF segments. Android 15+ packages
+            # must also load on 16 KiB devices, including with reused NDKs.
+            target_link_options(starfox_pc PRIVATE
+                "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
+        endif()
     else()
         add_executable(starfox_pc ${STARFOX_RUNTIME_SOURCES})
     endif()
