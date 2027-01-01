@@ -20,10 +20,15 @@ def main():
     parser.add_argument('--replay', type=Path, required=True)
     parser.add_argument('--expected-save', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--arena-preset', choices=('pulse', 'patrol', 'shields'), default='pulse')
+    parser.add_argument('--arena-ticks', type=int, default=None)
+    parser.add_argument('--expected-image', type=Path)
     parser.add_argument('--smoke-frames', type=int, default=120)
     parser.add_argument('--preroll-ticks', type=int, default=240)
     parser.add_argument('--only', choices=('all', 'smoke', 'arena'), default='all')
     args = parser.parse_args()
+    arena_ticks=args.arena_ticks if args.arena_ticks is not None else (240 if args.arena_preset=='pulse' else 360)
+    if not 1 <= arena_ticks <= 100000:parser.error('Use 1..100000 arena ticks')
     if not 1 <= args.smoke_frames <= 100000 or not 0 <= args.preroll_ticks <= 8000:
         parser.error('Use 1..100000 smoke frames and 0..8000 preroll ticks')
     if args.output.exists():
@@ -82,7 +87,7 @@ def main():
         raise RuntimeError(name + ' did not produce its completion artifact')
 
     receipt = dict(passed=False, serial=args.serial, test_mode=args.only,
-                   smoke_frames=args.smoke_frames, preroll_ticks=args.preroll_ticks, results=results)
+                   smoke_frames=args.smoke_frames, preroll_ticks=args.preroll_ticks, arena_preset=args.arena_preset, arena_ticks=arena_ticks, results=results)
     try:
         receipt['model'] = adb('shell', 'getprop', 'ro.product.model').stdout.decode().strip()
         receipt['abis'] = adb('shell', 'getprop', 'ro.product.cpu.abilist').stdout.decode().strip()
@@ -115,14 +120,17 @@ def main():
                 'STARFOX_CAPTURE_PATH': PRIVATE + '/' + capture}), capture)
         if args.only != 'smoke':
             saved = case('arena', dict(environment=env, arguments=[
-                '--arena', PRIVATE + '/Starfox-Assets.BIN', '--hidden', '--boss', '--pulse-sentry',
-                '--ticks', '240', '--fps', '60', '--require-clear',
+                '--arena', PRIVATE + '/Starfox-Assets.BIN', '--hidden', '--boss', {'pulse':'--pulse-sentry','patrol':'--patrol-sentry','shields':'--shield-sentry'}[args.arena_preset],
+                '--ticks', str(arena_ticks), '--fps', '60', '--require-clear',
                 '--replay', PRIVATE + '/validation/fight.inputs',
                 '--capture', PRIVATE + '/validation/arena.bmp',
                 '--save', PRIVATE + '/validation/arena.sfe']), 'validation/arena.sfe')
             if saved != args.expected_save.read_bytes():
                 raise RuntimeError('Android arena save differs from validated desktop clear')
-            (args.output / 'arena.bmp').write_bytes(private_read('validation/arena.bmp'))
+            image=private_read('validation/arena.bmp')
+            (args.output / 'arena.bmp').write_bytes(image)
+            if args.expected_image and image != args.expected_image.read_bytes():
+                raise RuntimeError('Android arena image differs from validated desktop clear')
         receipt['passed'] = True
     except Exception as error:
         receipt['error'] = str(error)
