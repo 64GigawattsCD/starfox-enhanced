@@ -251,6 +251,29 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(load(path), doc.project)
 
 class RouteDraftTests(unittest.TestCase):
+    def test_boss_phases_atomic_undo_bulk_and_legacy_preservation(self):
+        from route_editor import RouteDraft
+        from arena_boss import pulse_sentry
+        from interior import training_room
+        doc=Document(fixture());before=copy.deepcopy(doc.project);draft=RouteDraft(doc)
+        mid=draft.add('arena-sentry');draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        draft.set_interior(mid,training_room());draft.set_terrain(mid,[16]*81)
+        phases=pulse_sentry();draft.set_boss_program(mid,phases);phases[0]['health']=1
+        saved=copy.deepcopy(draft.missions)
+        for bad in ([],phases):
+            with self.assertRaises(ProjectError):draft.set_boss_program(mid,bad)
+            self.assertEqual(draft.missions,saved)
+        with self.assertRaisesRegex(ProjectError,'sentry arena'):draft.set_boss_program('stage',pulse_sentry())
+        draft.update(mid,'pulse','',{'clear':None});draft.apply();changed=copy.deepcopy(doc.project)
+        self.assertEqual(changed['missions'][1]['boss_program'],pulse_sentry())
+        self.assertEqual(changed['missions'][0]['records'],before['missions'][0]['records'])
+        self.assertIn('arena-boss-program',changed['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before);doc.redo();self.assertEqual(doc.project,changed)
+        rows=[{key:m[key] for key in ('id','start_symbol','exits')} for m in changed['missions']]
+        doc.replace_routes('stage',rows);self.assertEqual(doc.project,changed)
+        draft=RouteDraft(doc);draft.set_boss_program('pulse',None);draft.apply()
+        self.assertNotIn('boss_program',doc.project['missions'][1]);doc.undo();self.assertEqual(doc.project,changed)
+
     def test_terrain_draft_and_bulk_preservation_are_atomic(self):
         from route_editor import RouteDraft
         from compile import encode

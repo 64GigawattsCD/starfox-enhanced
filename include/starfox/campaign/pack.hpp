@@ -39,16 +39,20 @@ struct Pack {
 inline Pack decode(std::span<const std::uint8_t> data) {
     const auto fail = [] { throw std::runtime_error("Invalid or unsupported campaign pack"); };
     if (data.size() < 48 || data.size() > 1024*1024) fail();
-    constexpr std::string_view magic = "SFECPK0";
-    if (!std::equal(magic.begin(), magic.end(), data.begin()) || (data[7]<'1' || data[7]>'9')) fail();
-    const bool version2=data[7]>='2';
-    const bool version3=data[7]=='3';
-    const bool version4=data[7]>='4';
-    const bool version5=data[7]>='5';
-    const bool version6=data[7]=='6';
-    const bool version7=data[7]>='7';
-    const bool version8=data[7]>='8';
-    const bool version9=data[7]=='9';
+    constexpr std::string_view magic = "SFECPK";
+    if (!std::equal(magic.begin(), magic.end(), data.begin())
+        || data[6]<'0' || data[6]>'9' || data[7]<'0' || data[7]>'9') fail();
+    const unsigned version=(data[6]-'0')*10+data[7]-'0';
+    if(version<1 || version>10)fail();
+    const bool version2=version>=2;
+    const bool version3=version==3;
+    const bool version4=version>=4;
+    const bool version5=version>=5;
+    const bool version6=version==6;
+    const bool version7=version>=7;
+    const bool version8=version>=8;
+    const bool version9=version>=9;
+    const bool version10=version==10;
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -141,6 +145,25 @@ inline Pack decode(std::span<const std::uint8_t> data) {
                     m.interior.solids.push_back(solid);
                 }
             }
+            if(version10) {
+                const auto count=u32();if(count>8)fail();
+                if(count) {
+                    m.boss_program.emplace();
+                    const auto bounded=[&](unsigned maximum){const auto value=u32();if(value>maximum)fail();return value;};
+                    for(unsigned j=0;j<count;++j) {
+                        simulation::ArenaBossPhase p;
+                        p.id=static_cast<std::uint16_t>(bounded(65535));
+                        p.health=static_cast<std::uint16_t>(bounded(4096));
+                        p.windup=static_cast<std::uint16_t>(bounded(120));
+                        p.recovery=static_cast<std::uint16_t>(bounded(120));
+                        p.speed=static_cast<std::uint16_t>(bounded(128));
+                        p.spread=static_cast<std::uint16_t>(bounded(512));
+                        p.shots=static_cast<std::uint8_t>(bounded(5));
+                        p.recovery_only=bounded(1)!=0;
+                        m.boss_program->phases.push_back(p);
+                    }
+                }
+            }
             m.start_symbol=text(128,m.kind==MissionKind::arena_sentry);
             if(m.kind==MissionKind::native && (!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
                 || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
@@ -154,12 +177,17 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         if((first.kind==MissionKind::native?first.start_symbol:std::string{"LEVEL1_1"})!=pack.start_symbol) fail();
         if(version7 && (!route.has_arena() || pack.player_counts!=2)) fail();
         if(version8 && !version9 && !route.has_terrain()) fail();
-        if(version9 && !route.has_interior())fail();
+        if(version9 && !version10 && !route.has_interior())fail();
+        if(version10 && !route.has_boss_program())fail();
         pack.route=std::move(route);
     }
     if(version5) {
         const auto features=u32();
-        if(version9) {
+        if(version10) {
+            if(!pack.route || !(features&16) || features>31 || ((features&2) && !(features&1))
+                || bool(features&4)!=pack.route->has_terrain()
+                || bool(features&8)!=pack.route->has_interior())fail();
+        } else if(version9) {
             if(!pack.route || !(features&8) || features>15 || ((features&2) && !(features&1))
                 || bool(features&4)!=pack.route->has_terrain())fail();
         } else if(!pack.route || (version8?(features!=4 && features!=5 && features!=7):version7?(features!=0 && features!=1 && features!=3):features!=(version6?3U:1U))) fail();

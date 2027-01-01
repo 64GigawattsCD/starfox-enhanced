@@ -92,3 +92,12 @@ either window backend. The full desktop build, all 21 baseline suites and hidden
 editor round-trip/undo checks pass. Existing flat/terrain pack bytes are unchanged.
 See [walker integration evidence](WALKER-INTERIOR-DESIGN.md#authored-campaign-interiors)
 for receipts and remaining human handling/full-campaign gates.
+
+Mission boss programs now flow through SFECPK10 packs, typed Routes controls and
+exact campaign checkpoint ownership. The authored native-stage/pulse-sentry route
+completes at tick 828 with 180 damage from each pilot and matching software/GPU
+window traces. All 21 suites, the full game/probe build and hidden editor checks
+pass. Terrain/interior combinations decode together, and unprogrammed pack bytes
+remain unchanged. See [boss authoring evidence](ARENA-BOSS-AUTHORING.md). This adds
+phase authoring; distinct boss geometry, weak points and generator selection remain
+separate work. Installed Android builds remain the preceding validated milestone.

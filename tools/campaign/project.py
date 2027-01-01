@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior", "arena-boss-program"}}
 
 class ProjectError(ValueError):
     pass
@@ -100,7 +100,7 @@ def validate(project):
     routed='native-route' in mechanics
     ids, spans = set(), []
     for mission in missions:
-        obj(mission, "id start_symbol exits records" + (" kind" if 'kind' in mission else "") + (" terrain" if 'terrain' in mission else "") + (" interior" if 'interior' in mission else ""), "mission")
+        obj(mission, "id start_symbol exits records" + (" kind" if 'kind' in mission else "") + (" terrain" if 'terrain' in mission else "") + (" interior" if 'interior' in mission else "") + (" boss_program" if 'boss_program' in mission else ""), "mission")
         kind=mission.get('kind','native')
         require(kind in ('native','arena-sentry'), 'mission.kind', 'unsupported mission adapter')
         mid = mission["id"]
@@ -127,6 +127,11 @@ def validate(project):
                     'interior requires an arena mission and arena-interior capability')
             from interior import validate_layout
             validate_layout(mission['interior'],mission.get('terrain',[0]*81),mid+'.interior')
+        if 'boss_program' in mission:
+            require(kind=='arena-sentry' and 'arena-boss-program' in mechanics, mid,
+                    'boss program requires an arena mission and arena-boss-program capability')
+            from arena_boss import validate_program
+            validate_program(mission['boss_program'],mid+'.boss_program')
         if routed:
             allowed={'clear'}|{f'native-{n}' for n in range(1,17) if n not in (8,9,10)}
             require('clear' in mission['exits'] and set(mission['exits'])<=allowed,mid,

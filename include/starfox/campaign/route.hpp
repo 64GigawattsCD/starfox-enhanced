@@ -3,16 +3,18 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
 #include "starfox/simulation/arena_interior.hpp"
 #include "starfox/simulation/arena_terrain.hpp"
+#include "starfox/simulation/arena_boss.hpp"
 namespace starfox::campaign {
 inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
 struct Exit {std::string name;std::uint32_t target{ending};};
 enum class MissionKind : std::uint8_t {native,arena_sentry};
-struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
@@ -28,6 +30,9 @@ struct Route {
     }
     [[nodiscard]] bool has_interior() const noexcept {
         return std::any_of(missions.begin(),missions.end(),[](const auto& m){return !m.interior.solids.empty();});
+    }
+    [[nodiscard]] bool has_boss_program() const noexcept {
+        return std::any_of(missions.begin(),missions.end(),[](const auto& m){return m.boss_program.has_value();});
     }
     static bool valid_id(const std::string& id) {
         return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
@@ -46,6 +51,10 @@ struct Route {
         std::vector<bool> reached(missions.size()),finishes(missions.size());
         for(std::size_t i=0;i<missions.size();++i) {
             const auto& m=missions[i];
+            if(m.boss_program) {
+                if(m.kind!=MissionKind::arena_sentry)fail();
+                try {m.boss_program->validate();}catch(const std::invalid_argument&){fail();}
+            }
             if(std::any_of(m.terrain.begin(),m.terrain.end(),[&](auto h){return h>512 || (h && m.kind!=MissionKind::arena_sentry);})) fail();
             if(!m.interior.solids.empty()) {
                 if(m.kind!=MissionKind::arena_sentry)fail();

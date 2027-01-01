@@ -8,7 +8,7 @@ from native import read_bundle
 from project import require
 
 
-def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False):
+def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, pulse=False):
     require(not (terrain and interior),'preset','choose hills or the flat training room')
     project, _, report = build_stage(bundle, campaign_id)
     project['title'] = 'Co-op rail and arena route'
@@ -25,9 +25,13 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False):
         from interior import training_room
         project['required_mechanics'].append('arena-interior')
         project['missions'][-1]['interior']=training_room()
+    if pulse:
+        from arena_boss import pulse_sentry
+        project['required_mechanics'].append('arena-boss-program')
+        project['missions'][-1]['boss_program']=pulse_sentry()
     image, symbols, manifest = read_bundle(bundle, 'ex')
     packed = encode(project, image, manifest, symbols)
-    return project, packed, dict(recipe='native-to-arena', terrain=terrain, interior=interior, pack_bytes=len(packed),
+    return project, packed, dict(recipe='native-to-arena', terrain=terrain, interior=interior, pulse=pulse, pack_bytes=len(packed),
         base=project['base'], native_template=report,
         scope='One authored native stage followed by the original sentry arena; not the full campaign goal.')
 
@@ -39,10 +43,11 @@ def main():
     parser.add_argument('--id', default='ex-arena-route')
     parser.add_argument('--terrain', action='store_true', help='Author the sentry arena with editable hills')
     parser.add_argument('--interior', action='store_true', help='Author the two-door walker training room')
+    parser.add_argument('--pulse-sentry', action='store_true', help='Author three telegraphed boss phases')
     args = parser.parse_args()
     try:
         require(not args.output.exists(), 'output', 'choose a new directory')
-        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior)
+        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior, args.pulse_sentry)
         args.output.mkdir(parents=True)
         (args.output / 'project.json').write_text(json.dumps(project, indent=2)+'\n', encoding='utf-8')
         (args.output / 'report.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')

@@ -69,7 +69,7 @@ int main(int argc,char** argv) try {
                         if(step>=stop)masks[p]|=input::y;
                         if(step>=stop+16)masks[p]|=input::b;
                     }
-                } else if(!arena->state().flight.terrain.flat()) {
+                } else if(!arena->state().flight.terrain.flat() || arena->state().boss_program) {
                     const auto step=arena->state().flight.ticks;
                     for(unsigned p=0;p<2;++p) {
                         masks[p]=step==0?input::a:0;
@@ -125,7 +125,7 @@ int main(int argc,char** argv) try {
         injected->restore(programmed);const auto unowned_program=terrain_game->save_state();injected->restore(prior);
         bool program_rejected=false;
         try {static_cast<void>(terrain_game->restored_state(unowned_program));}
-        catch(const std::runtime_error& error) {program_rejected=std::string(error.what()).find("boss program is not supported")!=std::string::npos;}
+        catch(const std::runtime_error& error) {program_rejected=std::string(error.what()).find("boss program does not match")!=std::string::npos;}
         check(program_rejected,"campaign accepted an unauthored boss program checkpoint");
         auto mismatch=make();terrain_route.missions[0].terrain.fill(64);mismatch->configure_campaign_route(terrain_route);
         bool rejected=false;try {static_cast<void>(mismatch->restored_state(snapshot));}catch(const std::runtime_error&){rejected=true;}
@@ -172,6 +172,44 @@ int main(int argc,char** argv) try {
         tick(*room_game,0,0,input::start);
         check(room_game->campaign_mission()==1 && room_game->campaign_arena()->state().flight.interior.solids.empty(),
             "campaign handoff retained previous room geometry");
+    }
+    {
+        auto program_route=route;program_route.missions[0].boss_program=simulation::pulse_sentry_program();
+        auto programmed=make();programmed->configure_campaign_route(program_route);
+        std::unique_ptr<simulation::GameSimulation> continued;
+        for(unsigned step=0;step<240;++step) {
+            std::array<input::ButtonMask,2> masks{};
+            for(unsigned p=0;p<2;++p) {
+                if(!step)masks[p]|=input::a;
+                if(step>=15)masks[p]|=input::y;
+                if(step>=15 && step<23+p)masks[p]|=input::up;
+                if(step>=26)masks[p]|=input::b;
+            }
+            tick(*programmed,masks[0],masks[1]);
+            if(continued)tick(*continued,masks[0],masks[1]);
+            const auto& state=programmed->campaign_arena()->state();
+            if(continued)check(state==continued->campaign_arena()->state(),"campaign boss resume diverged");
+            if(step==7 || step==19 || step==143) {
+                const auto saved=programmed->save_state();continued=programmed->restored_state(saved);
+                check(state==continued->campaign_arena()->state(),"campaign boss checkpoint lost windup/recovery state");
+                for(unsigned change=0;change<3;++change) {
+                    auto wrong=program_route;
+                    if(change==0)wrong.missions[0].boss_program.reset();
+                    else if(change==1)wrong.missions[0].boss_program->phases[0].id=99;
+                    else wrong.missions[0].boss_program->phases[1].health=239;
+                    auto mismatch=make();mismatch->configure_campaign_route(wrong);bool rejected=false;
+                    try {static_cast<void>(mismatch->restored_state(saved));}
+                    catch(const std::runtime_error& error){rejected=std::string(error.what()).find("boss program does not match")!=std::string::npos;}
+                    check(rejected,"campaign accepted changed boss definition with same route identity");
+                }
+            }
+        }
+        const auto& result=programmed->campaign_arena()->state();
+        check(result.clear_tick==180 && result.damage_dealt[0]==180 && result.damage_dealt[1]==180,
+            "campaign programmed sentry did not retain the proven two-player clear");
+        tick(*programmed,0,0,input::start);
+        check(programmed->campaign_mission()==1 && !programmed->campaign_arena()->state().boss_program
+            && programmed->campaign_arena()->state().flight.ticks==0,"campaign handoff retained previous boss program");
     }
     auto cadence=make();cadence->configure_campaign_route(route);
     cadence->set_timing_mode(simulation::TimingMode::original_speed);

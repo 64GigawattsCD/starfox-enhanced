@@ -16,6 +16,42 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
+    def test_boss_program_versions_features_and_legacy_bytes(self):
+        from arena_boss import pulse_sentry
+        from interior import training_room
+        p=routed();p['players']=[2]
+        p['required_mechanics']+=['arena-sentry','arena-boss-program','arena-terrain','arena-interior']
+        arena=p['missions'][1];arena.update(kind='arena-sentry',start_symbol='')
+        for terrain,room in ((False,False),(True,False),(False,True),(True,True)):
+            arena['terrain']=[16 if terrain else 0]*81
+            arena['interior']=training_room() if room else []
+            old=encode(p,IMAGE,123)
+            arena['boss_program']=pulse_sentry();packed=encode(p,IMAGE,123)
+            self.assertEqual(packed[:8],b'SFECPK10')
+            self.assertEqual(struct.unpack_from('<I',packed,len(packed)-8)[0],16+4*terrain+8*room)
+            self.assertIn(struct.pack('<8I',1,360,16,20,32,0,1,1),packed)
+            del arena['boss_program'];self.assertEqual(encode(p,IMAGE,123),old)
+
+    def test_boss_program_validation(self):
+        from arena_boss import pulse_sentry
+        p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-boss-program']
+        p['missions'][1].update(kind='arena-sentry',start_symbol='',boss_program=pulse_sentry());validate(p)
+        for field,value in [('id',0),('id',65536),('health',4097),('health',False),
+                            ('windup',0),('windup',121),('recovery',121),('speed',129),
+                            ('spread',1),('shots',2),('shots',True),('recovery_only',1),('extra',1)]:
+            q=copy.deepcopy(p);q['missions'][1]['boss_program'][0][field]=value
+            with self.subTest(field=field,value=value),self.assertRaises(ProjectError):validate(q)
+        for program in ([],pulse_sentry()*3,list(reversed(pulse_sentry()))):
+            q=copy.deepcopy(p);q['missions'][1]['boss_program']=program
+            with self.assertRaises(ProjectError):validate(q)
+        for key,value in [('id',1),('health',360),('spread',0)]:
+            q=copy.deepcopy(p);q['missions'][1]['boss_program'][1][key]=value
+            with self.assertRaises(ProjectError):validate(q)
+        q=copy.deepcopy(p);q['required_mechanics'].remove('arena-boss-program')
+        with self.assertRaises(ProjectError):validate(q)
+        q=copy.deepcopy(p);q['missions'][0]['boss_program']=pulse_sentry()
+        with self.assertRaises(ProjectError):validate(q)
+
     def test_interior_version_canonical_order_and_empty_compatibility(self):
         from interior import training_room
         p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-interior','arena-terrain']

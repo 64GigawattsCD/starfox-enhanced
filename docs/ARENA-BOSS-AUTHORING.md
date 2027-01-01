@@ -53,18 +53,65 @@ older unprogrammed states retain canonical version-1..4 bytes. Input recordings
 use a content-derived program identity so a changed program cannot silently
 reuse another program's recording. Loading restores the saved program; retry
 preserves its definition while resetting runtime state. Fresh preset selection
-cannot override a loaded checkpoint. Campaign restores currently reject programs
-until mission records can validate ownership.
+cannot override a loaded checkpoint. Campaign restores require the exact program
+definition owned by the current mission, including phase IDs and thresholds.
 
 ## Delivery sequence
 
+### Mission, pack and editor integration (2027-01-01)
+
+Optional `boss_program` mission records require `arena-boss-program`; each phase
+uses `id`, `health`, `windup`, `recovery`, `speed`, `spread`, `shots` and boolean
+`recovery_only`. Version `SFECPK10` adds a phase count and eight little-endian u32
+fields per phase after each mission's terrain/interior records. Feature bit 16
+marks program presence. Missions without phases use count zero; packs without
+programs retain their previous version and bytes. Saves require the exact
+mission program, including stable phase IDs and health thresholds.
+
+Routes provides typed phase controls, a pulse preset, validation, default-sentry
+reset and atomic route undo/redo. Bulk editing preserves the program alongside
+native records, terrain and interiors. The arena example accepts `--pulse-sentry`
+to produce an editable native-stage-to-boss route.
+
+All 132 Python campaign cases and all 21 baseline suites pass. The opt-in hidden
+Tk check `python tests/campaign_boss_editor_ui.py` passes selection, duplicate and
+invalid input rejection, update, cancel, reset and atomic undo/redo without mapped
+windows. The full desktop game and campaign probe build pass. C++ pack tests
+cover version-10 bounds, malformed fields, truncation, capabilities and native
+mission rejection. Python-generated packs decode through C++ in all four
+terrain/interior combinations.
+
+The campaign probe resumes windup, recovery and late-phase snapshots exactly;
+rejects changed IDs, thresholds and absent programs under the same route identity;
+and resets the encounter when entering an unprogrammed mission. Both players
+contribute 180 damage and clear at arena tick 180. The mixed route enters the
+arena at global tick 647, clears at 827 and completes at 828. Hidden, silent
+software/GPU-window runs match all nine gameplay checkpoints, final state
+`fcb451330129368b`, with zero checkpoint or path-dispatch errors. The fight capture
+shows both walkers and the phase/core HUD. Campaign arena geometry still runs in
+software inside either window backend; this is not new GPU arena or lighting
+coverage. Physical-controller and human campaign acceptance remain open.
+
+Evidence under the local C: validation root:
+`campaign-boss-build-approved.log`, `campaign-boss-baseline.log`,
+`campaign-boss-probe.log`, `campaign-boss-recording.log`,
+`campaign-boss-example/{project.json,campaign.sfcp,mixed.inputs,layout-receipt.json}`
+and `campaign-boss-desktop/receipt.json`. The initial sandboxed build stopped
+before compilation; the approved build log is authoritative. Android installations
+remain the previously validated build and do not yet contain this desktop change.
+
+The four completed Android intermediate folders were removed after manual
+approval, reclaiming 2,091,474,199 bytes. The owner approved a temporary 1.5 GiB
+desktop scratch allowance for shader regeneration, retaining at least 20 GiB free
+on C:. This supersedes the former cleanup-policy blocker.
+
 1. Implemented and validated: standalone phases, telegraphs, save continuation,
    both-player clear, retry and legacy equivalence (evidence below).
-2. Add optional mission boss records, a required capability, bounded canonical
-   pack encoding and exact mission/program checkpoint validation. Keep the
-   unprogrammed pack encodings unchanged.
-3. Add typed phase editing, stable IDs, useful validation, undo/redo, bulk export
-   and lossless preservation of native records, terrain and interiors.
+2. Implemented and validated: optional mission boss records, capability, bounded
+   canonical pack encoding and exact mission/program checkpoint ownership.
+   Unprogrammed pack encodings remain unchanged.
+3. Implemented and validated: typed phase editing, stable IDs, validation,
+   undo/redo, bulk export and preservation of native records, terrain and interiors.
 4. Feed reviewed program templates into campaign generation and explicit boss
    selection/budgets. Validate branch conditions and objective reachability.
 5. Extend encounter types to movement, independent weak points and distinct
@@ -98,6 +145,6 @@ program and cannot be overridden by a fresh preset flag.
 arena-program-legacy/receipt.json retains the prior interior-room final save
 and image byte-for-byte. arena-program-campaign-check.log preserves existing
 handoff/save tests and rejects an unauthored program inside a campaign archive.
-This is standalone encounter infrastructure. Mission/pack/editor authoring is
-still the next delivery step; broader boss geometry/weak points and complete
+These original receipts cover standalone encounters; the mission/pack/editor
+validation above extends them. Broader boss geometry/weak points and complete
 campaign acceptance remain open.

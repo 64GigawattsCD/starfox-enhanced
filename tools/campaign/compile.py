@@ -27,7 +27,8 @@ def encode(project, image, manifest, symbols=None):
     arena=any(m.get('kind')=='arena-sentry' for m in project['missions'])
     terrain=any(any(m.get('terrain',[])) for m in project['missions'])
     interior=any(m.get("interior",[]) for m in project["missions"])
-    output = bytearray(b"SFECPK09" if interior else b"SFECPK08" if terrain else b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
+    boss=any('boss_program' in m for m in project['missions'])
+    output = bytearray(b"SFECPK10" if boss else b"SFECPK09" if interior else b"SFECPK08" if terrain else b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     output.extend(struct.pack("<I",sum(1 << (count-1) for count in project["players"])))
@@ -97,20 +98,26 @@ def encode(project, image, manifest, symbols=None):
         for m in project['missions']:
             text(m['id'])
             if arena: output.extend(struct.pack('<I',int(m.get('kind')=='arena-sentry')))
-            if terrain or interior:
+            if terrain or interior or boss:
                 heights=m.get('terrain',[])
                 output.extend(struct.pack('<I',81 if any(heights) else 0))
                 if any(heights):output.extend(struct.pack('<81I',*heights))
-            if interior:
+            if interior or boss:
                 solids=sorted(m.get('interior',[]),key=lambda s:s['id'])
                 output.extend(struct.pack('<I',len(solids)))
                 for solid in solids:output.extend(struct.pack('<I6i',solid['id'],*solid['minimum'],*solid['maximum']))
+            if boss:
+                phases=m.get('boss_program',[])
+                output.extend(struct.pack('<I',len(phases)))
+                for phase in phases:
+                    output.extend(struct.pack('<8I',*(phase[key] for key in
+                        ('id','health','windup','recovery','speed','spread','shots','recovery_only'))))
             text(m['start_symbol'])
             output.extend(struct.pack('<I',len(m['exits'])))
             for name,target in sorted(m['exits'].items()):
                 text(name);output.extend(struct.pack('<I',0xffffffff if target is None else indices[target]))
     if metered or arena:
-        output.extend(struct.pack('<I',(3 if components else 1 if metered else 0) | (4 if terrain else 0) | (8 if interior else 0)))
+        output.extend(struct.pack('<I',(3 if components else 1 if metered else 0) | (4 if terrain else 0) | (8 if interior else 0) | (16 if boss else 0)))
     require(len(output)+4 <= 1024*1024, "pack", "compiled pack exceeds 1 MiB")
     output.extend(struct.pack("<I", zlib.crc32(output)))
     return output

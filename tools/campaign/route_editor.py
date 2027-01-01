@@ -18,6 +18,7 @@ def route_settings(project, missions):
         players=[2]
     if any('terrain' in m for m in missions) and 'arena-terrain' not in mechanics:mechanics.append('arena-terrain')
     if any('interior' in m for m in missions) and 'arena-interior' not in mechanics:mechanics.append('arena-interior')
+    if any('boss_program' in m for m in missions) and 'arena-boss-program' not in mechanics:mechanics.append('arena-boss-program')
     return {'required_mechanics':mechanics,'players':players}
 
 class RouteDraft:
@@ -84,6 +85,17 @@ class RouteDraft:
             raise ProjectError('Move or remove this mission\'s encounter programs before deleting it.')
         self.missions.remove(self.mission(mid))
 
+    def set_boss_program(self, mid, phases):
+        mission=self.mission(mid)
+        require(mission.get('kind')=='arena-sentry',mid,'boss program requires a sentry arena')
+        if phases is None:
+            mission.pop('boss_program',None)
+            return
+        from arena_boss import validate_program
+        checked=copy.deepcopy(phases)
+        validate_program(checked,mid+'.boss_program')
+        mission['boss_program']=checked
+
     def apply(self):
         project=self.document.project
         if (project['missions']!=self.original or project['entry']!=self.original_entry
@@ -137,6 +149,8 @@ class RouteEditor:
         self.terrain_button.pack(fill='x',pady=6)
         self.interior_button=ttk.Button(right,text='Edit interior solids',command=lambda:editor.safe(self.edit_interior))
         self.interior_button.pack(fill='x',pady=6)
+        self.boss_button=ttk.Button(right,text='Edit boss phases',command=lambda:editor.safe(self.edit_boss))
+        self.boss_button.pack(fill='x',pady=6)
         ttk.Label(right,text='Exit → destination').pack(anchor='w',pady=(10,0))
         self.exit_form=ttk.Frame(right);self.exit_form.pack(fill='x')
         self.exit_values={};self.loaded=None;self.snapshot=None
@@ -188,6 +202,7 @@ class RouteEditor:
         self.start_entry.configure(state='disabled' if arena else 'normal')
         self.terrain_button.configure(state='normal' if arena else 'disabled')
         self.interior_button.configure(state='normal' if arena else 'disabled')
+        self.boss_button.configure(state='normal' if arena else 'disabled')
         self.exit_choice.configure(state='disabled' if arena else 'readonly')
         self.exit_button.configure(state='disabled' if arena else 'normal')
         self.mid.set(mid);self.start.set(mission['start_symbol'])
@@ -294,6 +309,73 @@ class RouteEditor:
         ttk.Button(bottom,text='Cancel',command=cancel).pack(side='right')
         dialog.protocol('WM_DELETE_WINDOW',cancel);refresh();dialog.grab_set()
         return dialog,values,table,upsert,remove,replace,store
+
+    def edit_boss(self):
+        if self.loaded is None:return
+        if self.dirty():self.store()
+        from tkinter import ttk
+        from arena_boss import validate_program,pulse_sentry
+        mission=self.draft.mission(self.loaded)
+        if mission.get('kind')!='arena-sentry':raise ProjectError('Boss phases require a sentry arena.')
+        phases=copy.deepcopy(mission.get('boss_program',[]))
+        dialog=self.tk.Toplevel(self.window);dialog.title('Arena boss phases');dialog.geometry('900x560')
+        dialog.transient(self.window)
+        ttk.Label(dialog,text='Up to 8 phases, ordered by decreasing health threshold (1–4096). '
+                  'IDs must be unique (1–65535). Windup/recovery: 1–120 simulation ticks; speed: 1–128 world units/tick. '
+                  'Shots: 1, 3 or 5; horizontal target spacing: 0 for one shot, 1–512 world units for fans. '
+                  'Recovery only shields the core during windup. Empty uses the default sentry. '
+                  'Store phases, then apply the route to commit with undo.',wraplength=860,padding=10).pack(fill='x')
+        columns=('id','health','windup','recovery','speed','spread','shots','recovery_only')
+        table=ttk.Treeview(dialog,columns=columns,show='headings',selectmode='browse',height=12)
+        for col in columns:table.heading(col,text=col);table.column(col,width=100,anchor='e')
+        table.pack(fill='both',expand=True,padx=10)
+        fields=ttk.Frame(dialog,padding=10);fields.pack(fill='x')
+        values=[self.tk.StringVar(value=str(pulse_sentry()[0][key])) for key in columns[:-1]]
+        shield=self.tk.BooleanVar(value=True)
+        for i,(name,value) in enumerate(zip(columns,values)):
+            ttk.Label(fields,text=name).grid(row=0,column=i)
+            ttk.Entry(fields,textvariable=value,width=10).grid(row=1,column=i,padx=2)
+        ttk.Checkbutton(fields,text='Recovery only',variable=shield).grid(row=1,column=7)
+        def refresh(selection=None):
+            table.delete(*table.get_children())
+            for phase in phases:table.insert('','end',iid=str(phase['id']),values=[phase[key] for key in columns])
+            if selection is not None:table.selection_set(str(selection));table.see(str(selection))
+        def select(event=None):
+            selected=table.selection()
+            if selected:
+                phase=next(item for item in phases if item['id']==int(selected[0]))
+                for key,value in zip(columns,values):value.set(str(phase[key]))
+                shield.set(phase['recovery_only'])
+        table.bind('<<TreeviewSelect>>',select)
+        def replace(candidate,selection=None):
+            ordered=sorted(copy.deepcopy(candidate),key=lambda item:-item['health'])
+            if ordered:validate_program(ordered,self.loaded+'.boss_program')
+            phases[:]=ordered;refresh(selection)
+        def upsert(update=False):
+            try:phase=dict(zip(columns,(int(value.get()) for value in values)))
+            except ValueError:raise ProjectError('Phase IDs, thresholds and attack values must be whole numbers.')
+            phase['recovery_only']=shield.get()
+            selected=table.selection()
+            if update and not selected:raise ProjectError('Select a phase to update.')
+            old=int(selected[0]) if update else None
+            replace([item for item in phases if item['id']!=old]+[phase],phase['id'])
+        def remove():
+            selected=table.selection()
+            if selected:replace([item for item in phases if item['id']!=int(selected[0])])
+        def store():
+            self.draft.set_boss_program(self.loaded,phases or None)
+            dialog.destroy();self.window.grab_set()
+            self.message.set('Boss phases stored in route draft. Validate and apply to commit with undo.')
+        bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
+        for title,action in [('Add',upsert),('Update selected',lambda:upsert(True)),('Delete selected',remove),
+                             ('Pulse sentry',lambda:replace(pulse_sentry())),('Default sentry',lambda:replace([]))]:
+            ttk.Button(bar,text=title,command=lambda fn=action:self.editor.safe(fn)).pack(side='left',padx=2)
+        bottom=ttk.Frame(dialog,padding=10);bottom.pack(fill='x')
+        ttk.Button(bottom,text='Store phases',command=lambda:self.editor.safe(store)).pack(side='right')
+        def cancel():dialog.destroy();self.window.grab_set()
+        ttk.Button(bottom,text='Cancel',command=cancel).pack(side='right')
+        dialog.protocol('WM_DELETE_WINDOW',cancel);refresh();dialog.grab_set()
+        return dialog,values,shield,table,upsert,remove,replace,store
 
     def render_exits(self):
         from tkinter import ttk
