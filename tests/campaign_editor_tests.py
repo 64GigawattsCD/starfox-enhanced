@@ -272,6 +272,25 @@ class RouteDraftTests(unittest.TestCase):
         with self.assertRaises(ProjectError):doc.replace_programs([bad],'boss_pools')
         self.assertEqual(doc.project,stable)
 
+    def test_patrol_authoring_validation_and_undo(self):
+        from campaign_project_tests import IMAGE
+        from route_editor import RouteDraft
+        from arena_boss import patrol_sentry
+        from compile import encode
+        doc=Document(fixture());before=copy.deepcopy(doc.project);draft=RouteDraft(doc)
+        mid=draft.add('arena-sentry');draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        draft.set_boss_program(mid,patrol_sentry());draft.apply()
+        self.assertEqual(encode(doc.project,IMAGE,123)[:8],b'SFECPK11')
+        changed=copy.deepcopy(doc.project)
+        doc.undo();self.assertEqual(doc.project,before);doc.redo();self.assertEqual(doc.project,changed)
+        draft=RouteDraft(doc)
+        for motion in ({'extent':0,'period':120},{'extent':96,'period':121},{'extent':513,'period':32}):
+            program=patrol_sentry();program['patrol']=motion
+            with self.assertRaises(ProjectError):draft.set_boss_program(mid,program)
+        self.assertEqual(draft.mission(mid)['boss_program'],patrol_sentry())
+        draft.mission(mid)['interior']=[dict(id=1,minimum=[200,-300,-20],maximum=[220,-200,20])]
+        with self.assertRaisesRegex(ProjectError,'patrol intersects'):draft.set_boss_program(mid,patrol_sentry())
+
     def test_boss_phases_atomic_undo_bulk_and_legacy_preservation(self):
         from route_editor import RouteDraft
         from arena_boss import pulse_sentry

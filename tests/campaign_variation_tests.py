@@ -31,6 +31,33 @@ def pooled_source():
     return p
 
 class VariationTests(unittest.TestCase):
+    def test_patrol_choices_reserve_remaining_budget(self):
+        from boss_pools import sentry_pool
+        p=self.boss_source(6);p['boss_pools']=[sentry_pool(['left','right'],6,True)]
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True)
+        seen=set()
+        for seed in range(24):
+            result,report=generate(p,'patrol-seed',seed,options)
+            self.assertEqual((result,report),generate(p,'patrol-seed',seed,options))
+            choices=report['boss_selections'];seen.update(c['variant'] for c in choices)
+            self.assertEqual(len(choices),2);self.assertLessEqual(sum(c['cost'] for c in choices),6)
+            for choice in choices:
+                if choice['variant']=='patrol':
+                    m=next(m for m in result['missions'] if m['id']==choice['mission'])
+                    self.assertEqual(m['boss_program']['patrol'],dict(extent=96,period=120))
+        self.assertEqual(seen,{'default','pulse','patrol'})
+
+    def test_all_pool_patrol_choices_must_fit_geometry(self):
+        from arena_boss import patrol_sentry
+        p=self.boss_source(3)
+        p['boss_pools'][0]['variants'][1]['program']=patrol_sentry()
+        validate(p)
+        target=p['boss_pools'][0]['targets'][0]
+        mission=next(m for m in p['missions'] if m['id']==target)
+        mission['interior']=[dict(id=1,minimum=[200,-300,-20],maximum=[220,-200,20])]
+        p['required_mechanics'].append('arena-interior')
+        with self.assertRaisesRegex(ProjectError,'patrol intersects'):validate(p)
+
     def boss_source(self,budget=4):
         from boss_pools import sentry_pool
         p=source();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-boss-program']

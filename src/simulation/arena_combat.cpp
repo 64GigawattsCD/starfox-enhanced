@@ -29,7 +29,7 @@ bool touches(const Point& from,const Point& to,const Point& center,int radius) {
 // within-tick time parameter. This avoids sweeping a pilot through a solid
 // corner along the straight chord between its old and new positions.
 bool touches_motion(const Point& shot_from,const Point& velocity,
-    const Point& pilot_from,const ArenaMotion& motion,std::int64_t stop_n,std::int64_t stop_d) {
+    const Point& pilot_from,const ArenaMotion& motion,std::int64_t stop_n,std::int64_t stop_d,int radius=24) {
     std::array<std::int64_t,4> lengths{};std::int64_t total{};auto prior=pilot_from;
     for(unsigned s=0;s<motion.path_size;++s) {
         for(unsigned axis=0;axis<3;++axis)
@@ -42,7 +42,7 @@ bool touches_motion(const Point& shot_from,const Point& velocity,
             from[axis]=shot_from[axis]-pilot_from[axis];
             to[axis]=from[axis]+static_cast<int>(std::int64_t{velocity[axis]}*stop_n/stop_d);
         }
-        return touches(from,to,{},24);
+        return touches(from,to,{},radius);
     }
     std::int64_t elapsed{};prior=pilot_from;
     for(unsigned s=0;s<motion.path_size;++s) {
@@ -59,7 +59,7 @@ bool touches_motion(const Point& shot_from,const Point& velocity,
             to[axis]=shot_from[axis]+static_cast<int>(std::int64_t{velocity[axis]}*end_n/end_d)
                 -static_cast<int>(pilot_end);
         }
-        if(touches(from,to,{},24))return true;
+        if(touches(from,to,{},radius))return true;
         elapsed+=length;prior=motion.path[s];
     }
     return false;
@@ -106,7 +106,7 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
 }
 void ArenaCombat::restore(const ArenaCombatState& next) {
     auto replacement=flight_;replacement.restore(next.flight);
-    validate_arena_sentry_layout(next.flight.interior,next.flight.terrain);
+    validate_arena_boss_layout(next.flight.interior,next.flight.terrain,next.boss_program);
     const auto maximum=next.boss_program?(next.boss_program->validate(),next.boss_program->phases.front().health):240U;
     if(!next.boss_program && next.boss_runtime!=ArenaBossRuntime{})throw std::invalid_argument("legacy boss has authored runtime state");
     if(next.boss_program) {
@@ -182,9 +182,13 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     const std::array<bool,2>& firing,const TrigTables& trig,bool paused) {
     if(paused) return;
     const auto previous=state_.flight;
-    const auto boss=sentry_position(previous.terrain);
+    const auto boss_from=arena_boss_position(previous.terrain,state_.boss_program,previous.ticks);
+    const bool moving=state_.boss_program && state_.boss_program->patrol;
     const bool terrain=!previous.terrain.flat();
     flight_.tick(controls,trig);state_.flight=flight_.state();
+    const auto boss=arena_boss_position(state_.flight.terrain,state_.boss_program,state_.flight.ticks);
+    Point boss_velocity{};
+    for(unsigned axis=0;axis<3;++axis)boss_velocity[axis]=boss[axis]-boss_from[axis];
     auto motions=flight_.motions();
     if(state_.clear_tick || state_.lost) {motions_=motions;return;}
     for(unsigned p=0;p<2;++p) {
@@ -242,7 +246,19 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
         // before combining them with Q8 path lengths in moving-body queries.
         const auto divisor=std::gcd(stop_n,stop_d);stop_n/=divisor;stop_d/=divisor;
         --shot.life;
-        if(shot.owner<2 && state_.boss_health && touches(from,shot.position,boss,120)) {
+        bool hit_boss=false;
+        if(shot.owner<2 && state_.boss_health) {
+            if(moving) {
+                Point relative_from{},relative_to{};
+                for(unsigned axis=0;axis<3;++axis) {
+                    relative_from[axis]=from[axis]-boss_from[axis];
+                    relative_to[axis]=shot.position[axis]-boss_from[axis]
+                        -static_cast<int>(std::int64_t{boss_velocity[axis]}*stop_n/stop_d);
+                }
+                hit_boss=touches(relative_from,relative_to,{},120);
+            } else hit_boss=touches(from,shot.position,boss,120);
+        }
+        if(hit_boss) {
             const bool vulnerable=!phase_changed && (!state_.boss_program || !state_.boss_program->phases[state_.boss_runtime.phase].recovery_only
                 || state_.boss_runtime.stage==ArenaBossStage::recovery);
             auto damage=vulnerable?std::min<unsigned>(10,state_.boss_health):0;
@@ -279,7 +295,10 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     }
     if(state_.clear_tick) for(auto& shot:state_.shots) shot.life=0;
     else for(unsigned p=0;p<2;++p) if(state_.health[p]) {
-        if(state_.flight.interior.solids.empty()) {
+        if(moving) {
+            const auto from=previous.pilots[p].active?previous.pilots[p].position:state_.flight.pilots[p].position;
+            if(touches_motion(boss_from,boss_velocity,from,motions[p],1,1,144))hurt(p,20);
+        } else if(state_.flight.interior.solids.empty()) {
             if(touches(previous.pilots[p].position,state_.flight.pilots[p].position,boss,144))hurt(p,20);
         } else {
             auto from=previous.pilots[p].active?previous.pilots[p].position:state_.flight.pilots[p].position;

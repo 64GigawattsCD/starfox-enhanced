@@ -132,8 +132,8 @@ def validate(project):
         if 'boss_program' in mission:
             require(kind=='arena-sentry' and 'arena-boss-program' in mechanics, mid,
                     'boss program requires an arena mission and arena-boss-program capability')
-            from arena_boss import validate_program
-            validate_program(mission['boss_program'],mid+'.boss_program')
+            from arena_boss import validate_program_layout
+            validate_program_layout(mission['boss_program'],mission,mid+'.boss_program')
         if routed:
             allowed={'clear'}|{f'native-{n}' for n in range(1,17) if n not in (8,9,10)}
             require('clear' in mission['exits'] and set(mission['exits'])<=allowed,mid,

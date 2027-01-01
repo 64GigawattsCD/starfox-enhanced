@@ -1,7 +1,7 @@
 """Explicit arena boss alternatives and conservative authored selection budgets."""
 import copy
 from project import array,ident,integer,obj,require
-from arena_boss import validate_program,pulse_sentry
+from arena_boss import validate_program,validate_program_layout,pulse_sentry
 
 
 def validate_pools(project):
@@ -30,6 +30,8 @@ def validate_pools(project):
             ident(mid,at+'.target')
             require(mid not in bound,at,'mission is assigned to more than one pool target');bound.add(mid)
             require(mid in missions and missions[mid].get('kind')=='arena-sentry',at,'target must be an arena mission')
+            for variant in pool['variants']:
+                if variant['program'] is not None:validate_program_layout(variant['program'],missions[mid],at+'.'+variant['id'])
         require(min(v['cost'] for v in pool['variants'])*len(pool['targets'])<=pool['max_cost'],
                 at,'cost budget cannot fill all target missions')
     return pools
@@ -58,6 +60,11 @@ def select(project,seed,draw,changes):
     return selections,budgets
 
 
-def sentry_pool(targets,max_cost):
-    return dict(id='sentry-choices',targets=list(targets),max_cost=max_cost,variants=[
+def sentry_pool(targets,max_cost,patrol=False):
+    result=dict(id='sentry-choices',targets=list(targets),max_cost=max_cost,variants=[
         dict(id='default',cost=1,program=None),dict(id='pulse',cost=3,program=pulse_sentry())])
+
+    if patrol:
+        from arena_boss import patrol_sentry
+        result['variants'].append(dict(id='patrol',cost=5,program=patrol_sentry()))
+    return result

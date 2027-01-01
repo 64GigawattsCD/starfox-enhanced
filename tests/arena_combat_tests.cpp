@@ -28,6 +28,30 @@ ArenaShot lethal(const AllRangePilot& pilot) {
 }
 
 
+void patrol_checks(const TrigTables& trig) {
+    auto preset=patrol_sentry_program();const auto path=*preset.patrol;
+    check(path.offset_q8(0)==0 && path.offset_q8(30)==96*256 && path.offset_q8(60)==0
+        && path.offset_q8(90)==-96*256 && path.offset_q8(120)==0,"patrol turning points wrong");
+    check(path.offset_q8(UINT64_MAX)==path.offset_q8(UINT64_MAX%120),"patrol counter overflow");
+    const auto rejects=[](auto action){bool bad=false;try{action();}catch(const std::invalid_argument&){bad=true;}check(bad,"invalid patrol accepted");};
+    for(const auto bad:std::array<ArenaBossPatrol,6>{{{0,120},{513,120},{96,0},{96,31},{96,1028},{96,121}}})rejects([&]{bad.validate();});
+    ArenaInterior blocked{{{1,{200,-300,-20},{220,-200,20}}}};
+    validate_arena_sentry_layout(blocked,{});
+    rejects([&]{ArenaCombat invalid({},blocked,preset);});
+    preset.phases={ArenaBossPhase{1,100,16,20,32,0,1,false}};preset.patrol=ArenaBossPatrol{256,32};
+    ArenaCombat moving({}, {},preset);auto state=moving.state();
+    // Boss sweeps from X=0 to 32: stationary projectile at X=140 is hit only by motion.
+    state.shots[0]={{140*256,-256*256,0},{},5,0};moving.restore(state);moving.tick({}, {},trig);
+    check(moving.state().boss_health==90,"moving boss swept past player projectile");
+    state.shots[0].position[0]=-121*256;moving.restore(state);moving.tick({}, {},trig);
+    check(moving.state().boss_health==100 && moving.state().shots[0].life,"receding boss registered false hit");
+    state.shots={};state.flight.pilots[0].position={160*256,-256*256,0};
+    moving.restore(state);moving.tick({}, {},trig);
+    check(moving.state().health[0]==80,"moving boss body missed approaching pilot");
+    const auto frozen=moving.state();moving.tick({}, {},trig,true);
+    check(moving.state()==frozen,"paused patrol advanced");
+}
+
 void authored_boss_checks(const TrigTables& trig) {
     const auto rejects=[](auto action) {bool bad=false;try{action();}catch(const std::invalid_argument&){bad=true;}check(bad,"invalid boss program accepted");};
     const auto preset=pulse_sentry_program();preset.validate();
@@ -316,6 +340,7 @@ void terrain_collision(const TrigTables& trig) {
 int main() try {
     const auto trig=trig_fixture();
     authored_boss_checks(trig);
+    patrol_checks(trig);
     terrain_collision(trig);
     interior_collision(trig);
     training_room(trig);

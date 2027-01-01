@@ -63,7 +63,8 @@ void ArenaPresentation::observe(const simulation::AllRangeState& flight,
     if(!snap && unchanged)return;
     const auto held_turn=snap && unchanged?walker_turn_:std::array<int,2>{};
     const bool adjacent=!snap && current_ && scene==scene_ && flight.ticks>current_->ticks
-        && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && flight.interior==current_->interior && bool(next)==bool(combat_);
+        && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && flight.interior==current_->interior && bool(next)==bool(combat_)
+        && (!next || next->boss_program==combat_->boss_program);
     previous_=adjacent?current_:std::nullopt;
     previous_combat_=adjacent?combat_:std::nullopt;
     previous_walker_turn_=adjacent?walker_turn_:std::array<int,2>{};
@@ -97,12 +98,17 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
     if(!std::isfinite(alpha))throw std::invalid_argument("invalid arena interpolation fraction");
     ArenaVisualState result{*current_,combat_};
     result.alpha=std::clamp(alpha,0.,1.);
+    if(combat_)result.boss_position=simulation::arena_boss_position(current_->terrain,combat_->boss_program,current_->ticks);
     result.walker_turn=walker_turn_;result.previous_walker_turn=previous_walker_turn_;
     if(!previous_ || result.alpha==1)return result;
     result.previous=previous_;
     const auto blend=[&](std::int32_t a,std::int32_t b) {
         return static_cast<std::int32_t>(std::lround(a+(double(b)-a)*result.alpha));
     };
+    if(result.boss_position) {
+        const auto old=simulation::arena_boss_position(previous_->terrain,previous_combat_->boss_program,previous_->ticks);
+        for(unsigned axis=0;axis<3;++axis)(*result.boss_position)[axis]=blend(old[axis],(*result.boss_position)[axis]);
+    }
     for(unsigned p=0;p<2;++p) {
         const auto& a=previous_->pilots[p];const auto& b=current_->pilots[p];
         if(!a.active || !b.active || (a.vehicle!=b.vehicle

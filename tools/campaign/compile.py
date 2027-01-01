@@ -28,7 +28,8 @@ def encode(project, image, manifest, symbols=None):
     terrain=any(any(m.get('terrain',[])) for m in project['missions'])
     interior=any(m.get("interior",[]) for m in project["missions"])
     boss=any('boss_program' in m for m in project['missions'])
-    output = bytearray(b"SFECPK10" if boss else b"SFECPK09" if interior else b"SFECPK08" if terrain else b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
+    patrol=any(isinstance(m.get("boss_program"),dict) for m in project["missions"])
+    output = bytearray(b"SFECPK11" if patrol else b"SFECPK10" if boss else b"SFECPK09" if interior else b"SFECPK08" if terrain else b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     output.extend(struct.pack("<I",sum(1 << (count-1) for count in project["players"])))
@@ -107,11 +108,16 @@ def encode(project, image, manifest, symbols=None):
                 output.extend(struct.pack('<I',len(solids)))
                 for solid in solids:output.extend(struct.pack('<I6i',solid['id'],*solid['minimum'],*solid['maximum']))
             if boss:
-                phases=m.get('boss_program',[])
+                from arena_boss import program_phases
+                program=m.get('boss_program',[])
+                phases=program_phases(program)
                 output.extend(struct.pack('<I',len(phases)))
                 for phase in phases:
                     output.extend(struct.pack('<8I',*(phase[key] for key in
                         ('id','health','windup','recovery','speed','spread','shots','recovery_only'))))
+            if patrol:
+                motion=program.get('patrol') if isinstance(program,dict) else None
+                output.extend(struct.pack('<2I',motion['extent'] if motion else 0,motion['period'] if motion else 0))
             text(m['start_symbol'])
             output.extend(struct.pack('<I',len(m['exits'])))
             for name,target in sorted(m['exits'].items()):

@@ -72,6 +72,7 @@ std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::ui
     const auto* combat=std::get_if<ArenaCombatState>(&state);
     const auto& flight=combat?combat->flight:std::get<AllRangeState>(state);
     const bool program=combat && combat->boss_program.has_value();
+    const bool patrol=program && combat->boss_program->patrol.has_value();
     const bool interior=!flight.interior.solids.empty();
     const bool terrain=program || interior || !flight.terrain.flat();
     const bool vehicles=terrain || std::any_of(flight.pilots.begin(),flight.pilots.end(),[](const auto& p) {
@@ -114,12 +115,13 @@ std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::ui
             payload.word(phase.recovery,2);payload.word(phase.speed,2);payload.word(phase.spread,2);
             payload.word(phase.shots,1);payload.word(phase.recovery_only,1);
         }
+        if(patrol) {payload.word(combat->boss_program->patrol->extent,2);payload.word(combat->boss_program->patrol->period,2);}
         payload.word(combat->boss_runtime.phase,1);payload.word(static_cast<unsigned>(combat->boss_runtime.stage),1);
         payload.word(combat->boss_runtime.locked_player,1);
         for(auto v:combat->boss_runtime.aim)payload.word(static_cast<std::uint32_t>(v),4);
     }
     Writer out;out.bytes.assign(magic.begin(),magic.end());
-    const unsigned version=program?5:interior?4:terrain?3:vehicles?2:1;
+    const unsigned version=patrol?6:program?5:interior?4:terrain?3:vehicles?2:1;
     out.word(version,2);out.word(combat?1:0,2);out.word(version,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
     out.bytes.insert(out.bytes.end(),payload.bytes.begin(),payload.bytes.end());
     out.word(checksum(out.bytes),8);
@@ -131,7 +133,7 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
         throw std::invalid_argument("invalid arena save header or size");
     Reader header{bytes,8};
     const auto version=header.word(2);
-    if((version<1 || version>5 || (version==5 && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
+    if((version<1 || version>6 || (version>=5 && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
         throw std::invalid_argument("arena save version, mode, rules or content mismatch");
     const auto length=header.word(4);
     if(length!=bytes.size()-32) throw std::invalid_argument("arena save length mismatch");
@@ -171,7 +173,7 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
             for(auto& value:shot.velocity) value=in.signed32();
             shot.life=static_cast<std::uint16_t>(in.word(2));shot.owner=static_cast<std::uint8_t>(in.word(1));
         }
-        if(version==5) {
+        if(version>=5) {
             ArenaBossProgram program;const auto count=in.word(1);
             if(!count || count>8)throw std::invalid_argument("invalid saved boss phase count");
             for(unsigned i=0;i<count;++i) {
@@ -180,6 +182,7 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
                 phase.speed=static_cast<std::uint16_t>(in.word(2));phase.spread=static_cast<std::uint16_t>(in.word(2));
                 phase.shots=static_cast<std::uint8_t>(in.word(1));phase.recovery_only=in.flag();program.phases.push_back(phase);
             }
+            if(version==6)program.patrol=ArenaBossPatrol{static_cast<std::uint16_t>(in.word(2)),static_cast<std::uint16_t>(in.word(2))};
             combat.boss_program=std::move(program);
             combat.boss_runtime.phase=static_cast<std::uint8_t>(in.word(1));
             combat.boss_runtime.stage=static_cast<ArenaBossStage>(in.word(1));

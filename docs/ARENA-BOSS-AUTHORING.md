@@ -208,3 +208,52 @@ handoff/save tests and rejects an unauthored program inside a campaign archive.
 These original receipts cover standalone encounters; the mission/pack/editor
 validation above extends them. Broader boss geometry/weak points and complete
 campaign acceptance remain open.
+
+
+## Deterministic patrols
+
+A stationary `boss_program` remains the existing phase list. A moving program
+uses `{"phases": [...], "patrol": {"extent": 96, "period": 120}}`.
+Extent is 1..512 world units on either side of the center; period is 32..1024
+simulation ticks, divisible by four, with speed capped at 32 units/tick.
+The triangular patrol starts at center, reaches positive extent after a quarter
+cycle, crosses center halfway, then reaches negative extent. Height follows the
+terrain at a fixed 256-unit clearance. Position derives from the saved simulation
+tick, never the presentation clock. Projectiles and pilot contact use relative
+sweeps; render interpolation cannot feed movement back into gameplay.
+
+Routes > Boss phases exposes the patrol checkbox, extent and cycle. Interior
+validation rejects the complete swept boss volume crossing any solid, including
+all alternatives in generated pools. A patrol requires authored phases; choosing
+the empty/default sentry removes movement too. Saves own the exact definition.
+Moving saves use version 6; stationary version-5 and older encodings remain
+unchanged. Moving campaign packs use SFECPK11; stationary packs retain SFECPK10.
+
+Use `--patrol-sentry` for standalone arenas or the arena example builder.
+The branching campaign builder accepts `--arena-finale --patrol-bosses`, adding
+a cost-5 patrol alongside default cost 1 and pulse cost 3. The opt-in budget is
+1..5 (default 5); recipes without this flag preserve previous seeded choices.
+These authored costs are conservative selection weights, not calibrated player
+difficulty. Independent weak points and distinct boss geometry remain open.
+
+
+Patrol validation: `arena-patrol/receipt.json` records software 30/60/120/240 FPS,
+paused/stalled presentation, actual GPU geometry, windup resume and retry with
+identical images and saves. Both players clear at source tick 192, damage
+170/190 and HP 76/64; final 360-tick state is `cf5d734ebb27327e`. The inspected
+quarter-cycle capture at tick 30 shows the displaced open core in both views.
+`arena-patrol-baseline.log` passes all 21 suites; 142 Python authoring tests and
+two hidden Tk workflows also pass. `campaign-patrol-probe.log` verifies exact
+campaign continuation and rejects changed patrol ownership. The generated
+seed-0 cost-5 recipe in `generated-patrol/probe.log` completes three missions at
+tick 1503, including the patrol boss. Device redeployment and broader balance
+sampling remain separate gates.
+
+`generated-patrol/desktop/receipt.json` confirms that generated route in software
+and GPU window backends: all 16 gameplay checkpoints match, final state
+`5bba1e5fda85e70` at tick 1503, no checkpoint/path-dispatch errors. Arena campaign
+geometry still uses its software scene within either window backend; standalone
+arena validation above exercises actual GPU geometry. The stationary pulse
+encounter remains byte-identical to its previous save and image in
+`arena-patrol-legacy/receipt.json`. The prior seed-1 branching project and pack
+also reproduce unchanged when patrol choices are disabled.

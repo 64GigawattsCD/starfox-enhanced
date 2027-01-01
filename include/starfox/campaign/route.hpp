@@ -58,7 +58,7 @@ struct Route {
             if(std::any_of(m.terrain.begin(),m.terrain.end(),[&](auto h){return h>512 || (h && m.kind!=MissionKind::arena_sentry);})) fail();
             if(!m.interior.solids.empty()) {
                 if(m.kind!=MissionKind::arena_sentry)fail();
-                try {simulation::validate_arena_sentry_layout(m.interior,simulation::ArenaTerrain{m.terrain});}
+                try {simulation::validate_arena_boss_layout(m.interior,simulation::ArenaTerrain{m.terrain},m.boss_program);}
                 catch(const std::invalid_argument&) {fail();}
             }
             if(!valid_id(m.id) || m.start_symbol.size()>128

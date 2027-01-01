@@ -29,7 +29,7 @@ namespace {
 struct Options {
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
-    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, sample_capture{};
+    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, sample_capture{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -41,7 +41,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear] [--pulse-sentry] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear] [--pulse-sentry | --patrol-sentry] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -52,6 +52,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--gpu") options.gpu=true;
         else if (option=="--terrain-hills") options.terrain=true;
         else if (option=="--interior-room") options.interior_room=true;
+        else if (option=="--patrol-sentry") options.patrol_sentry=true;
         else if (option=="--pulse-sentry") options.pulse_sentry=true;
         else if (option=="--require-clear") options.require_clear=true;
         else if (option=="--retry-on-clear") options.retry_on_clear=true;
@@ -81,7 +82,7 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("terrain-hills starts a fresh arena; terrain saves carry their own grid");
     if(options.interior_room && (!options.boss || options.terrain || !options.load.empty()))
         throw std::invalid_argument("interior-room requires a fresh flat --boss session; saved interiors load their own layout");
-    if(options.pulse_sentry && (!options.boss || !options.load.empty()))
+    if((options.pulse_sentry || options.patrol_sentry) && (!options.boss || !options.load.empty() || (options.pulse_sentry && options.patrol_sentry)))
         throw std::invalid_argument("pulse-sentry requires a fresh --boss session; saves own the program");
     if(options.require_clear && !options.boss) throw std::invalid_argument("arena clear check requires --boss");
     if((options.require_respawn || !options.lifecycle_captures.empty() || options.retry_on_clear)
@@ -221,7 +222,7 @@ int run_all_range_desktop(int argc,char** argv) try {
     simulation::AllRangeFlight flight{2,{},terrain};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
     simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{},
-        options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt};
+        options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)

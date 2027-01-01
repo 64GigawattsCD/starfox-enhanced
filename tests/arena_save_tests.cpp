@@ -231,6 +231,26 @@ int main() try {
     }
     check(windup_saved && recovery_saved && programmed.state().clear_tick && programmed.state()==program_resume.state(),
         "programmed boss checkpoint continuation diverged");
+    ArenaCombat patrol({}, {},patrol_sentry_program()),patrol_resume;
+    for(unsigned tick=0;tick<360;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(unsigned p=0;p<2;++p){input[p].transform=tick==0;input[p].brake=tick>=15;input[p].pitch=tick>=15 && tick<23+p?-1:0;}
+        patrol.tick(input,{tick>=26,tick>=26},trig);
+        const auto bytes=encode_arena_save(patrol.state(),manifest);
+        const auto decoded=decode_arena_save(bytes,manifest,true);
+        check(bytes[8]==6 && bytes.size()==3829 && std::get<ArenaCombatState>(decoded)==patrol.state()
+            && encode_arena_save(decoded,manifest)==bytes,"patrol save lost canonical state");
+        if(tick==29) {
+            patrol_resume.restore(std::get<ArenaCombatState>(decoded));
+            for(const auto offset:{3802U,3804U}) {
+                auto bad=bytes;bad[offset]=0;bad[offset+1]=0;reseal(bad);
+                rejects([&]{decode_arena_save(bad,manifest,true);});
+            }
+        } else if(tick>29)patrol_resume.tick(input,{tick>=26,tick>=26},trig);
+    }
+    check(patrol.state()==patrol_resume.state() && patrol.state().clear_tick
+        && patrol.state().damage_dealt[0] && patrol.state().damage_dealt[1],"patrol checkpoint changed co-op completion");
+
     ArenaCombat program_lifecycle({}, {},pulse_sentry_program());
     for(unsigned tick=0;tick<2000 && !program_lifecycle.state().respawn[0] && !program_lifecycle.state().respawn[1];++tick) {
         std::array<AllRangeControls,2> input{};for(auto& p:input){p.transform=tick==0;p.brake=tick>=15;}

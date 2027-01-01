@@ -518,6 +518,7 @@ retains its historical behavior. Saved programs load with --boss --load FILE,
 without --pulse-sentry. Retry retains the program definition.
 
 See [the boss authoring contract and receipts](ARENA-BOSS-AUTHORING.md). The
-program is not yet a campaign mission/editor field, and does not implement
-moving bosses or independent weak points. The existing gameplay remains the
-foundation for those next content adapters.
+program now supports campaign mission fields, typed phase editing, exact
+checkpoint ownership and seeded boss pools with authored cost limits. Optional
+deterministic patrols also support moving collisions, interpolation and editor
+controls. Independent arena weak points and distinct geometry remain open.

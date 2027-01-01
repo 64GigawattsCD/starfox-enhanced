@@ -98,6 +98,16 @@ class BossEditorUI(unittest.TestCase):
             replace([]);store();route.apply()
             self.assertNotIn('boss_program',doc.project['missions'][1])
             doc.undo();self.assertEqual(doc.project,changed)
+            route=RouteEditor(host);route.refresh(mid)
+            dialog,values,shield,table,upsert,remove,replace,store=route.edit_boss()
+            moving,extent,period=dialog.patrol_controls
+            moving.set(True);period.set('121')
+            with self.assertRaisesRegex(ProjectError,'divisible'):store()
+            self.assertEqual(doc.project,changed)
+            period.set('120');extent.set('96');store();route.apply()
+            self.assertEqual(doc.project['missions'][1]['boss_program']['patrol'],dict(extent=96,period=120))
+            doc.undo();self.assertEqual(doc.project,changed)
+
 
 
 if __name__=='__main__':unittest.main()

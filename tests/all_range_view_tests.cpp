@@ -308,6 +308,21 @@ void interior_path_checks(const simulation::TrigTables& trig) {
 
 void presentation_checks(const simulation::TrigTables& trig) {
     {
+        simulation::ArenaCombat moving({}, {},simulation::patrol_sentry_program());
+        render::ArenaPresentation view;view.observe(moving.state().flight,&moving.state());
+        moving.tick({}, {},trig);const auto saved=moving.state();view.observe(saved.flight,&saved);
+        const auto endpoint=simulation::arena_boss_position(saved.flight.terrain,saved.boss_program,1);
+        require(view.sample(0).boss_position->at(0)==0 && view.sample(1).boss_position==endpoint
+            && view.sample(.5).boss_position->at(0)==std::lround(endpoint[0]*.5),"patrol interpolation wrong");
+        require(moving.state()==saved,"patrol presentation mutated simulation");
+        view.observe(saved.flight,&saved,0,true);
+        require(view.sample(0).boss_position==endpoint,"patrol pause did not snap");
+        auto changed=saved;changed.flight.ticks++;changed.boss_program->patrol->extent=48;
+        view.observe(changed.flight,&changed);
+        require(!view.sample(.5).previous,"changed patrol retained interpolation history");
+    }
+
+    {
         simulation::AllRangeFlight actual;auto initial=actual.state();
         for(auto& pilot:initial.pilots) {pilot.vehicle=simulation::ArenaVehicle::walker;pilot.speed=0;pilot.position[1]=-24*256;}
         initial.pilots[0].yaw=65024;initial.pilots[1].yaw=512;actual.restore(initial);

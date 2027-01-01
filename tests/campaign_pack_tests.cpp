@@ -226,18 +226,26 @@ int main(int argc,char** argv) try {
     rejected([&]{(void)starfox::campaign::decode(version9(bad));});
     for(std::size_t length=0;length<v9.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v9).first(length));});
-    const auto version10=[&](std::vector<std::array<unsigned,8>> phases,unsigned features=16,unsigned kind=1) {
-        std::vector<std::uint8_t> data{'S','F','E','C','P','K','1','0'};
+    const auto version10=[&](std::vector<std::array<unsigned,8>> phases,unsigned features=16,unsigned kind=1,unsigned extent=0,unsigned period=0) {
+        std::vector<std::uint8_t> data{'S','F','E','C','P','K','1',static_cast<std::uint8_t>(extent || period?'1':'0')};
         word(data,123);word(data,starfox::assets::crc32(source));word(data,static_cast<unsigned>(source.size()));
         word(data,1);word(data,1);word(data,2);text(data,"pulse");text(data,"Pulse");text(data,"LEVEL1_1");
         word(data,0);word(data,0);word(data,1);word(data,0);word(data,1);
         text(data,"stage");word(data,kind);word(data,0);word(data,0);
         word(data,static_cast<unsigned>(phases.size()));
         for(const auto& phase:phases)for(auto value:phase)word(data,value);
+        if(extent || period){word(data,extent);word(data,period);}
         text(data,kind==1?"":"LEVEL1_1");word(data,1);text(data,"clear");word(data,starfox::campaign::ending);
         word(data,features);word(data,starfox::assets::crc32(data));return data;
     };
     const std::vector<std::array<unsigned,8>> phases{{1,360,16,20,32,0,1,1},{2,240,12,16,40,128,3,1},{3,120,8,12,48,128,5,1}};
+    const auto v11=version10(phases,16,1,96,120);
+    check(starfox::campaign::decode(v11).route->missions[0].boss_program==starfox::simulation::patrol_sentry_program());
+    for(const auto [extent,period]:std::array<std::pair<unsigned,unsigned>,7>{{{0,120},{96,0},{513,120},{96,31},{96,121},{96,1028},{65536,120}}})
+        rejected([&]{(void)starfox::campaign::decode(version10(phases,16,1,extent,period));});
+    rejected([&]{(void)starfox::campaign::decode(version10({},16,1,96,120));});
+    for(std::size_t length=0;length<v11.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v11).first(length));});
     const auto v10=version10(phases);
     check(starfox::campaign::decode(v10).route->missions[0].boss_program==starfox::simulation::pulse_sentry_program());
     for(unsigned flags:{16U,17U,19U})check(starfox::campaign::decode(version10(phases,flags)).route->has_boss_program());

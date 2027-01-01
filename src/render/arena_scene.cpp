@@ -100,7 +100,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                     if(stage==simulation::ArenaBossStage::windup)
                         actors.push_back({&aim_marker,5,combat->boss_runtime.aim});
                 }
-                actors.push_back({combat->boss_program?&authored_sentry:&sentry_,4,simulation::ArenaCombat::sentry_position(flight.terrain)});
+                actors.push_back({combat->boss_program?&authored_sentry:&sentry_,4,visual && visual->boss_position?*visual->boss_position:simulation::arena_boss_position(flight.terrain,combat->boss_program,flight.ticks)});
             }
             unsigned id=10;
             for(const auto& shot:render_combat->shots) {

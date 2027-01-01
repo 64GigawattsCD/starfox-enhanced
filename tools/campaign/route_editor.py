@@ -97,9 +97,9 @@ class RouteDraft:
         if phases is None:
             mission.pop('boss_program',None)
             return
-        from arena_boss import validate_program
+        from arena_boss import validate_program_layout
         checked=copy.deepcopy(phases)
-        validate_program(checked,mid+'.boss_program')
+        validate_program_layout(checked,mission,mid+'.boss_program')
         mission['boss_program']=checked
 
     def apply(self):
@@ -322,17 +322,28 @@ class RouteEditor:
         if self.loaded is None:return
         if self.dirty():self.store()
         from tkinter import ttk
-        from arena_boss import validate_program,pulse_sentry
+        from arena_boss import validate_program,pulse_sentry,program_phases
         mission=self.draft.mission(self.loaded)
         if mission.get('kind')!='arena-sentry':raise ProjectError('Boss phases require a sentry arena.')
-        phases=copy.deepcopy(mission.get('boss_program',[]))
-        dialog=self.tk.Toplevel(self.window);dialog.title('Arena boss phases');dialog.geometry('900x560')
+        program=copy.deepcopy(mission.get('boss_program',[]))
+        phases=program_phases(program)
+        patrol=program.get('patrol',{}) if isinstance(program,dict) else {}
+        dialog=self.tk.Toplevel(self.window);dialog.title('Arena boss phases');dialog.geometry('900x620')
         dialog.transient(self.window)
         ttk.Label(dialog,text='Up to 8 phases, ordered by decreasing health threshold (1–4096). '
                   'IDs must be unique (1–65535). Windup/recovery: 1–120 simulation ticks; speed: 1–128 world units/tick. '
                   'Shots: 1, 3 or 5; horizontal target spacing: 0 for one shot, 1–512 world units for fans. '
                   'Recovery only shields the core during windup. Empty uses the default sentry. '
                   'Store phases, then apply the route to commit with undo.',wraplength=860,padding=10).pack(fill='x')
+        motion=ttk.Frame(dialog,padding=10);motion.pack(fill='x')
+        moving=self.tk.BooleanVar(value=bool(patrol))
+        extent=self.tk.StringVar(value=str(patrol.get('extent',96)))
+        period=self.tk.StringVar(value=str(patrol.get('period',120)))
+        ttk.Checkbutton(motion,text='Patrol horizontally',variable=moving).pack(side='left')
+        for label,value in [('Extent (1-512)',extent),('Cycle ticks (32-1024, multiple of 4)',period)]:
+            ttk.Label(motion,text=label).pack(side='left',padx=6)
+            ttk.Entry(motion,textvariable=value,width=7).pack(side='left')
+        dialog.patrol_controls=(moving,extent,period)
         columns=('id','health','windup','recovery','speed','spread','shots','recovery_only')
         table=ttk.Treeview(dialog,columns=columns,show='headings',selectmode='browse',height=12)
         for col in columns:table.heading(col,text=col);table.column(col,width=100,anchor='e')
@@ -371,7 +382,11 @@ class RouteEditor:
             selected=table.selection()
             if selected:replace([item for item in phases if item['id']!=int(selected[0])])
         def store():
-            self.draft.set_boss_program(self.loaded,phases or None)
+            program=phases or None
+            if phases and moving.get():
+                try:program=dict(phases=phases,patrol=dict(extent=int(extent.get()),period=int(period.get())))
+                except ValueError:raise ProjectError('Patrol extent and cycle must be whole numbers.')
+            self.draft.set_boss_program(self.loaded,program)
             dialog.destroy();self.window.grab_set()
             self.message.set('Boss phases stored in route draft. Validate and apply to commit with undo.')
         bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
