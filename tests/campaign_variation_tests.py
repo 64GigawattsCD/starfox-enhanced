@@ -31,6 +31,88 @@ def pooled_source():
     return p
 
 class VariationTests(unittest.TestCase):
+    def boss_source(self,budget=4):
+        from boss_pools import sentry_pool
+        p=source();p['players']=[2];p['required_mechanics']+=['arena-sentry','arena-boss-program']
+        for m in p['missions'][1:]:m.update(kind='arena-sentry',start_symbol='')
+        p['boss_pools']=[sentry_pool(['left','right'],budget)]
+        return p
+
+    def test_boss_seed_budget_reproducibility_and_source_isolation(self):
+        from arena_boss import pulse_sentry
+        p=self.boss_source();before=copy.deepcopy(p);seen=set()
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True)
+        for seed in range(24):
+            result,report=generate(p,'boss-seed',seed,options)
+            self.assertEqual((result,report),generate(p,'boss-seed',seed,options))
+            self.assertEqual(result['generation']['version'],7)
+            choices=report['boss_selections'];seen.update(c['variant'] for c in choices)
+            self.assertEqual(len(choices),2);self.assertLessEqual(sum(c['cost'] for c in choices),4)
+            self.assertEqual(report['boss_budgets'][0]['used'],sum(c['cost'] for c in choices))
+            for choice in choices:
+                mission=next(m for m in result['missions'] if m['id']==choice['mission'])
+                self.assertEqual(mission.get('boss_program'),pulse_sentry() if choice['variant']=='pulse' else None)
+            result['boss_pools'][0]['variants'][1]['program'][0]['health']=1
+            self.assertEqual(p,before)
+        self.assertEqual(seen,{'default','pulse'})
+
+    def test_boss_pool_order_and_unrelated_options_do_not_change_choices(self):
+        p=self.boss_source();q=copy.deepcopy(p)
+        q['boss_pools'][0]['targets'].reverse();q['boss_pools'][0]['variants'].reverse();q['missions'].reverse()
+        opts=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True)
+        _,a=generate(p,'boss-a',42,opts);_,b=generate(q,'boss-b',42,dict(opts,placement_radius=64,wait_percent=25))
+        self.assertEqual(a['boss_selections'],b['boss_selections'])
+        self.assertEqual(a['boss_budgets'],b['boss_budgets'])
+
+    def test_tight_boss_budget_removes_program_and_preserves_pack_layout(self):
+        from arena_boss import pulse_sentry
+        p=self.boss_source(2);p['missions'][1]['boss_program']=pulse_sentry()
+        result,report=generate(p,'default-only',0,dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True))
+        self.assertTrue(all(c['variant']=='default' for c in report['boss_selections']))
+        self.assertTrue(all('boss_program' not in m for m in result['missions']))
+        self.assertTrue(any(c['field']=='boss_program' and c['after'] is None for c in report['changes']))
+        self.assertIn('boss_program',p['missions'][1])
+
+    def test_boss_pool_validation_and_unfulfillable_budgets(self):
+        p=self.boss_source()
+        for field,value in [('max_cost',1),('max_cost',True),('max_cost',256001),('targets',[]),
+                            ('targets',['stage']),('targets',['missing']),('targets',['left','left']),('variants',[])]:
+            q=copy.deepcopy(p);q['boss_pools'][0][field]=value
+            with self.subTest(field=field,value=value),self.assertRaises(ProjectError):validate(q)
+        for field,value in [('id','default'),('cost',0),('cost',True),('cost',1001),('program',[]),('program',False)]:
+            q=copy.deepcopy(p);q['boss_pools'][0]['variants'][1][field]=value
+            with self.subTest(field=field,value=value),self.assertRaises(ProjectError):validate(q)
+        q=copy.deepcopy(p);q['boss_pools'].append(copy.deepcopy(q['boss_pools'][0]))
+        with self.assertRaises(ProjectError):validate(q)
+        q['boss_pools'][1]['id']='other'
+        with self.assertRaisesRegex(ProjectError,'more than one'):validate(q)
+        q=copy.deepcopy(p);q['required_mechanics'].remove('arena-boss-program')
+        with self.assertRaisesRegex(ProjectError,'arena-boss-program'):validate(q)
+        with self.assertRaisesRegex(ProjectError,'define boss_pools'):
+            generate(source(),'no-pools',1,dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True))
+
+    def test_boss_choice_metadata_and_old_generators_remain_compatible(self):
+        p=self.boss_source();opts=dict(placement_radius=1,wait_percent=0,route_exits=False)
+        old,old_report=generate(p,'legacy',3,opts)
+        disabled,report=generate(p,'disabled',3,dict(opts,boss_choices=False))
+        self.assertEqual(old['generation']['version'],1)
+        self.assertEqual(old_report['changes'],report['changes'])
+        self.assertNotIn('boss_selections',report)
+        for value in (None,0,1,'true'):
+            with self.assertRaises(ProjectError):generate(p,'invalid',0,dict(opts,boss_choices=value))
+        bad=copy.deepcopy(disabled);bad['generation']['options']=None
+        with self.assertRaises(ProjectError):validate(bad)
+
+    def test_boss_choices_with_constructed_branches(self):
+        p=self.boss_source();p['missions'].append(dict(id='finale',kind='arena-sentry',start_symbol='',records=[],exits={'clear':None}))
+        for m in p['missions'][1:3]:m['exits']['clear']='finale'
+        p['boss_pools'][0]['targets'].append('finale');p['boss_pools'][0]['max_cost']=5
+        result,report=generate(p,'boss-branches',42,dict(placement_radius=0,wait_percent=0,route_exits=False,
+            boss_choices=True,campaign_layers=[['stage'],['left','right'],['finale']]))
+        self.assertEqual(len(report['boss_selections']),3)
+        self.assertEqual(report['campaign_route']['missions_per_route'],3)
+        self.assertLessEqual(report['boss_budgets'][0]['used'],5);validate(result)
+
     def test_campaign_layers_construct_reachable_forward_graph(self):
         p=source();p['missions'].append(dict(id='finale',start_symbol='LEVEL3_1',exits={'clear':None},records=[]))
         for m in p['missions'][1:3]:m['exits']['clear']='finale'

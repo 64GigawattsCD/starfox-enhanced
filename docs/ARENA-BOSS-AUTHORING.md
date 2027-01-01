@@ -112,13 +112,73 @@ on C:. This supersedes the former cleanup-policy blocker.
    Unprogrammed pack encodings remain unchanged.
 3. Implemented and validated: typed phase editing, stable IDs, validation,
    undo/redo, bulk export and preservation of native records, terrain and interiors.
-4. Feed reviewed program templates into campaign generation and explicit boss
-   selection/budgets. Validate branch conditions and objective reachability.
+4. Implemented selection infrastructure: reviewed default/pulse templates feed
+   seeded generation through explicit mission pools and authored cost limits.
+   Generated-branch gameplay evidence is recorded below. Broader template variety
+   and measured difficulty calibration remain open.
 5. Extend encounter types to movement, independent weak points and distinct
    authored geometry/telegraphs. The Corneria branch and full G08 campaign gates
    require content beyond retuning one crystal.
 
 Human handling and complete campaign playtests remain explicit roadmap gates.
+
+## Seeded boss choices and authored budgets
+
+Project `boss_pools` records bind explicit arena mission IDs to at least two
+alternatives. Each alternative owns a stable ID, positive author-estimated cost
+and either a phase program or null for the default sentry. Validation rejects
+duplicate IDs/targets, native targets, invalid programs, missing capabilities and
+budgets that cannot fill every target. Selection sorts pool, mission and variant
+IDs and reserves the cheapest remaining completion before each seeded draw.
+Every target receives a boss; no rejected choice silently omits an encounter.
+The cap sums unique target assignments, including alternative branches, and does
+not measure cumulative difficulty across repeated visits.
+
+Generator metadata version 7 preserves seed/options/source digest. Boss draws
+use their own key space, independent of placement, waits and other choices.
+Older generator outputs are unchanged when the option is absent. The default
+campaign recipe's source, project, pack and report were compared against the
+prior implementation and remain identical. The optional `--arena-finale` recipe
+uses default (cost 1) and pulse (cost 3) templates; `--boss-budget 1` forces the
+default, while 3 permits either. These estimates require human calibration.
+
+Boss pools has validated JSON editing and atomic undo. Seeded variation displays
+the named choices and cost used/maximum, invalidating the review on a settings
+change. Mission renames carry pool targets with them; deletion of a bound mission
+and stale pool/route drafts reject. Generated phases remain editable through the
+typed phase controls. All 139 Python campaign cases and both hidden Tk workflows
+pass; the 21-suite baseline passes in `generated-boss-baseline.log`.
+
+The new recipe uses an input-controlled opening exit, since a player-count check
+would leave only one outcome available in a two-player-only campaign. CONT0 is
+the high controller byte: holding only Y/fire selects native-11; release selects
+native-12. Native controls, damage, boss death and transition services execute
+normally. Both alternatives of the same seed-1 pack reach the pulse finale:
+city entry 647, arena 1286, clear 1466, complete 1467; return-flight entry 647,
+arena 1281, clear 1461, complete 1462. Both pilots deal 180 damage in each finale.
+The earlier cost-1 generated route clears the default boss with 110/130 damage
+and completes at 1332. The mixed probe now advances host presentation phases to
+match the production intermission clock.
+
+Final desktop receipts in `generated-boss-branches/{city-desktop,return-desktop}`
+show the same pack reaching both routes: city software/GPU matches all 15
+checkpoints and final `feb3bc352acdb481` at 1467; return-flight software ends at
+1462 with `2895a985d1f08b50`. All runs have zero checkpoint/path-dispatch errors.
+The city fight capture is byte-identical between backends and was inspected.
+The current input-controlled recipe with seed 1 and cost limit 1 is independently
+verified in `generated-boss-budget-final/probe-verified.log`: city branch,
+110/130 arena damage, complete at 1337. Thus the same seed can select the cheaper
+boss without removing the finale or altering its route links. These checks reuse
+the already built game; only the probe needed an incremental rebuild.
+
+Receipts are under `generated-boss-default`, `generated-boss-pulse`,
+`generated-boss-budget-final` and `generated-boss-branches` in the local validation root. Only `probe-verified.log`
+and `*-complete.log` are successful native runs. Earlier exhausted recordings
+used the obsolete native-boss fixture or incorrect controller timing; they are
+retained as diagnostics and do not establish gameplay coverage. Phase snapshots,
+program ownership and handoff validation remain covered by the preceding mission
+integration. The generator does not establish arbitrary-template balance, new
+boss geometry, weak points, the full SF64 demake or human campaign acceptance.
 
 
 ## Runtime validation

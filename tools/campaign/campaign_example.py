@@ -25,7 +25,7 @@ def merge_records(primary,secondary):
                 'campaign recipe','imported source records partially overlap')
     return ordered
 
-def build(bundle,campaign_id='ex-generated-campaign',seed=0):
+def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,boss_budget=3):
     source,_,stage_report=build_stage(bundle,campaign_id+'-source' if len(campaign_id)<=56 else 'ex-campaign-source')
     second,warnings=import_project(bundle,'ex','ex-second-import','LEVEL2_1',['MAP2_1B'])
     require(source['base']==second['base'],'campaign recipe','mission bases differ')
@@ -48,14 +48,32 @@ def build(bundle,campaign_id='ex-generated-campaign',seed=0):
     encounter.update(id='second-authored-boss',mission='return-flight',target='MAP2_1B',resume_record='record-030b50')
     source['map_programs'].append(encounter)
     require(not compile_patches(source,allow_programs=True),'campaign recipe','imported fields changed')
-    result,variation=generate(source,campaign_id,seed,dict(placement_radius=0,wait_percent=0,route_exits=False,campaign_layers=LAYERS))
+    options=dict(placement_radius=0,wait_percent=0,route_exits=False,campaign_layers=LAYERS)
+    if arena_finale:
+        from boss_pools import sentry_pool
+        from project import integer
+        integer(boss_budget,1,3,'boss_budget')
+        source['players']=[2]
+        source['required_mechanics']+=['arena-sentry','arena-boss-program']
+        source['missions'][-1].update(kind='arena-sentry',start_symbol='',exits={'clear':None})
+        # Both branches must remain selectable in a two-player-only campaign.
+        # CONT0 is the high joypad byte: 64 means Y/fire without B, directions,
+        # Start or Select. The low-byte buttons are irrelevant to this branch.
+        source['map_programs'][0]['commands'][-1].update(field='player-one-buttons',equals=64)
+        source['boss_pools']=[sentry_pool(['finale'],boss_budget)]
+        options['boss_choices']=True
+    result,variation=generate(source,campaign_id,seed,options)
     image,symbols,manifest=read_bundle(bundle,'ex')
     packed=encode(result,image,manifest,symbols)
-    report=dict(recipe='branching-authored-campaign',recipe_version=1,campaign=campaign_id,
+    report=dict(recipe='branching-authored-campaign',recipe_version=2 if arena_finale else 1,campaign=campaign_id,
                 base=source['base'],generation=variation,template_sha256=stage_report['template_sha256'],
                 imported_records=len(records),imported_field_patches=0,pack_bytes=len(packed),
                 pack_sha256=hashlib.sha256(packed).hexdigest(),import_warnings=stage_report['import_warnings']+warnings,
                 scope='Four route nodes, three visits per route, two native environments and one shared authored two-phase boss template. Not the full campaign-production goal.')
+    if arena_finale:
+        report['scope']='Four route nodes, three visits per route, native branches and a budget-selected editable arena finale. Costs are author estimates; full campaign-production and human playtest gates remain open.'
+        report['branch_control']=dict(mission='stage',field='player-one-buttons',equals=64,
+                                    hold_only_fire='native-11',otherwise='native-12')
     return source,result,packed,report
 
 def main():
@@ -64,10 +82,13 @@ def main():
     parser.add_argument('output',type=Path,help='New directory; existing work is never overwritten')
     parser.add_argument('--id',default='ex-generated-campaign')
     parser.add_argument('--seed',type=int,default=0)
+    parser.add_argument('--arena-finale',action='store_true',help='Select the finale boss from reviewed default/pulse arena templates')
+    parser.add_argument('--boss-budget',type=int,help='Arena finale cost limit, 1–3 (default 3); requires --arena-finale')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory')
-        source,result,pack,report=build(args.bundle,args.id,args.seed)
+        require(args.boss_budget is None or args.arena_finale,'boss_budget','requires --arena-finale')
+        source,result,pack,report=build(args.bundle,args.id,args.seed,args.arena_finale,args.boss_budget if args.boss_budget is not None else 3)
         args.output.mkdir(parents=True,exist_ok=False)
         for name,data in [('source',source),('project',result),('report',report)]:
             (args.output/(name+'.json')).write_text(json.dumps(data,indent=2)+'\n',encoding='utf-8')

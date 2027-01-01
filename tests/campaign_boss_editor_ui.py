@@ -16,6 +16,38 @@ from route_editor import RouteEditor
 
 
 class BossEditorUI(unittest.TestCase):
+    def test_boss_pool_editor_and_seeded_review(self):
+        import json
+        from editor import Editor
+        from route_editor import RouteDraft
+        from variation_editor import VariationEditor
+        from boss_pools import sentry_pool
+        root=tk.Tk();root.withdraw();self.addCleanup(lambda:(root.update_idletasks(),root.destroy()))
+        editor=Editor(root);editor.safe=lambda fn:fn();editor.doc=Document(fixture())
+        draft=RouteDraft(editor.doc);mid=draft.add('arena-sentry')
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid});draft.apply()
+        editor.doc.replace_programs([sentry_pool([mid],3)],'boss_pools');editor.populate()
+        editor.edit_programs('boss_pools')
+        dialog=next(w for w in root.winfo_children() if isinstance(w,tk.Toplevel))
+        self.assertEqual(dialog.state(),'withdrawn')
+        def descendants(w):
+            for child in w.winfo_children():yield child;yield from descendants(child)
+        field=next(w for w in descendants(dialog) if isinstance(w,tk.Text))
+        field.delete('1.0','end');field.insert('1.0',json.dumps([sentry_pool([mid],1)]))
+        apply=next(w for w in descendants(dialog) if w.winfo_class()=='TButton' and w['text']=='Validate and apply')
+        apply.invoke();self.assertEqual(editor.doc.project['boss_pools'][0]['max_cost'],1)
+        editor.doc.undo();self.assertEqual(editor.doc.project['boss_pools'][0]['max_cost'],3)
+        view=VariationEditor(editor)
+        self.assertEqual(view.window.state(),'withdrawn')
+        view.radius.set('0');view.wait.set('0');view.bosses.set(True);view.review()
+        report=view.draft.report
+        self.assertEqual(len(report['boss_selections']),1)
+        rows=[view.changes.item(i,'values') for i in view.changes.get_children()]
+        self.assertTrue(any(row[0]=='boss' for row in rows))
+        self.assertTrue(any(row[0]=='boss cost' for row in rows))
+        self.assertEqual(str(view.save_button['state']),'normal')
+        view.seed.set('1');self.assertEqual(str(view.save_button['state']),'disabled')
+
     def test_phase_form_transactions_and_cancel(self):
         original_toplevel=tk.Toplevel
         class HiddenWindow(original_toplevel):
@@ -23,7 +55,7 @@ class BossEditorUI(unittest.TestCase):
                 super().__init__(*args,**kwargs)
                 self.withdraw()
         root=tk.Tk();root.withdraw()
-        self.addCleanup(root.destroy)
+        self.addCleanup(lambda:(root.update_idletasks(),root.destroy()))
         doc=Document(fixture());before=copy.deepcopy(doc.project)
         host=SimpleNamespace(tk=tk,doc=doc,window=root,safe=lambda fn:fn(),populate=lambda:None)
         with patch.object(tk,'Toplevel',HiddenWindow):

@@ -63,6 +63,8 @@ def validate(project):
         keys += ' enemy_pools'
     if 'supply_pools' in project:
         keys += ' supply_pools'
+    if 'boss_pools' in project:
+        keys += ' boss_pools'
     obj(project, keys, "project")
     if 'generation' in project:
         from variation import validate_metadata
@@ -273,6 +275,9 @@ def validate(project):
         validate_pools(project)
     if 'supply_pools' in project:
         from supply_pools import validate_pools
+        validate_pools(project)
+    if 'boss_pools' in project:
+        from boss_pools import validate_pools
         validate_pools(project)
     return project
 

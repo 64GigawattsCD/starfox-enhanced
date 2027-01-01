@@ -122,9 +122,9 @@ class Document:
             self.commit([(program,'boss_meter',program['boss_meter'],maximum)])
 
     def replace_programs(self, programs, kind='programs'):
-        if kind not in ('programs', 'map_programs', 'dialogue', 'enemy_pools', 'supply_pools'):
+        if kind not in ('programs', 'map_programs', 'dialogue', 'enemy_pools', 'supply_pools', 'boss_pools'):
             raise ProjectError('Unknown authored program category')
-        capability={'programs':'native-path-program','map_programs':'native-map-program','dialogue':'native-dialogue','enemy_pools':None,'supply_pools':None}[kind]
+        capability={'programs':'native-path-program','map_programs':'native-map-program','dialogue':'native-dialogue','enemy_pools':None,'supply_pools':None,'boss_pools':'arena-boss-program'}[kind]
         old = self.project.get(kind, MISSING)
         if old == programs:
             return
@@ -193,6 +193,7 @@ class Editor:
         ttk.Button(options,text='Seeded variation',command=lambda:self.safe(self.edit_variation)).pack(side='right',padx=6)
         ttk.Button(options,text='Enemy pools',command=lambda:self.safe(lambda:self.edit_programs('enemy_pools'))).pack(side='right',padx=6)
         ttk.Button(options,text='Supply pools',command=lambda:self.safe(lambda:self.edit_programs('supply_pools'))).pack(side='right',padx=6)
+        ttk.Button(options,text='Boss pools',command=lambda:self.safe(lambda:self.edit_programs('boss_pools'))).pack(side='right',padx=6)
         new_program=ttk.Menubutton(options,text='New program')
         menu=tk.Menu(new_program,tearoff=False)
         menu.add_command(label='Authored path',command=lambda:self.safe(lambda:self.new_program('programs')))
@@ -638,7 +639,7 @@ class Editor:
             return
         from tkinter import ttk, filedialog
         dialog = self.tk.Toplevel(self.window)
-        dialog.title({'programs':'Authored native paths','map_programs':'Authored encounters','dialogue':'Authored radio dialogue','enemy_pools':'Enemy choice pools','supply_pools':'Supply opportunity pools'}[kind])
+        dialog.title({'programs':'Authored native paths','map_programs':'Authored encounters','dialogue':'Authored radio dialogue','enemy_pools':'Enemy choice pools','supply_pools':'Supply opportunity pools','boss_pools':'Arena boss choice pools'}[kind])
         if self.window.state()=='withdrawn':dialog.withdraw()
         dialog.geometry('760x620')
         help_text=('Edit the program array. Steps have stable IDs and typed operations. PATH_ slots bound authored paths; '
@@ -651,6 +652,8 @@ class Editor:
             help_text='Define complete model/behavior variants and explicit encounter/actor targets. Only ordinary spawns are eligible; bosses stay separate. Load enemy-pools.json for the example stage, then use Seeded variation to select enemies. Compile and playtest every variant.'
         if kind=='supply_pools':
             help_text='Bind typed supply slots by encounter/actor ID. min_count and max_count bound how many supplies the seed places across those slots. Optional kinds selects bomb, laser and/or wireframe; omit it for legacy bomb-only choices. Disabled slots keep their IDs and travel delays. Counts describe opportunities, not guaranteed inventory gains. Use Seeded variation to choose supplies.'
+        if kind=='boss_pools':
+            help_text='Define id, arena mission targets, max_cost and variants. Each variant has id, cost and program: null uses the default sentry; otherwise provide 1–8 phase records. Every target receives a boss within the total cost limit. Costs are author estimates, not measured difficulty. Review all alternatives, then use Seeded variation to choose bosses.'
         original=copy.deepcopy(self.doc.project.get(kind,[]))
         ttk.Label(dialog,text=help_text,wraplength=720,padding=10).pack(fill='x')
         text = self.tk.Text(dialog, wrap='none', undo=True)
@@ -667,7 +670,7 @@ class Editor:
                 text.delete('1.0', 'end')
                 text.insert('1.0', json.dumps(program if isinstance(program,list) else [program], indent=2))
         def apply():
-            if kind in ('enemy_pools','supply_pools') and self.doc.project.get(kind,[])!=original:
+            if kind in ('enemy_pools','supply_pools','boss_pools') and self.doc.project.get(kind,[])!=original:
                 raise ProjectError('Pools changed while this draft was open. Reopen the pool editor.')
             self.doc.replace_programs(json.loads(text.get('1.0', 'end')), kind)
             self.populate()

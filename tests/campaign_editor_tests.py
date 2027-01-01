@@ -251,6 +251,27 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(load(path), doc.project)
 
 class RouteDraftTests(unittest.TestCase):
+    def test_boss_pool_targets_follow_atomic_rename_and_reject_stale_draft(self):
+        from boss_pools import sentry_pool
+        from route_editor import RouteDraft
+        doc=Document(fixture());draft=RouteDraft(doc);mid=draft.add('arena-sentry')
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid});draft.apply()
+        before=copy.deepcopy(doc.project)
+        doc.replace_programs([sentry_pool([mid],3)],'boss_pools');pooled=copy.deepcopy(doc.project)
+        self.assertIn('arena-boss-program',pooled['required_mechanics'])
+        doc.undo();self.assertEqual(doc.project,before);doc.redo()
+        draft=RouteDraft(doc)
+        with self.assertRaisesRegex(ProjectError,'boss pools'):draft.remove(mid)
+        draft.update(mid,'renamed','',{'clear':None});draft.apply()
+        self.assertEqual(doc.project['boss_pools'][0]['targets'],['renamed'])
+        doc.undo();self.assertEqual(doc.project,pooled)
+        draft=RouteDraft(doc);doc.replace_programs([sentry_pool([mid],1)],'boss_pools')
+        with self.assertRaisesRegex(ProjectError,'changed'):draft.apply()
+        stable=copy.deepcopy(doc.project)
+        bad=sentry_pool(['stage'],3)
+        with self.assertRaises(ProjectError):doc.replace_programs([bad],'boss_pools')
+        self.assertEqual(doc.project,stable)
+
     def test_boss_phases_atomic_undo_bulk_and_legacy_preservation(self):
         from route_editor import RouteDraft
         from arena_boss import pulse_sentry

@@ -50,6 +50,11 @@ int main(int argc,char** argv) try {
         std::array<input::InputLatch,2> latches;
         bool arena_seen=false,native_seen=false;unsigned last_mission=campaign::ending;
         for(unsigned tick=0;tick<5000;++tick) {
+            // Match the runtime's host phases. Native intermission/frontend
+            // timers must advance between logic ticks on multi-stage routes.
+            unsigned phases=0;
+            do {game->present_frame();check(++phases<=120,"campaign phase gate did not advance");}
+            while(!game->logic_tick_ready());
             if(game->campaign_mission()!=last_mission) {
                 last_mission=game->campaign_mission();
                 std::cout<<"mission-entry tick="<<tick<<" mission="<<last_mission<<" arena="<<bool(game->campaign_arena())<<'\n';

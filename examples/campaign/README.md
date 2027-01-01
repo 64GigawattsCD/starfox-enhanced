@@ -54,6 +54,48 @@ version, options and source digest; report.json lists the edits. Add --route-exi
 to permute existing named route outcomes without changing graph reachability.
 Review and preview the generated content before distributing a compiled pack.
 
+### Generated arena bosses
+
+Build a branching campaign with an editable, budget-selected arena finale:
+
+```text
+python tools/campaign/campaign_example.py PATH/TO/Starfox-Assets.BIN NEW-LOCAL-DIRECTORY --arena-finale --boss-budget 3 --seed 1 --id ex-generated-pulse
+```
+
+The reviewed choices are the default sentry (cost 1) and three-phase pulse sentry
+(cost 3). Budget 1 forces the default; budget 3 allows either, selected by seed.
+These costs are author estimates, not measured difficulty. The default recipe
+without `--arena-finale` remains unchanged. Generated arena campaigns require
+two players. Existing native branches lead to the selected arena finale.
+At the first boss clear, P1 holds only Y/fire (without B, directions, Start or
+Select) for native-11, or releases fire for native-12. The seed assigns the destinations;
+both can be reached with the same two-player campaign. The old player-count
+branch remains unchanged in the original native-only recipe.
+
+The source project contains `boss_pools`. **Boss pools** edits the JSON array
+with validation and undo; **Seeded variation → Choose bosses within authored
+cost limits** reviews each selection and used/maximum cost. For CLI generation:
+
+```text
+python tools/campaign/variation.py SOURCE/source.json NEW-VARIATION --id ex-boss-seed-42 --seed 42 --boss-choices
+```
+
+Each pool has `id`, `targets` (arena mission IDs), `max_cost`, and `variants`.
+Each variant has `id`, positive `cost`, and `program`: null means default sentry;
+otherwise it is the phase array described in [boss authoring](../../docs/ARENA-BOSS-AUTHORING.md).
+The budget sums assignments across all target missions, including alternative
+branches; it does not count repeated visits to a mission. Every target receives
+a valid boss: selection reserves the cheapest completion for remaining targets.
+An impossible budget rejects before generation. IDs, targets and variants are
+sorted for selection, so input ordering does not change the chosen bosses.
+Renaming a mission through Routes updates its pool targets atomically.
+
+Generation version 7 records the seed, options and source digest. Boss choices
+are independent of placement, path timing and other choice groups. Generated
+phase records remain editable in Routes; the actual mission program, not a pool
+name, owns runtime and checkpoint state. Structural checks do not establish
+balance or playability for arbitrary new programs. Preview every authored option.
+
 Add `--enemy-pools` when building the example to include explicit interceptor
 direction and patrol-type choices from enemy-pools.json. In the editor, **Enemy
 pools** loads/edits that array with validation and undo. Enable **Choose enemies

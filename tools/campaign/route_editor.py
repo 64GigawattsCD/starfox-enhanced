@@ -27,6 +27,8 @@ class RouteDraft:
         self.original=copy.deepcopy(document.project['missions'])
         self.original_entry=document.project['entry']
         self.original_encounters=copy.deepcopy(document.project.get('map_programs',[]))
+        self.original_boss_pools=copy.deepcopy(document.project.get('boss_pools',[]))
+        self.boss_pools=copy.deepcopy(self.original_boss_pools)
         self.missions=copy.deepcopy(self.original)
         self.encounters=copy.deepcopy(self.original_encounters)
         self.entry=self.original_entry
@@ -56,6 +58,8 @@ class RouteDraft:
                 item['exits']={name:new_id if target==old_id else target for name,target in item['exits'].items()}
             for program in self.encounters:
                 if program['mission']==old_id:program['mission']=new_id
+            for pool in self.boss_pools:
+                pool['targets']=[new_id if mid==old_id else mid for mid in pool['targets']]
             if self.entry==old_id:self.entry=new_id
 
     def set_terrain(self, mid, heights):
@@ -81,6 +85,8 @@ class RouteDraft:
         else:mission['interior']=checked
 
     def remove(self, mid):
+        if any(mid in pool['targets'] for pool in self.boss_pools):
+            raise ProjectError('Remove this mission from boss pools before deleting it.')
         if any(p['mission']==mid for p in self.encounters):
             raise ProjectError('Move or remove this mission\'s encounter programs before deleting it.')
         self.missions.remove(self.mission(mid))
@@ -99,10 +105,12 @@ class RouteDraft:
     def apply(self):
         project=self.document.project
         if (project['missions']!=self.original or project['entry']!=self.original_entry
-            or project.get('map_programs',[])!=self.original_encounters):
-            raise ProjectError('Missions or encounters changed while this draft was open. Reopen Routes.')
+            or project.get('map_programs',[])!=self.original_encounters
+            or project.get('boss_pools',[])!=self.original_boss_pools):
+            raise ProjectError('Missions, encounters or boss pools changed while this draft was open. Reopen Routes.')
         values={'missions':self.missions,'entry':self.entry}
         if self.encounters!=self.original_encounters:values['map_programs']=self.encounters
+        if self.boss_pools!=self.original_boss_pools:values['boss_pools']=self.boss_pools
         values.update(route_settings(project,self.missions))
         changes=[(project,key,project[key],copy.deepcopy(value)) for key,value in values.items() if project[key]!=value]
         self.document.commit(changes)
