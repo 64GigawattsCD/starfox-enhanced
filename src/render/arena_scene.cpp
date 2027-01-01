@@ -4,6 +4,7 @@
 #include "starfox/render/arena_terrain.hpp"
 #include "starfox/render/arena_interior.hpp"
 #include <stdexcept>
+#include <algorithm>
 #include <cmath>
 namespace starfox::render {
 namespace {
@@ -41,6 +42,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
         const auto& poses=visual?visual->flight:flight;
         const auto* render_combat=visual && visual->combat?&*visual->combat:combat;
         std::array<assets::Shape,2> walkers,folding_ships;
+        std::array<assets::Shape,4> weak_points;
         auto authored_sentry=sentry_;auto aim_marker=arena_crystal(40,6);
         aim_marker.faces.clear();
         for(const auto edge:std::array<std::array<std::uint8_t,2>,12>{{{0,2},{2,1},{1,3},{3,0},{0,4},{1,4},{2,4},{3,4},{0,5},{1,5},{2,5},{3,5}}})
@@ -100,7 +102,14 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                     if(stage==simulation::ArenaBossStage::windup)
                         actors.push_back({&aim_marker,5,combat->boss_runtime.aim});
                 }
-                actors.push_back({combat->boss_program?&authored_sentry:&sentry_,4,visual && visual->boss_position?*visual->boss_position:simulation::arena_boss_position(flight.terrain,combat->boss_program,flight.ticks)});
+                const auto core=visual && visual->boss_position?*visual->boss_position:simulation::arena_boss_position(flight.terrain,combat->boss_program,flight.ticks);
+                if(combat->boss_program)for(unsigned i=0;i<combat->boss_program->weak_points.size();++i)if(combat->weak_point_health[i]) {
+                    const auto& part=combat->boss_program->weak_points[i];
+                    weak_points[i]=arena_crystal(part.radius,i%2?14:10);
+                    actors.push_back({&weak_points[i],500+i,simulation::arena_weak_point_position(core,part)});
+                    authored_sentry.colour_words[0]=0xc007;
+                }
+                actors.push_back({combat->boss_program?&authored_sentry:&sentry_,4,core});
             }
             unsigned id=10;
             for(const auto& shot:render_combat->shots) {
@@ -132,10 +141,16 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 if(combat->boss_program && !combat->clear_tick && !combat->lost) {
                     const auto& runtime=combat->boss_runtime;
                     text_.draw_ascii("PHASE "+std::to_string(runtime.phase+1)+"/"+std::to_string(combat->boss_program->phases.size()),4,56,view,14,0);
-                    const auto label=runtime.stage==simulation::ArenaBossStage::windup
+                    const bool guarded=std::any_of(combat->weak_point_health.begin(),combat->weak_point_health.end(),[](auto hp){return hp!=0;});
+                    const auto label=guarded?std::string{"BREAK SHIELDS"}:runtime.stage==simulation::ArenaBossStage::windup
                         ?"LOCK P"+std::to_string(runtime.locked_player+1)+" "+std::to_string(combat->boss_delay)
                         :runtime.stage==simulation::ArenaBossStage::recovery || !combat->boss_program->phases[runtime.phase].recovery_only?"CORE OPEN":"CORE SHIELDED";
                     text_.draw_ascii(label,4,69,view,14,0);
+                    if(!combat->boss_program->weak_points.empty()) {
+                        std::string parts="PARTS";
+                        for(unsigned i=0;i<combat->boss_program->weak_points.size();++i)parts+=" "+std::to_string(combat->weak_point_health[i]);
+                        text_.draw_ascii(parts,4,82,view,14,0);
+                    }
                 }
                 if((*combat).clear_tick) text_.draw_ascii("ARENA CLEAR",64,80,view,14,0);
                 else if((*combat).lost) text_.draw_ascii("TEAM DOWN",64,80,view,14,0);

@@ -28,8 +28,9 @@ def encode(project, image, manifest, symbols=None):
     terrain=any(any(m.get('terrain',[])) for m in project['missions'])
     interior=any(m.get("interior",[]) for m in project["missions"])
     boss=any('boss_program' in m for m in project['missions'])
-    patrol=any(isinstance(m.get("boss_program"),dict) for m in project["missions"])
-    output = bytearray(b"SFECPK11" if patrol else b"SFECPK10" if boss else b"SFECPK09" if interior else b"SFECPK08" if terrain else b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
+    patrol=any(isinstance(m.get("boss_program"),dict) and "patrol" in m["boss_program"] for m in project["missions"])
+    parts=any(isinstance(m.get("boss_program"),dict) and "weak_points" in m["boss_program"] for m in project["missions"])
+    output = bytearray(b"SFECPK12" if parts else b"SFECPK11" if patrol else b"SFECPK10" if boss else b"SFECPK09" if interior else b"SFECPK08" if terrain else b"SFECPK07" if arena else b"SFECPK06" if components else b"SFECPK05" if metered else b"SFECPK04")
     output.extend(struct.pack("<5I", manifest, base["crc32"], base["size"],
                               int(base["experience"] == "ex"), project["revision"]))
     output.extend(struct.pack("<I",sum(1 << (count-1) for count in project["players"])))
@@ -115,9 +116,13 @@ def encode(project, image, manifest, symbols=None):
                 for phase in phases:
                     output.extend(struct.pack('<8I',*(phase[key] for key in
                         ('id','health','windup','recovery','speed','spread','shots','recovery_only'))))
-            if patrol:
+            if patrol or parts:
                 motion=program.get('patrol') if isinstance(program,dict) else None
                 output.extend(struct.pack('<2I',motion['extent'] if motion else 0,motion['period'] if motion else 0))
+            if parts:
+                points=program.get('weak_points',[]) if isinstance(program,dict) else []
+                output.extend(struct.pack('<I',len(points)))
+                for point in points:output.extend(struct.pack('<3I3i',point['id'],point['health'],point['radius'],*point['offset']))
             text(m['start_symbol'])
             output.extend(struct.pack('<I',len(m['exits'])))
             for name,target in sorted(m['exits'].items()):

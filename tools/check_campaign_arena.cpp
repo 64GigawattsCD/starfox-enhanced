@@ -178,8 +178,9 @@ int main(int argc,char** argv) try {
         check(room_game->campaign_mission()==1 && room_game->campaign_arena()->state().flight.interior.solids.empty(),
             "campaign handoff retained previous room geometry");
     }
-    for(bool patrol:{false,true}) {
-        auto program_route=route;program_route.missions[0].boss_program=patrol?simulation::patrol_sentry_program():simulation::pulse_sentry_program();
+    for(unsigned variant=0;variant<3;++variant) {
+        const bool patrol=variant==1,shield=variant==2;
+        auto program_route=route;program_route.missions[0].boss_program=shield?simulation::shield_sentry_program():patrol?simulation::patrol_sentry_program():simulation::pulse_sentry_program();
         auto programmed=make();programmed->configure_campaign_route(program_route);
         std::unique_ptr<simulation::GameSimulation> continued;
         for(unsigned step=0;step<240;++step) {
@@ -197,12 +198,14 @@ int main(int argc,char** argv) try {
             if(step==7 || step==19 || step==143) {
                 const auto saved=programmed->save_state();continued=programmed->restored_state(saved);
                 check(state==continued->campaign_arena()->state(),"campaign boss checkpoint lost windup/recovery state");
-                for(unsigned change=0;change<4;++change) {
+                for(unsigned change=0;change<5;++change) {
                     auto wrong=program_route;
                     if(change==0)wrong.missions[0].boss_program.reset();
                     else if(change==1)wrong.missions[0].boss_program->phases[0].id=99;
                     else if(change==2)wrong.missions[0].boss_program->phases[1].health=239;
-                    else wrong.missions[0].boss_program->patrol=simulation::ArenaBossPatrol{48,120};
+                    else if(change==3)wrong.missions[0].boss_program->patrol=simulation::ArenaBossPatrol{48,120};
+                    else if(shield)wrong.missions[0].boss_program->weak_points[0].id=100;
+                    else wrong.missions[0].boss_program->weak_points=simulation::shield_sentry_program().weak_points;
                     auto mismatch=make();mismatch->configure_campaign_route(wrong);bool rejected=false;
                     try {static_cast<void>(mismatch->restored_state(saved));}
                     catch(const std::runtime_error& error){rejected=std::string(error.what()).find("boss program does not match")!=std::string::npos;}
@@ -211,7 +214,7 @@ int main(int argc,char** argv) try {
             }
         }
         const auto& result=programmed->campaign_arena()->state();
-        check(result.clear_tick==(patrol?192:180) && result.damage_dealt[0]==(patrol?170:180) && result.damage_dealt[1]==(patrol?190:180),
+        check(result.clear_tick==(patrol?192:180) && result.damage_dealt[0]==(shield?220:patrol?170:180) && result.damage_dealt[1]==(shield?220:patrol?190:180),
             "campaign programmed sentry did not retain the proven two-player clear");
         tick(*programmed,0,0,input::start);
         check(programmed->campaign_mission()==1 && !programmed->campaign_arena()->state().boss_program

@@ -272,6 +272,26 @@ class RouteDraftTests(unittest.TestCase):
         with self.assertRaises(ProjectError):doc.replace_programs([bad],'boss_pools')
         self.assertEqual(doc.project,stable)
 
+    def test_weak_point_authoring_layout_and_pack(self):
+        from campaign_project_tests import IMAGE
+        from arena_boss import shield_sentry
+        from route_editor import RouteDraft
+        from compile import encode
+        doc=Document(fixture());draft=RouteDraft(doc)
+        mid=draft.add('arena-sentry');draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        program=shield_sentry();draft.set_boss_program(mid,program);draft.apply()
+        self.assertEqual(encode(doc.project,IMAGE,123)[:8],b'SFECPK12')
+        saved=copy.deepcopy(doc.project)
+        for key,value in [('radius',97),('health',0),('offset',[0,0,0]),('offset',[-56,300,-240])]:
+            bad=shield_sentry();bad['weak_points'][0][key]=value
+            with self.assertRaises(ProjectError):RouteDraft(doc).set_boss_program(mid,bad)
+        self.assertEqual(doc.project,saved)
+        draft=RouteDraft(doc);draft.mission(mid)['terrain']=[0]*81;draft.mission(mid)['terrain'][40]=512
+        ridge=shield_sentry();ridge['weak_points']=[dict(id=1,health=40,radius=40,offset=[16,228,16])]
+        with self.assertRaisesRegex(ProjectError,'intersects terrain'):draft.set_boss_program(mid,ridge)
+        draft=RouteDraft(doc);draft.set_boss_program(mid,None);draft.apply();doc.undo()
+        self.assertEqual(doc.project,saved)
+
     def test_patrol_authoring_validation_and_undo(self):
         from campaign_project_tests import IMAGE
         from route_editor import RouteDraft

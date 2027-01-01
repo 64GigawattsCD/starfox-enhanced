@@ -6,12 +6,14 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('exe','assets','output'):parser.add_argument('--'+key,type=Path,required=True)
     parser.add_argument('--patrol',action='store_true',help='Validate the moving sentry preset')
+    parser.add_argument('--shields',action='store_true',help='Validate independent shield weak points')
     args=parser.parse_args();exe=args.exe.resolve();assets=args.assets.resolve();out=args.output.resolve()
+    if args.patrol and args.shields:parser.error('Choose patrol or shield preset')
     if not exe.is_file() or not assets.is_file():parser.error('Existing executable and assets required')
     if out.exists():parser.error('Use a fresh output directory')
     out.mkdir(parents=True);results=[]
-    preset='--patrol-sentry' if args.patrol else '--pulse-sentry'
-    final_ticks=360 if args.patrol else 240
+    preset='--shield-sentry' if args.shields else '--patrol-sentry' if args.patrol else '--pulse-sentry'
+    final_ticks=360 if args.patrol or args.shields else 240
     env=os.environ.copy();env.update(SDL_AUDIO_DRIVER='dummy',SDL_AUDIODRIVER='dummy')
     for driver in ('HIDAPI','XINPUT','RAWINPUT','WGI','DINPUT','GAMEINPUT'):env['SDL_JOYSTICK_'+driver]='0'
     def execute(name,options):
@@ -24,17 +26,23 @@ def main():
         return text
     def decode(path):
         data=path.read_bytes()
-        if int.from_bytes(data[8:10],'little')!=(6 if args.patrol else 5):raise RuntimeError('Program save version mismatch')
+        if int.from_bytes(data[8:10],'little')!=(7 if args.shields else 6 if args.patrol else 5):raise RuntimeError('Program save version mismatch')
         count=data[246];at=247+14*count
         health=struct.unpack_from('<H',data,at+42)[0]
         delay=struct.unpack_from('<H',data,at+44)[0]
-        program=at+3512;phases=data[program];runtime=program+1+14*phases+(4 if args.patrol else 0)
+        program=at+3512;phases=data[program];runtime=program+1+14*phases+(4 if args.patrol or args.shields else 0)
+        parts=[]
+        if args.shields:
+            count=data[runtime];runtime+=1
+            for i in range(count):
+                part=struct.unpack_from('<3H3hH',data,runtime);runtime+=14
+                parts.append(dict(id=part[0],maximum=part[1],radius=part[2],offset=part[3:6],health=part[6]))
         return dict(health=health,delay=delay,phase=data[runtime],stage=data[runtime+1],target=data[runtime+2],
-                    aim=struct.unpack_from('<iii',data,runtime+3),phases=phases)
+                    aim=struct.unpack_from('<iii',data,runtime+3),phases=phases,parts=parts)
     try:
         execute('identity',[preset,'--ticks','1','--record',str(out/'identity.inputs')])
         header=(out/'identity.inputs').read_text().splitlines()[0]
-        if ('ALL_RANGE_PROGRAM_V2_' if args.patrol else 'ALL_RANGE_PROGRAM_V1_') not in header:raise RuntimeError('Program recording identity missing')
+        if ('ALL_RANGE_PROGRAM_V3_' if args.shields else 'ALL_RANGE_PROGRAM_V2_' if args.patrol else 'ALL_RANGE_PROGRAM_V1_') not in header:raise RuntimeError('Program recording identity missing')
         replay=out/'fight.inputs';rows=[header]
         for tick in range(final_ticks):
             masks=[]
@@ -74,9 +82,14 @@ def main():
         late_tick=144 if not args.patrol else 30
         run('late-charge',ticks=late_tick);run('late-charge-gpu',ticks=late_tick,gpu=True);equal('late-charge','late-charge-gpu')
         if not args.patrol and (decode(out/'late-charge.sfe')['phase']!=2 or decode(out/'late-charge.sfe')['stage']!=1):raise RuntimeError('Late capture missed final-phase telegraph')
+        if args.shields:
+            run('parts-damaged',ticks=45);run('parts-damaged-gpu',ticks=45,gpu=True);equal('parts-damaged','parts-damaged-gpu')
+            parts=decode(out/'parts-damaged.sfe')['parts']
+            if not all(0<p['health']<p['maximum'] for p in parts):raise RuntimeError('Capture missed independently damaged parts')
+            run('parts-resumed',load=out/'parts-damaged.sfe',fps=120);equal('software-60','parts-resumed')
         run('resumed',load=out/'charge.sfe',fps=120,extra=('--stalls',));equal('software-60','resumed')
         run('retry',extra=('--retry-on-clear',));equal('software-60','retry')
-        receipt=dict(passed=True,results=results,scope='Three-phase sentry (optional deterministic patrol): two-player clear, telegraph/recovery captures, program-bound replay, exact cadence/GPU/save/retry comparisons. Mission authoring and general boss variety remain separate.')
+        receipt=dict(passed=True,results=results,scope='Three-phase sentry (optional patrol or independent shields): two-player clear, telegraph/recovery captures, program-bound replay, exact cadence/GPU/save/retry comparisons. Mission authoring and general boss variety remain separate.')
     except Exception as error:receipt=dict(passed=False,results=results,error=str(error))
     (out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n');print(json.dumps(receipt));return 0 if receipt['passed'] else 1
 

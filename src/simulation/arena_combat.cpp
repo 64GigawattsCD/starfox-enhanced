@@ -83,6 +83,8 @@ std::array<std::int32_t,3> ArenaCombat::sentry_position(const ArenaTerrain& terr
 }
 ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program) :flight_(2,{},terrain) {
     if(program) {program->validate();state_.boss_health=program->phases.front().health;state_.boss_delay=0;state_.boss_program=std::move(program);}
+    if(state_.boss_program)for(unsigned i=0;i<state_.boss_program->weak_points.size();++i)
+        state_.weak_point_health[i]=state_.boss_program->weak_points[i].health;
     auto initial=flight_.state();
     initial.pilots[0].position={-48*unit,-256*unit,-1400*unit};
     initial.pilots[1].position={48*unit,-256*unit,-1400*unit};
@@ -126,8 +128,16 @@ void ArenaCombat::restore(const ArenaCombatState& next) {
     if(next.boss_health>maximum || next.boss_delay>(next.boss_program?120:20) || next.boss_target>1
         || (next.boss_health==0)!=(next.clear_tick!=0) || next.clear_tick>next.flight.ticks
         || (next.lost && next.clear_tick)) throw std::invalid_argument("invalid arena boss state");
-    if(next.damage_dealt[0]>maximum || next.damage_dealt[1]>maximum
-        || next.damage_dealt[0]+next.damage_dealt[1]!=maximum-next.boss_health
+    unsigned total_maximum=maximum,remaining=next.boss_health;
+    const auto parts=next.boss_program?next.boss_program->weak_points.size():0;
+    for(unsigned i=0;i<next.weak_point_health.size();++i) {
+        const auto limit=i<parts?next.boss_program->weak_points[i].health:0;
+        if(next.weak_point_health[i]>limit || (next.clear_tick && next.weak_point_health[i]))
+            throw std::invalid_argument("invalid boss weak point health");
+        total_maximum+=limit;remaining+=next.weak_point_health[i];
+    }
+    if(next.damage_dealt[0]>total_maximum || next.damage_dealt[1]>total_maximum
+        || next.damage_dealt[0]+next.damage_dealt[1]!=total_maximum-remaining
         || next.lost!=(!next.clear_tick && !next.health[0] && !next.health[1]
             && !next.respawn[0] && !next.respawn[1]))
         throw std::invalid_argument("inconsistent arena outcome or damage accounting");
@@ -258,8 +268,34 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
                 hit_boss=touches(relative_from,relative_to,{},120);
             } else hit_boss=touches(from,shot.position,boss,120);
         }
-        if(hit_boss) {
-            const bool vulnerable=!phase_changed && (!state_.boss_program || !state_.boss_program->phases[state_.boss_runtime.phase].recovery_only
+        int hit_part=-1;
+        if(shot.owner<2 && state_.boss_program && !state_.boss_program->weak_points.empty()) {
+            Point relative_from{},relative_to{},delta{};
+            std::int64_t length{};
+            for(unsigned axis=0;axis<3;++axis) {
+                relative_from[axis]=from[axis]-boss_from[axis];
+                relative_to[axis]=shot.position[axis]-boss_from[axis]-static_cast<int>(std::int64_t{boss_velocity[axis]}*stop_n/stop_d);
+                delta[axis]=relative_to[axis]-relative_from[axis];length+=std::int64_t{delta[axis]}*delta[axis];
+            }
+            const auto projection=[&](const Point& center) {
+                std::int64_t value{};for(unsigned a=0;a<3;++a)value+=std::int64_t{center[a]-relative_from[a]}*delta[a];
+                return std::clamp<std::int64_t>(value,0,length);
+            };
+            auto nearest=hit_boss?projection({}):length+1;
+            // Validated spheres never overlap. Their projected closest points
+            // therefore order their disjoint contact intervals along this ray.
+            for(unsigned i=0;i<state_.boss_program->weak_points.size();++i)if(state_.weak_point_health[i]) {
+                const auto& part=state_.boss_program->weak_points[i];
+                const auto center=arena_weak_point_position({},part);const auto at=projection(center);
+                if(at<nearest && touches(relative_from,relative_to,center,part.radius)) {nearest=at;hit_part=static_cast<int>(i);}
+            }
+        }
+        if(hit_part>=0) {
+            const auto damage=std::min<unsigned>(10,state_.weak_point_health[hit_part]);
+            state_.weak_point_health[hit_part]-=static_cast<std::uint16_t>(damage);
+            state_.damage_dealt[shot.owner]+=damage;shot.life=0;
+        } else if(hit_boss) {
+            const bool vulnerable=!phase_changed && std::none_of(state_.weak_point_health.begin(),state_.weak_point_health.end(),[](auto hp){return hp!=0;}) && (!state_.boss_program || !state_.boss_program->phases[state_.boss_runtime.phase].recovery_only
                 || state_.boss_runtime.stage==ArenaBossStage::recovery);
             auto damage=vulnerable?std::min<unsigned>(10,state_.boss_health):0;
             if(state_.boss_program && state_.boss_runtime.phase+1<state_.boss_program->phases.size())
@@ -306,6 +342,13 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
                 if(touches(from,motions[p].path[s],boss,144)) {hurt(p,20);break;}
                 from=motions[p].path[s];
             }
+        }
+    }
+    if(!state_.clear_tick && state_.boss_program)for(unsigned i=0;i<state_.boss_program->weak_points.size();++i)if(state_.weak_point_health[i]) {
+        const auto& part=state_.boss_program->weak_points[i];const auto start=arena_weak_point_position(boss_from,part);
+        for(unsigned p=0;p<2;++p)if(state_.health[p]) {
+            const auto from=previous.pilots[p].active?previous.pilots[p].position:state_.flight.pilots[p].position;
+            if(touches_motion(start,boss_velocity,from,motions[p],1,1,part.radius+24))hurt(p,20);
         }
     }
     state_.lost=!state_.clear_tick && !state_.health[0] && !state_.health[1]

@@ -257,3 +257,70 @@ arena validation above exercises actual GPU geometry. The stationary pulse
 encounter remains byte-identical to its previous save and image in
 `arena-patrol-legacy/receipt.json`. The prior seed-1 branching project and pack
 also reproduce unchanged when patrol choices are disabled.
+
+
+## Independent shield parts
+
+A program object may also contain `weak_points`, with 1..4 entries:
+`{"id": 11, "health": 40, "radius": 40, "offset": [-56, -16, -240]}`.
+The offset is relative to the core in world units and follows its patrol. IDs
+are unique in 1..65535, health 1..1024, radius 16..96, and each offset component
+is -512..512. Part spheres must be separated from the 120-unit core and each
+other by more than one world unit. Parts are always damageable; all surviving
+parts shield the core, which retains its phase-specific vulnerability afterward.
+Destroyed parts disappear and no longer collide. Shared attacks continue while
+players destroy the shields. Separate part weapons are not yet authored.
+
+Projectile contacts choose the first non-overlapping sphere along their relative
+sweep, independent of definition order. Each shot damages one target. Player
+credit includes part and core damage, with exact aggregate accounting checked
+on restore. Contact with a live part damages pilots. Pausing, patrols, interior
+collision clipping, reserve lives and respawn use the existing shared clock.
+
+Routes > Boss phases > Weak points opens typed ID/health/radius/XYZ fields with
+add/update/delete and local cancel. Store parts, then store the boss, then apply
+the route for the enclosing undo transaction. Shield sentry supplies two front
+parts; Pulse sentry resets to the stationary phase-only preset; Default sentry
+removes the authored program. Validation checks part separation, interior sweeps
+and terrain clearance before committing the boss. Terrain clearance uses the
+clipped triangle vertices and diagonal crossings over each swept part bounding
+box, so a peak between sample points cannot be missed. This conservatively
+reserves the full swept box, rather than allowing the sphere to graze terrain.
+Pool validation checks all alternatives, including choices a particular seed would not select.
+
+Weak-point saves use version 7 and store each part's definition and remaining
+health. Program-only and patrol-only saves keep versions 5 and 6 byte-for-byte.
+Packs containing parts use SFECPK12, with a count and bounded ID/health/radius/XYZ
+records after each mission's patrol words; prior layouts remain unchanged.
+Campaign checkpoints must match the exact owning program, including part IDs.
+`--shield-sentry` selects the standalone or arena-example encounter.
+`--arena-finale --shield-bosses` adds the cost-6 variant to generated campaigns;
+`--patrol-bosses` may also be enabled. Budgets reserve enough cost to fill all
+targets. Cost 6 is an authoring estimate, not a measured difficulty guarantee.
+
+
+Weak-point validation: `arena-shields-final/receipt.json` passes 16 hidden/silent
+runtime cases: software 30/60/120/240 FPS, pause/stalls, actual GPU geometry,
+windup and partially damaged-part resumes, and retry. Both pilots contribute
+220 damage and survive with HP 76/64; clear tick 180, final 360-tick diagnostic
+state `92afc53d5767c04c`. The inspected tick-45 capture shows both parts at 20 HP
+and the core still shielded. Diagnostic state now includes patrol settings and
+part definitions/health; legacy patrol diagnostic hashes therefore change,
+while `weakpoints-legacy/receipt.json` proves old pulse/patrol saves and images
+remain byte-identical to their preceding milestones.
+
+`arena-weakpoints-baseline-final.log` passes all 21 suites, including first-hit
+ordering, per-player part credit, blocked cores, malformed saves/packs, resume,
+terrain peaks and definition ownership. All 144 Python authoring tests and three
+hidden Tk workflows pass. `weakpoints-original-ex/receipt.json` retains finite
+Original/EX startup checks. `campaign-shields-probe-final.log` checks campaign
+windup/recovery/part ownership and transitions. `generated-shields/probe-verified.log`
+completes a generated cost-6 seed-1 route at tick 1467; its desktop receipt has
+15 matching software/GPU checkpoints, final `e396374faeca84a5`, with no checkpoint
+or path-dispatch errors. `desktop-final/receipt.json` repeats software after the
+clearance fix and matches that trace. The earlier `probe.log` used an obsolete
+branch input recording and is superseded by `probe-verified.log`.
+
+This adds shield parts to the shared boss templates. Part-specific attacks,
+more varied body models, measured difficulty calibration, broader seed coverage
+and complete-campaign human acceptance remain open.

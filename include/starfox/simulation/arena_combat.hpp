@@ -23,6 +23,7 @@ struct ArenaCombatState {
     bool lost{};
     std::optional<ArenaBossProgram> boss_program;
     ArenaBossRuntime boss_runtime;
+    std::array<std::uint16_t,4> weak_point_health{};
     bool operator==(const ArenaCombatState&) const = default;
 };
 class ArenaCombat {

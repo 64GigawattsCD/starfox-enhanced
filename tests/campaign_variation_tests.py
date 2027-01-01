@@ -31,6 +31,20 @@ def pooled_source():
     return p
 
 class VariationTests(unittest.TestCase):
+    def test_shield_pool_budget_and_all_variant_clearance(self):
+        from boss_pools import sentry_pool
+        p=self.boss_source(7);p['boss_pools']=[sentry_pool(['left','right'],7,True,True)]
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True);seen=set()
+        for seed in range(24):
+            result,report=generate(p,'shield-seed',seed,options)
+            self.assertEqual((result,report),generate(p,'shield-seed',seed,options))
+            choices=report['boss_selections'];seen.update(c['variant'] for c in choices)
+            self.assertEqual(len(choices),2);self.assertLessEqual(sum(c['cost'] for c in choices),7)
+        self.assertEqual(seen,{'default','pulse','patrol','shields'})
+        p['required_mechanics'].append('arena-interior')
+        p['missions'][1]['interior']=[dict(id=1,minimum=[-60,-280,-244],maximum=[-52,-270,-236])]
+        with self.assertRaisesRegex(ProjectError,'weak point.*intersects'):validate(p)
+
     def test_patrol_choices_reserve_remaining_budget(self):
         from boss_pools import sentry_pool
         p=self.boss_source(6);p['boss_pools']=[sentry_pool(['left','right'],6,True)]

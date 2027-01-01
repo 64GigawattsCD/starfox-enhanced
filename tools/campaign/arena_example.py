@@ -8,7 +8,8 @@ from native import read_bundle
 from project import require
 
 
-def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, pulse=False, patrol=False):
+def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, pulse=False, patrol=False,shields=False):
+    require(sum(bool(v) for v in (pulse,patrol,shields))<=1,'preset','choose one boss preset')
     require(not (terrain and interior),'preset','choose hills or the flat training room')
     project, _, report = build_stage(bundle, campaign_id)
     project['title'] = 'Co-op rail and arena route'
@@ -25,16 +26,17 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, p
         from interior import training_room
         project['required_mechanics'].append('arena-interior')
         project['missions'][-1]['interior']=training_room()
-    if pulse or patrol:
-        from arena_boss import pulse_sentry,patrol_sentry
+    if pulse or patrol or shields:
+        from arena_boss import pulse_sentry,patrol_sentry,shield_sentry
         project['required_mechanics'].append('arena-boss-program')
-        project['missions'][-1]['boss_program']=patrol_sentry() if patrol else pulse_sentry()
+        project['missions'][-1]['boss_program']=shield_sentry() if shields else patrol_sentry() if patrol else pulse_sentry()
     image, symbols, manifest = read_bundle(bundle, 'ex')
     packed = encode(project, image, manifest, symbols)
     metadata=dict(recipe='native-to-arena', terrain=terrain, interior=interior, pulse=pulse, pack_bytes=len(packed),
         base=project['base'], native_template=report,
         scope='One authored native stage followed by the original sentry arena; not the full campaign goal.')
     if patrol:metadata['patrol']=True
+    if shields:metadata['shields']=True
     return project,packed,metadata
 
 
@@ -47,10 +49,11 @@ def main():
     parser.add_argument('--interior', action='store_true', help='Author the two-door walker training room')
     parser.add_argument('--pulse-sentry', action='store_true', help='Author three telegraphed boss phases')
     parser.add_argument('--patrol-sentry', action='store_true', help='Author moving telegraphed boss phases')
+    parser.add_argument('--shield-sentry', action='store_true', help='Author independently damageable shield parts')
     args = parser.parse_args()
     try:
         require(not args.output.exists(), 'output', 'choose a new directory')
-        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior, args.pulse_sentry, args.patrol_sentry)
+        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior, args.pulse_sentry, args.patrol_sentry, args.shield_sentry)
         args.output.mkdir(parents=True)
         (args.output / 'project.json').write_text(json.dumps(project, indent=2)+'\n', encoding='utf-8')
         (args.output / 'report.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')

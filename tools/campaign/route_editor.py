@@ -307,6 +307,17 @@ class RouteEditor:
             self.draft.set_interior(self.loaded,solids or None)
             dialog.destroy();self.window.grab_set()
             self.message.set('Interior stored in route draft. Validate and apply to commit it with undo.')
+        def edit_parts():
+            if not phases:raise ProjectError('Add boss phases before editing weak points.')
+            from boss_editor import edit_weak_points
+            return edit_weak_points(self,dialog,weak_points,phases,lambda candidate:weak_points.__setitem__(slice(None),candidate))
+        def pulse_preset():
+            replace(pulse_sentry());weak_points.clear();moving.set(False)
+        def default_preset():
+            replace([]);weak_points.clear();moving.set(False)
+        def shield_preset():
+            replace(pulse_sentry());weak_points[:]=shield_sentry()['weak_points'];moving.set(False)
+        dialog.edit_weak_points=edit_parts
         bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
         for title,action in [('Add',upsert),('Update selected',lambda:upsert(True)),('Delete selected',remove),
                              ('Training room',lambda:replace(training_room())),('Clear',lambda:replace([]))]:
@@ -322,12 +333,13 @@ class RouteEditor:
         if self.loaded is None:return
         if self.dirty():self.store()
         from tkinter import ttk
-        from arena_boss import validate_program,pulse_sentry,program_phases
+        from arena_boss import validate_program,pulse_sentry,shield_sentry,program_phases
         mission=self.draft.mission(self.loaded)
         if mission.get('kind')!='arena-sentry':raise ProjectError('Boss phases require a sentry arena.')
         program=copy.deepcopy(mission.get('boss_program',[]))
         phases=program_phases(program)
         patrol=program.get('patrol',{}) if isinstance(program,dict) else {}
+        weak_points=copy.deepcopy(program.get('weak_points',[])) if isinstance(program,dict) else []
         dialog=self.tk.Toplevel(self.window);dialog.title('Arena boss phases');dialog.geometry('900x620')
         dialog.transient(self.window)
         ttk.Label(dialog,text='Up to 8 phases, ordered by decreasing health threshold (1–4096). '
@@ -386,12 +398,26 @@ class RouteEditor:
             if phases and moving.get():
                 try:program=dict(phases=phases,patrol=dict(extent=int(extent.get()),period=int(period.get())))
                 except ValueError:raise ProjectError('Patrol extent and cycle must be whole numbers.')
+            if phases and weak_points:
+                if not isinstance(program,dict):program=dict(phases=phases)
+                program['weak_points']=copy.deepcopy(weak_points)
             self.draft.set_boss_program(self.loaded,program)
             dialog.destroy();self.window.grab_set()
             self.message.set('Boss phases stored in route draft. Validate and apply to commit with undo.')
+        def edit_parts():
+            if not phases:raise ProjectError('Add boss phases before editing weak points.')
+            from boss_editor import edit_weak_points
+            return edit_weak_points(self,dialog,weak_points,phases,lambda candidate:weak_points.__setitem__(slice(None),candidate))
+        def pulse_preset():
+            replace(pulse_sentry());weak_points.clear();moving.set(False)
+        def default_preset():
+            replace([]);weak_points.clear();moving.set(False)
+        def shield_preset():
+            replace(pulse_sentry());weak_points[:]=shield_sentry()['weak_points'];moving.set(False)
+        dialog.edit_weak_points=edit_parts
         bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
         for title,action in [('Add',upsert),('Update selected',lambda:upsert(True)),('Delete selected',remove),
-                             ('Pulse sentry',lambda:replace(pulse_sentry())),('Default sentry',lambda:replace([]))]:
+                             ('Pulse sentry',pulse_preset),('Shield sentry',shield_preset),('Weak points',edit_parts),('Default sentry',default_preset)]:
             ttk.Button(bar,text=title,command=lambda fn=action:self.editor.safe(fn)).pack(side='left',padx=2)
         bottom=ttk.Frame(dialog,padding=10);bottom.pack(fill='x')
         ttk.Button(bottom,text='Store phases',command=lambda:self.editor.safe(store)).pack(side='right')

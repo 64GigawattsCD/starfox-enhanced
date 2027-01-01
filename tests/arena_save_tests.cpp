@@ -251,6 +251,29 @@ int main() try {
     check(patrol.state()==patrol_resume.state() && patrol.state().clear_tick
         && patrol.state().damage_dealt[0] && patrol.state().damage_dealt[1],"patrol checkpoint changed co-op completion");
 
+    ArenaCombat shield({}, {},shield_sentry_program()),shield_resume;
+    for(unsigned tick=0;tick<400;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(unsigned p=0;p<2;++p){input[p].transform=tick==0;input[p].brake=tick>=15;input[p].pitch=tick>=15 && tick<23+p?-1:0;}
+        shield.tick(input,{tick>=26,tick>=26},trig);
+        const auto bytes=encode_arena_save(shield.state(),manifest);
+        const auto decoded=decode_arena_save(bytes,manifest,true);
+        check(bytes[8]==7 && std::get<ArenaCombatState>(decoded)==shield.state()
+            && encode_arena_save(decoded,manifest)==bytes,"weak point save lost canonical state");
+        if(tick==45) {
+            shield_resume.restore(std::get<ArenaCombatState>(decoded));
+            for(const auto offset:{3806U,3811U,3819U}) {
+                auto bad=bytes;bad[offset]=255;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,true);});
+            }
+            for(std::size_t length=0;length<bytes.size();++length)rejects([&]{decode_arena_save(std::span(bytes).first(length),manifest,true);});
+        }
+        else if(tick>45)shield_resume.tick(input,{tick>=26,tick>=26},trig);
+    }
+    check(shield.state()==shield_resume.state() && shield.state().clear_tick,"weak point continuation diverged");
+    auto mixed=shield_sentry_program();mixed.patrol=ArenaBossPatrol{96,120};
+    ArenaCombat moving_shield({}, {},mixed);
+    check(std::get<ArenaCombatState>(decode_arena_save(encode_arena_save(moving_shield.state(),manifest),manifest,true))==moving_shield.state(),"moving parts definition lost in save");
+
     ArenaCombat program_lifecycle({}, {},pulse_sentry_program());
     for(unsigned tick=0;tick<2000 && !program_lifecycle.state().respawn[0] && !program_lifecycle.state().respawn[1];++tick) {
         std::array<AllRangeControls,2> input{};for(auto& p:input){p.transform=tick==0;p.brake=tick>=15;}

@@ -25,8 +25,8 @@ def merge_records(primary,secondary):
                 'campaign recipe','imported source records partially overlap')
     return ordered
 
-def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,boss_budget=3,patrol_bosses=False):
-    require(not patrol_bosses or arena_finale,'patrol_bosses','requires arena finale')
+def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,boss_budget=3,patrol_bosses=False,shield_bosses=False):
+    require(not (patrol_bosses or shield_bosses) or arena_finale,'boss_choices','requires arena finale')
     source,_,stage_report=build_stage(bundle,campaign_id+'-source' if len(campaign_id)<=56 else 'ex-campaign-source')
     second,warnings=import_project(bundle,'ex','ex-second-import','LEVEL2_1',['MAP2_1B'])
     require(source['base']==second['base'],'campaign recipe','mission bases differ')
@@ -53,7 +53,7 @@ def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,b
     if arena_finale:
         from boss_pools import sentry_pool
         from project import integer
-        integer(boss_budget,1,5 if patrol_bosses else 3,'boss_budget')
+        integer(boss_budget,1,6 if shield_bosses else 5 if patrol_bosses else 3,'boss_budget')
         source['players']=[2]
         source['required_mechanics']+=['arena-sentry','arena-boss-program']
         source['missions'][-1].update(kind='arena-sentry',start_symbol='',exits={'clear':None})
@@ -61,7 +61,7 @@ def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,b
         # CONT0 is the high joypad byte: 64 means Y/fire without B, directions,
         # Start or Select. The low-byte buttons are irrelevant to this branch.
         source['map_programs'][0]['commands'][-1].update(field='player-one-buttons',equals=64)
-        source['boss_pools']=[sentry_pool(['finale'],boss_budget,patrol_bosses)]
+        source['boss_pools']=[sentry_pool(['finale'],boss_budget,patrol_bosses,shield_bosses)]
         options['boss_choices']=True
     result,variation=generate(source,campaign_id,seed,options)
     image,symbols,manifest=read_bundle(bundle,'ex')
@@ -84,13 +84,14 @@ def main():
     parser.add_argument('--id',default='ex-generated-campaign')
     parser.add_argument('--seed',type=int,default=0)
     parser.add_argument('--arena-finale',action='store_true',help='Select the finale boss from reviewed default/pulse arena templates')
-    parser.add_argument('--boss-budget',type=int,help='Arena cost limit: 1-3, or 1-5 with patrol bosses; default is the maximum')
+    parser.add_argument('--boss-budget',type=int,help='Arena cost limit: 1-3, or 1-5 with patrol, 1-6 with shield bosses; default is the maximum')
     parser.add_argument('--patrol-bosses',action='store_true',help='Include the moving cost-5 boss in arena choices')
+    parser.add_argument('--shield-bosses',action='store_true',help='Include the cost-6 boss with independent shield parts')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory')
         require(args.boss_budget is None or args.arena_finale,'boss_budget','requires --arena-finale')
-        source,result,pack,report=build(args.bundle,args.id,args.seed,args.arena_finale,args.boss_budget if args.boss_budget is not None else (5 if args.patrol_bosses else 3),args.patrol_bosses)
+        source,result,pack,report=build(args.bundle,args.id,args.seed,args.arena_finale,args.boss_budget if args.boss_budget is not None else (6 if args.shield_bosses else 5 if args.patrol_bosses else 3),args.patrol_bosses,args.shield_bosses)
         args.output.mkdir(parents=True,exist_ok=False)
         for name,data in [('source',source),('project',result),('report',report)]:
             (args.output/(name+'.json')).write_text(json.dumps(data,indent=2)+'\n',encoding='utf-8')

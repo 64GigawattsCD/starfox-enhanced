@@ -521,4 +521,6 @@ See [the boss authoring contract and receipts](ARENA-BOSS-AUTHORING.md). The
 program now supports campaign mission fields, typed phase editing, exact
 checkpoint ownership and seeded boss pools with authored cost limits. Optional
 deterministic patrols also support moving collisions, interpolation and editor
-controls. Independent arena weak points and distinct geometry remain open.
+controls. Independent damageable shield parts now gate the core, with typed
+authoring and save ownership. More varied body geometry, part-specific weapons
+and broader encounter balance remain open.

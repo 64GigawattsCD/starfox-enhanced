@@ -60,11 +60,14 @@ def select(project,seed,draw,changes):
     return selections,budgets
 
 
-def sentry_pool(targets,max_cost,patrol=False):
+def sentry_pool(targets,max_cost,patrol=False,shields=False):
     result=dict(id='sentry-choices',targets=list(targets),max_cost=max_cost,variants=[
         dict(id='default',cost=1,program=None),dict(id='pulse',cost=3,program=pulse_sentry())])
 
     if patrol:
         from arena_boss import patrol_sentry
         result['variants'].append(dict(id='patrol',cost=5,program=patrol_sentry()))
+    if shields:
+        from arena_boss import shield_sentry
+        result['variants'].append(dict(id='shields',cost=6,program=shield_sentry()))
     return result

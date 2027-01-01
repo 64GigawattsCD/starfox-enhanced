@@ -16,6 +16,13 @@ from route_editor import RouteEditor
 
 
 class BossEditorUI(unittest.TestCase):
+    def setUp(self):
+        original=tk.Toplevel
+        class HiddenWindow(original):
+            def __init__(self,*args,**kwargs):
+                super().__init__(*args,**kwargs);self.withdraw()
+        patcher=patch.object(tk,'Toplevel',HiddenWindow);patcher.start();self.addCleanup(patcher.stop)
+
     def test_boss_pool_editor_and_seeded_review(self):
         import json
         from editor import Editor
@@ -47,6 +54,28 @@ class BossEditorUI(unittest.TestCase):
         self.assertTrue(any(row[0]=='boss cost' for row in rows))
         self.assertEqual(str(view.save_button['state']),'normal')
         view.seed.set('1');self.assertEqual(str(view.save_button['state']),'disabled')
+
+    def test_typed_weak_points_and_cancel(self):
+        root=tk.Tk();root.withdraw();self.addCleanup(lambda:(root.update_idletasks(),root.destroy()))
+        doc=Document(fixture());before=copy.deepcopy(doc.project);host=SimpleNamespace(tk=tk,doc=doc,window=root,safe=lambda fn:fn(),populate=lambda:None)
+        route=RouteEditor(host);route.add('arena-sentry');mid=route.loaded
+        route.draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        dialog,values,shield,table,upsert,remove,replace,store=route.edit_boss()
+        replace(pulse_sentry())
+        part_dialog,fields,parts,add,delete,store_parts=dialog.edit_weak_points()
+        self.assertEqual(part_dialog.state(),'withdrawn')
+        add();self.assertEqual(parts.get_children(),('11',))
+        with self.assertRaisesRegex(ProjectError,'duplicate'):add()
+        fields[0].set('12');fields[3].set('56');add();store_parts();store();route.apply()
+        saved=copy.deepcopy(doc.project)
+        self.assertEqual([p['id'] for p in saved['missions'][1]['boss_program']['weak_points']],[11,12])
+        route=RouteEditor(host);route.refresh(mid)
+        dialog,values,shield,table,upsert,remove,replace,store=route.edit_boss()
+        part_dialog,fields,parts,add,delete,store_parts=dialog.edit_weak_points()
+        parts.selection_set('11');delete()
+        part_dialog.tk.call(part_dialog.protocol('WM_DELETE_WINDOW'))
+        store();route.apply();self.assertEqual(doc.project,saved)
+        doc.undo();self.assertEqual(doc.project,before)
 
     def test_phase_form_transactions_and_cancel(self):
         original_toplevel=tk.Toplevel

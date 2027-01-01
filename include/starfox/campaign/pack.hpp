@@ -43,7 +43,7 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     if (!std::equal(magic.begin(), magic.end(), data.begin())
         || data[6]<'0' || data[6]>'9' || data[7]<'0' || data[7]>'9') fail();
     const unsigned version=(data[6]-'0')*10+data[7]-'0';
-    if(version<1 || version>11)fail();
+    if(version<1 || version>12)fail();
     const bool version2=version>=2;
     const bool version3=version==3;
     const bool version4=version>=4;
@@ -53,7 +53,8 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     const bool version8=version>=8;
     const bool version9=version>=9;
     const bool version10=version>=10;
-    const bool version11=version==11;
+    const bool version11=version>=11;
+    const bool version12=version==12;
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -172,6 +173,19 @@ inline Pack decode(std::span<const std::uint8_t> data) {
                     m.boss_program->patrol=simulation::ArenaBossPatrol{static_cast<std::uint16_t>(extent),static_cast<std::uint16_t>(period)};
                 }
             }
+            if(version12) {
+                const auto count=u32();if(count>4 || (count && !m.boss_program))fail();
+                for(unsigned i=0;i<count;++i) {
+                    const auto id=u32(),health=u32(),radius=u32();
+                    if(id>65535 || health>1024 || radius>96)fail();
+                    simulation::ArenaBossWeakPoint part{static_cast<std::uint16_t>(id),static_cast<std::uint16_t>(health),static_cast<std::uint16_t>(radius)};
+                    for(auto& v:part.offset) {
+                        const auto value=std::bit_cast<std::int32_t>(u32());if(value<-512 || value>512)fail();
+                        v=static_cast<std::int16_t>(value);
+                    }
+                    m.boss_program->weak_points.push_back(part);
+                }
+            }
             m.start_symbol=text(128,m.kind==MissionKind::arena_sentry);
             if(m.kind==MissionKind::native && (!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
                 || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
@@ -187,7 +201,8 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         if(version8 && !version9 && !route.has_terrain()) fail();
         if(version9 && !version10 && !route.has_interior())fail();
         if(version10 && !route.has_boss_program())fail();
-        if(version11 && !std::any_of(route.missions.begin(),route.missions.end(),[](const auto& m){return m.boss_program && m.boss_program->patrol;}))fail();
+        if(version11 && !version12 && !std::any_of(route.missions.begin(),route.missions.end(),[](const auto& m){return m.boss_program && m.boss_program->patrol;}))fail();
+        if(version12 && !std::any_of(route.missions.begin(),route.missions.end(),[](const auto& m){return m.boss_program && !m.boss_program->weak_points.empty();}))fail();
         pack.route=std::move(route);
     }
     if(version5) {

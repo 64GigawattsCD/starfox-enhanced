@@ -28,6 +28,60 @@ ArenaShot lethal(const AllRangePilot& pilot) {
 }
 
 
+void weak_point_checks(const TrigTables& trig) {
+    const auto rejects=[](auto action){bool bad=false;try{action();}catch(const std::invalid_argument&){bad=true;}check(bad,"invalid weak point accepted");};
+    auto program=shield_sentry_program();program.validate();
+    for(unsigned kind=0;kind<7;++kind) {
+        auto bad=program;
+        if(kind==0)bad.weak_points[0].health=0;
+        if(kind==1)bad.weak_points[0].radius=97;
+        if(kind==2)bad.weak_points[0].offset[0]=513;
+        if(kind==3)bad.weak_points[0].offset={};
+        if(kind==4)bad.weak_points[0].id=bad.weak_points[1].id;
+        if(kind==5)bad.weak_points[0].offset=bad.weak_points[1].offset;
+        if(kind==6)bad.weak_points.resize(5);
+        rejects([&]{bad.validate();});
+    }
+    for(auto& phase:program.phases)phase.recovery_only=false;
+    ArenaCombat game({}, {},program);auto initial=game.state();
+    auto state=initial;state.shots[0]={ArenaCombat::boss_position,{},5,0};game.restore(state);game.tick({}, {},trig);
+    check(game.state().boss_health==360 && !game.state().shots[0].life,"guarded core accepted a hit");
+    state=initial;
+    for(unsigned i=0;i<2;++i)state.shots[i]={arena_weak_point_position(ArenaCombat::boss_position,program.weak_points[i]),{},5,static_cast<std::uint8_t>(i)};
+    game.restore(state);game.tick({}, {},trig);
+    check(game.state().weak_point_health==std::array<std::uint16_t,4>{30,30,0,0}
+        && game.state().damage_dealt==std::array<std::uint32_t,2>{10,10},"independent parts lost owner damage");
+    for(unsigned tick=0;tick<3;++tick) {
+        state=game.state();for(unsigned i=0;i<2;++i)state.shots[i]={arena_weak_point_position(ArenaCombat::boss_position,program.weak_points[i]),{},5,static_cast<std::uint8_t>(i)};
+        game.restore(state);game.tick({}, {},trig);
+    }
+    state=game.state();state.shots[0]={ArenaCombat::boss_position,{},5,1};game.restore(state);game.tick({}, {},trig);
+    check(game.state().boss_health==350 && game.state().damage_dealt[1]==50,"destroyed shields did not expose core");
+    auto invalid=game.state();invalid.weak_point_health[2]=1;rejects([&]{game.restore(invalid);});
+    check(game.state().boss_health==350,"failed restore changed encounter");
+    auto ray=program;ray.weak_points[0].offset={0,0,-200};ray.weak_points[1].offset={0,0,-300};
+    ArenaCombat ordered({}, {},ray);state=ordered.state();state.shots[0]={{0,-256*256,-310*256},{0,0,128*256},5,1};
+    ordered.restore(state);ordered.tick({}, {},trig);
+    check(ordered.state().weak_point_health[0]==40 && ordered.state().weak_point_health[1]==30,"shot hit storage order instead of nearest part");
+    ArenaInterior obstructed{{{1,{-60,-280,-244},{-52,-270,-236}}}};
+    rejects([&]{ArenaCombat blocked({},obstructed,program);});
+    auto buried=program;buried.weak_points[0].offset={-56,300,-240};
+    rejects([&]{ArenaCombat blocked({}, {},buried);});
+    ArenaTerrain peak;peak.elevations[40]=512;
+    auto ridge=program;ridge.weak_points={{1,40,40,{16,228,16}}};
+    rejects([&]{ArenaCombat blocked(peak,{},ridge);});
+    check(arena_terrain_ceiling(peak,-24*256,56*256,-24*256,56*256)==-512*256,"terrain peak between samples was missed");
+    ArenaCombat clear({}, {},shield_sentry_program());
+    for(unsigned tick=0;tick<600 && !clear.state().clear_tick && !clear.state().lost;++tick) {
+        std::array<AllRangeControls,2> input{};
+        for(unsigned p=0;p<2;++p){input[p].transform=tick==0;input[p].brake=tick>=15;input[p].pitch=tick>=15 && tick<23+p?-1:0;}
+        clear.tick(input,{tick>=26,tick>=26},trig);
+
+    }
+    check(clear.state().clear_tick && clear.state().damage_dealt[0] && clear.state().damage_dealt[1],"two walkers did not clear shield encounter");
+    std::cout<<"shield boss clear="<<clear.state().clear_tick<<" damage="<<clear.state().damage_dealt[0]<<','<<clear.state().damage_dealt[1]<<'\n';
+}
+
 void patrol_checks(const TrigTables& trig) {
     auto preset=patrol_sentry_program();const auto path=*preset.patrol;
     check(path.offset_q8(0)==0 && path.offset_q8(30)==96*256 && path.offset_q8(60)==0
@@ -341,6 +395,7 @@ int main() try {
     const auto trig=trig_fixture();
     authored_boss_checks(trig);
     patrol_checks(trig);
+    weak_point_checks(trig);
     terrain_collision(trig);
     interior_collision(trig);
     training_room(trig);

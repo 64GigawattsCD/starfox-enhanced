@@ -280,3 +280,19 @@ compiled version-8 pack carries the grid through launch, combat and checkpoints.
 The source bundle stays external; generated project/pack files belong in local
 scratch or the chosen authoring output. See the campaign format guide for bounds
 and the remaining sentry-adapter limitations.
+
+
+### Generated shield bosses
+
+Add `--arena-finale --shield-bosses --boss-budget 6` to the branching campaign
+builder to include the original two-part shield encounter in its boss pool.
+The authored costs are default 1, pulse 3 and shields 6; `--patrol-bosses` also
+adds patrol cost 5. Smaller budgets exclude choices that cannot fit while still
+reserving a boss for every target. The report records selected variants and
+used/maximum cost. These values are authoring estimates awaiting broader balance
+calibration. Existing recipes without these flags retain their previous output.
+
+For a single native-to-arena route, use `arena_example.py ... --shield-sentry`.
+Open Routes > Boss phases > Weak points to edit the parts. Store the part draft,
+store the boss and apply the route to commit with undo. See
+[the boss contract and validation receipts](../../docs/ARENA-BOSS-AUTHORING.md).
