@@ -224,6 +224,13 @@ This advances authored boss behavior, not full boss variety or the Corneria slic
 
 ### M4 — Randomization, voices and new campaign generation
 
+Authored strategic interception scenarios now support [seeded boss variants](STRATEGIC-INTERCEPTION-DESIGN.md#seeded-boss-variants)
+from the CLI and graphical editor. Budgets count each scheduled threat, including
+reused encounters; generated scenarios use distinct IDs, preserve fleet/layouts
+and record provenance. Pressure reports expose no-interception deadlines and
+unpriced custom bosses. These additions cover template selection and review,
+not arbitrary-schedule playability or calibrated human difficulty.
+
 The offline variation foundation now records seed/version/source provenance,
 offers independent placement/timing/route-outcome and explicit enemy-pool options,
 preserves graph reachability and passes generated co-op stages on software/GPU.

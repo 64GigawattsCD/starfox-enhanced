@@ -93,6 +93,23 @@ class ScenarioUiTests(unittest.TestCase):
         dialog.destroy();e.settings['home_health'][0].set('50')
         with self.assertRaises(ProjectError):e.report()
 
+    def test_generate_variant_budget_and_source_isolation(self):
+        e=self.editor;before=copy.deepcopy(e.doc.source)
+        dialog,fields,patrol,shields,create=e.generate_variant();self.assertEqual(dialog.state(),'withdrawn')
+        fields['max_cost'][0].set('2')
+        with self.assertRaises(ProjectError):create()
+        fields['max_cost'][0].set('8');patrol.set(True);shields.set(True)
+        with patch('tkinter.filedialog.asksaveasfilename',return_value=''):self.assertIsNone(create())
+        output=self.folder/'variant.json'
+        with patch('tkinter.filedialog.asksaveasfilename',return_value=str(output)):result,report=create()
+        self.assertEqual(e.doc.source,before);self.assertEqual(json.loads(output.read_text()),result)
+        self.assertEqual(json.loads((self.folder/'variant.generation.json').read_text()),report)
+        self.assertLessEqual(report['budget']['used'],8)
+        from interception_variation import save_variant
+        with self.assertRaises(ProjectError):save_variant(output,result,report)
+        e.settings['title'][0].set('pending')
+        with self.assertRaises(ProjectError):e.generate_variant()
+
     def test_typed_terrain_store_invalid_and_undo(self):
         e=self.editor;before=copy.deepcopy(e.doc.source)
         dialog,values,store=e.edit_encounter('terrain');self.assertEqual(dialog.state(),'withdrawn')

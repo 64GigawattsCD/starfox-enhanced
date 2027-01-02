@@ -122,6 +122,7 @@ class Editor:
         self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius','p1_ship','p2_ship'],{'p1_ship':SHIP_CLASSES,'p2_ship':SHIP_CLASSES})
         ttk.Button(settings,text='Apply all form edits',command=lambda:self.safe(self.apply_settings)).pack(anchor='w',pady=8)
         ttk.Button(settings,text='Pressure and boss estimates',command=lambda:self.safe(self.report)).pack(anchor='w')
+        ttk.Button(settings,text='Generate boss variant',command=lambda:self.safe(self.generate_variant)).pack(anchor='w')
         ttk.Label(settings,text='Two players share one fleet. Launch times are fixed ticks (20 per second).\nOther threats keep moving during a boss fight. Home health reaching zero ends the scenario.').pack(anchor='w')
         self.map=tk.Canvas(settings,width=380,height=220,background='#101a27',highlightthickness=0);self.map.pack(side='right',fill='both',expand=True)
         self.threat_list=ttk.Treeview(threats,columns=('mission','launch','speed','damage'),height=9,selectmode='browse')
@@ -245,6 +246,30 @@ class Editor:
         text=ScrolledText(dialog,wrap='word');text.pack(fill='both',expand=True)
         text.insert('1.0',json.dumps(result,indent=2));text.configure(state='disabled')
         return dialog,result
+    def generate_variant(self):
+        import tkinter as tk
+        from tkinter import ttk,filedialog
+        from interception_variation import generate,save_variant
+        require(not self.pending,'generate','apply or reset forms first')
+        source=copy.deepcopy(self.doc.source)
+        dialog=tk.Toplevel(self.window);dialog.title('Generate scenario boss variant')
+        fields=self.form(dialog,['id','seed','max_cost'])
+        self.fill(fields,dict(id=source['id'][:48]+'-variant',seed=0,max_cost=len(source['threats'])*3))
+        patrol=tk.BooleanVar(value=False);shields=tk.BooleanVar(value=False)
+        ttk.Checkbutton(dialog,text='Include patrol sentry (cost 5)',variable=patrol).pack(anchor='w')
+        ttk.Checkbutton(dialog,text='Include shield sentry (cost 6)',variable=shields).pack(anchor='w')
+        ttk.Label(dialog,text='Default (1) and Pulse (3) are always available. Every scheduled threat counts.\nReplaces bosses on referenced encounters; preserves schedule, geometry and fleet.\nWrites a new scenario and generation report. The source stays open and unchanged.').pack(padx=10,pady=10)
+        def create():
+            values=self.values(fields)
+            result,report=generate(source,values['id'],int(values['seed']),int(values['max_cost']),patrol.get(),shields.get())
+            output=filedialog.asksaveasfilename(parent=dialog,title='New generated scenario',defaultextension='.json',filetypes=[('Scenario JSON','*.json')])
+            if not output:return
+            receipt=save_variant(Path(output),result,report)
+            self.status.set(f'Generated boss budget {report["budget"]["used"]}/{report["budget"]["maximum"]}. Report: {receipt}')
+            dialog.destroy()
+            return result,report
+        ttk.Button(dialog,text='Generate and save',command=lambda:self.safe(create)).pack(pady=6)
+        return dialog,fields,patrol,shields,create
     def undo(self):
         require(not self.pending,'undo','apply or reset forms first');self.doc.undo();self.refresh()
     def redo(self):

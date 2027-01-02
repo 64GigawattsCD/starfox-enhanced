@@ -270,6 +270,49 @@ and unknown custom pricing. `fleet-classes/pressure-receipt.json` compares the
 demo report with an actual neutral-input desktop run: home loss occurs at exactly
 tick 1159 as predicted, with no boss clears.
 
+## Seeded boss variants
+
+The Scenario tab's Generate boss variant action writes a new editable scenario
+and adjacent `.generation.json` report. The original document stays open and
+unchanged. The same operation is available without assets:
+
+```powershell
+python tools/campaign/interception_variation.py source.json --output variant.json --id patrol-variant --seed 7 --max-cost 8 --patrol --shields
+```
+
+Default and Pulse are always eligible; Patrol and Shield are explicit options.
+Every referenced encounter receives one selected program, shared by all threats
+that reference it. The budget charges its estimated cost once per scheduled
+threat, so two references to a Pulse encounter cost 6. The selector reserves the
+minimum cost for every remaining threat before choosing. A budget below the
+number of threats is rejected. Repeated attempts after defeat are not budgeted.
+Unused encounters, threat schedules, terrain, interiors and ship classes remain
+unchanged. Existing custom programs on referenced encounters are replaced by
+the selected presets; this action is explicit in the dialog.
+
+All enabled alternatives must fit each referenced encounter's geometry before
+generation starts. Incompatible alternatives produce an error rather than being
+silently removed from the pool. Choices use stable encounter-ID ordering and
+seeded draws; reordering source lists does not change the resulting pack. The new
+scenario requires a distinct ID and starts at revision 1 to isolate progression.
+Its report records generator/version, seed/options, source/result digests,
+per-encounter choices, weighted budget and the pressure report. Keep the source
+and report together for reproducibility. Both output paths must be fresh.
+This selects authored boss templates; it does not generate new geometry or prove
+that an arbitrary strategic schedule is playable.
+
+Validation: all 25 baseline suites and 11 hidden editor tests pass. Ten scenario
+project tests include 32 deterministic seeds, weighted caps, list-order invariance,
+source/unused-encounter preservation and incompatible-layout rejection. CLI output
+and provenance match the generator. `interception-generated-bosses/receipt.json`
+records all five combinations available under the demo's cost cap of 8: Default/
+Pulse (5), Pulse/Default (7), Default/Default (3), Default/Shield (8) and Default/
+Patrol (7). Each clears two bosses with both players contributing, wins at tick
+600 and retains 70 home health. Pulse/Default also matches at 30/60/120 FPS and
+after a fresh-process tick-200 checkpoint, final state `177c254f22bb1444`.
+These are hidden, silent desktop checks using the demo schedule and scripted
+inputs; they do not establish human or mobile acceptance.
+
 Four asset-free document tests and seven hidden Tk workflow tests cover atomic
 edits, reference updates, undo/redo, custom/layout preservation, staged save and
 reopen, rejected edits and canceled selection changes, compiler parity and

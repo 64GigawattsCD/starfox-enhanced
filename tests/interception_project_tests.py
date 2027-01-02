@@ -8,6 +8,38 @@ from interception_project import example,validate,encode,pressure_report
 from project import ProjectError
 
 class InterceptionProjectTests(unittest.TestCase):
+    def test_seeded_boss_budget_counts_each_threat(self):
+        from interception_variation import generate
+        source=example();before=copy.deepcopy(source);variants=set()
+        for seed in range(32):
+            result,report=generate(source,'generated',seed,8,True,True)
+            self.assertEqual((result,report),generate(source,'generated',seed,8,True,True))
+            self.assertLessEqual(report['budget']['used'],8)
+            self.assertEqual(report['budget']['used'],pressure_report(result)['scheduled_boss_cost'])
+            self.assertEqual(result['threats'],source['threats'])
+            if seed==0:self.assertEqual([c['variant'] for c in report['selections']],['default','pulse'])
+            variants.update(choice['variant'] for choice in report['selections'])
+        self.assertEqual(variants,{'default','pulse','patrol','shields'});self.assertEqual(source,before)
+        result,report=generate(source,'minimum',0,3,True,True)
+        self.assertEqual(report['budget']['used'],3);self.assertTrue(all('boss_program' not in m for m in result['missions']))
+        for identity,seed,budget in [('interception-demo',0,8),('new',-1,8),('new',0,2),('new',True,8)]:
+            with self.assertRaises(ProjectError):generate(source,identity,seed,budget)
+    def test_seeded_boss_order_and_unused_preservation(self):
+        from interception_variation import generate
+        source=example();source['ship_classes']=['sentinel','interceptor'];source['missions'].append(dict(id='unused'))
+        result,report=generate(source,'new',7,8,True,True)
+        source['threats'].reverse();source['missions'].reverse()
+        reordered,repeated=generate(source,'new',7,8,True,True)
+        self.assertEqual(report['selections'],repeated['selections'])
+        self.assertEqual(result['ship_classes'],source['ship_classes'])
+        self.assertEqual(next(m for m in result['missions'] if m['id']=='unused'),dict(id='unused'))
+        self.assertEqual(encode(result,b'fixture',42),encode(reordered,b'fixture',42))
+    def test_seeded_boss_rejects_incompatible_layout_before_mutation(self):
+        from interception_variation import generate
+        source=example();source['missions'][0]['interior']=[dict(id=1,minimum=[-60,-280,-244],maximum=[-52,-270,-236])]
+        validate(source);before=copy.deepcopy(source)
+        with self.assertRaisesRegex(ProjectError,'weak point.*intersects'):generate(source,'new',0,8,True,True)
+        self.assertEqual(source,before)
     def test_pressure_deadlines_and_repeated_boss_costs(self):
         source=example();before=copy.deepcopy(source);report=pressure_report(source)
         self.assertEqual([r['arrival_tick'] for r in report['arrivals']],[500,600,1159])
