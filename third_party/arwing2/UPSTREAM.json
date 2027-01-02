@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/carl0srmz/arwing2",
+  "commit": "f683ae57c05277aef1cd7e07ff30c3b6a4358a84",
+  "files": {
+    "LICENSE": "238739f8f1ee2cf575ccb56553730561dbf35f0ecf6f6b58034a33a7adc8e512",
+    "src/snes.h": "0b64e90b64f08ce0099075b2c7ea16eb79bb54ee97b6152eb5cca53a7331b412",
+    "src/cpu.c": "c62dc993d950a7bad4aed80e34abf2483332d59e7bb9d21d41e51b02a70e4310",
+    "src/cpu_ops.h": "1b1e3b13050483704512d9ff66c7380797f331fc261efefc5367a7393877ded5",
+    "src/mem.c": "aacf3d48ae395bc3395eaddeaf854c3119c5b82108799e1541939d18281b673d",
+    "src/ppu.c": "d504d1c5e22a2d7522f88711bc0a33a5edd398ce1891b4f068b58022809211c7",
+    "src/apu.c": "a08ee4e7fc3f7c33cad64632f8e264df688729ffec16b91b6ff1f7533ebe40f8",
+    "src/gsu.c": "9ee2c8651bbf4199d26e96224cda90b8eafca123fe951b862f7153468b620207",
+    "src/gsu_ops.h": "5dad06f1a864fe6954a411008e9fe7593bfd57066bc6821f0cedc8573018147a",
+    "src/hd.c": "32269aacd0aa557f89bb1b5fbb21f887905233282f58f7ddc668b3788d909b51",
+    "src/smooth.c": "d838985785c5c5d6e18c33350d2f7cad54bd461a1825accb4dfbecfb89f2bda6",
+    "src/recomp.h": "7ef4f0807a799845e06e90ca77c5005f05a623c984b8156f6635d6eee31e8b8a",
+    "src/recomp_rt.c": "584eb6f3277363ea8c1c581cf0ea7cabd7bc6bb03a4ed6fd205144a7ab10f5e0"
+  }
+}

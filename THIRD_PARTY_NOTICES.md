@@ -1,5 +1,16 @@
 # Third-party notices
 
+## Project Arwing 2 runtime
+
+The experimental Vanilla SF2 runtime uses selected original source files from
+[Project Arwing 2](https://github.com/carl0srmz/arwing2), pinned to
+`f683ae57c05277aef1cd7e07ff30c3b6a4358a84`. Copyright (c) 2026 Carlos Ramirez;
+the original MIT notice is reproduced in `third_party/arwing2/LICENSE`.
+`third_party/arwing2/UPSTREAM.json` records the imported files and hashes.
+No disassembly, generated game instructions, ROM or extracted game data is
+included. The fork supplies only empty recompilation tables and host checks;
+the existing local ROM is interpreted at original timing.
+
 ## LodePNG
 
 Lossless enhanced-background PNG decoding uses unmodified

@@ -40,6 +40,14 @@ Decision: keep as a behavioral/tooling reference. Prototype the fork's all-range
 and walker interfaces independently; do not budget an automatic mechanics merge.
 Record specific files and their notices before any later reuse.
 
+2027-01-02 update: the explicit Vanilla SF2 menu requirement now warrants a
+separate runtime adapter. The same pin remains current. A selected original
+MIT interpreter/runtime subset is imported with file hashes and license; no
+assembly or game data is imported. The local supported SF2 ROM was located and
+verified. This does not change the decision against an automatic mechanics
+merge. See [Vanilla SF2 integration](VANILLA-SF2-INTEGRATION.md).
+
+
 ## SFView — G05
 
 Pinned reference: [JDrocks450/StarfoxView at 7774f0f](https://github.com/JDrocks450/StarfoxView/tree/7774f0f508a0ccb3bdc0ef2788f1c5a9a05b81c0).

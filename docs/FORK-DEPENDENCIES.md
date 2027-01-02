@@ -48,3 +48,21 @@ source submodules. Dependency pins are updated deliberately, not on each build.
 
 Before reusing a mod, record its exact revision, files, attribution, license,
 engine compatibility and tests in the roadmap's candidate tracker.
+
+## Vanilla SF2 runtime subset (2027-01-02)
+
+Selected original MIT runtime source from `carl0srmz/arwing2` at
+`f683ae57c05277aef1cd7e07ff30c3b6a4358a84` is now vendored under
+`third_party/arwing2`. Its `UPSTREAM.json` pins 12 source/header files and the
+license by SHA-256. The subset totals 132,496 bytes before fork documentation.
+No asm/disassembly, generated game instructions, launcher, installer, game
+resources, ROM or extracted assets were imported. The fork's interpreter tables
+are empty and both recompilers are disabled for this first adapter check.
+The standalone `tests/sf2-runtime` CMake project builds the isolated static
+runtime and headless probe, not the desktop game or Android application.
+
+The user's existing `F:/Roms/SNES/Star Fox 2.sfc` matches the upstream supported
+SNES Classic release (1 MiB; SHA-1 `1135a2a6cb786ac7523e81dd553dc81aaa266f51`).
+It is read directly without copying it or writing battery saves beside it.
+Runtime integration evidence and remaining work are recorded in
+[VANILLA-SF2-INTEGRATION.md](VANILLA-SF2-INTEGRATION.md).
