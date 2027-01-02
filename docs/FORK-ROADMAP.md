@@ -194,9 +194,11 @@ acceptance remains pending.
   A versioned combined checkpoint codec now preserves strategy and combat;
   the opt-in `--interception` desktop prototype now has map target selection,
   split-screen fights, continuing home pressure and CLI save/load. Its two-boss
-  route matches at 30/60/120 FPS and after a fresh-process resume. Authored pack
-  selection, normal save-slot menus, mobile controls and human acceptance remain
-  open; the full strategic campaign gate is not complete.
+  route matches at 30/60/120 FPS and after a fresh-process resume. Authored scenarios
+  now have a graphical schedule/preset editor, validated packs, library selection
+  and isolated automatic checkpoints/Continue; the menu-level resumed clear is
+  byte-identical. Native-stage encounters, mobile controls, broader scenario design
+  and human acceptance remain open; the full strategic campaign gate is not complete.
 
 
 

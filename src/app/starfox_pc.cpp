@@ -8059,6 +8059,11 @@ int main(int argc, char** argv) {
             if(campaign_menu_requested || (!std::getenv("STARFOX_TEST_FRAMES") && catalog.entries.size()>2)) {
                 auto selection=starfox::app::show_campaign_library(std::move(catalog),library_folder,reopen_library);
                 if(!selection) return 0;
+                if(!selection->interception.empty()) {
+                    const auto* external=std::getenv("STARFOX_ASSET_BUNDLE");
+                    const auto companion=external && *external?std::filesystem::u8path(external):writable_runtime_directory(executable_directory)/"Starfox-Assets.BIN";
+                    return starfox::app::run_interception_library(companion,selection->interception,selection->data_directory,selection->resume);
+                }
                 library_experience=selection->ex;
                 campaign_pack=std::move(selection->pack);
                 resume_campaign=selection->resume;

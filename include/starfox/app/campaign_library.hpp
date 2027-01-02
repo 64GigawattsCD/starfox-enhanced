@@ -1,5 +1,6 @@
 #pragma once
 #include "starfox/campaign/pack.hpp"
+#include "starfox/campaign/interception_pack.hpp"
 #include <cctype>
 #include <optional>
 #include <utility>
@@ -11,6 +12,7 @@ struct CampaignEntry {
     std::optional<campaign::Pack> pack;
     bool ex{},checkpoint{};
     unsigned players{1};
+    bool interception{};
     bool allows(unsigned count) const noexcept {
         return count>=1 && count<=2 && (players&(1U<<(count-1U)))!=0;
     }
@@ -32,7 +34,7 @@ inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const
         for(std::filesystem::directory_iterator it(library,ec),end;!ec && it!=end;it.increment(ec)) {
             auto extension=it->path().extension().string();
             std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
-            if(extension==".sfcp" && it->is_regular_file(ec)) paths.push_back(it->path());
+            if((extension==".sfcp" || extension==".sfei") && it->is_regular_file(ec)) paths.push_back(it->path());
             if(paths.size()>256) {result.notice="More than 256 packs. Split this library into smaller folders.";paths.clear();break;}
         }
         if(ec) result.notice="Cannot read part of the campaign folder: "+ec.message();
@@ -42,9 +44,12 @@ inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const
             CampaignEntry entry;entry.file=path;
             const auto filename=path.filename().u8string();entry.title.assign(filename.begin(),filename.end());
             try {
-                entry.pack=campaign::load(path);const auto& pack=*entry.pack;
+                auto extension=path.extension().string();
+                std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
+                entry.interception=extension==".sfei";
+                entry.pack=entry.interception?campaign::load_interception_pack(path).encounters:campaign::load(path);const auto& pack=*entry.pack;
                 entry.title=pack.title;entry.ex=pack.ex;entry.players=pack.player_counts;
-                entry.data_directory=campaign_data_directory(data_root,pack);
+                entry.data_directory=entry.interception?data_root/"campaigns"/("interception-"+pack.id)/("revision-"+std::to_string(pack.revision)):campaign_data_directory(data_root,pack);
                 for(auto& existing:result.entries) if(existing.pack && existing.pack->id==pack.id && existing.pack->revision==pack.revision) {
                     existing.error=entry.error="Duplicate campaign ID and revision. Keep one pack to avoid mixed saves.";
                 }
@@ -54,7 +59,7 @@ inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const
     } else if(ec) result.notice="Cannot read the campaign folder: "+ec.message();
     for(auto& entry:result.entries) {
         ec.clear();entry.checkpoint=entry.error.empty() && (!entry.pack || entry.pack->route)
-            && std::filesystem::is_regular_file(entry.data_directory/"campaign-checkpoint.sfe",ec);
+            && std::filesystem::is_regular_file(entry.data_directory/(entry.interception?"interception-checkpoint.sfe":"campaign-checkpoint.sfe"),ec);
     }
     return result;
 }
@@ -63,6 +68,7 @@ struct CampaignLaunch {
     std::filesystem::path data_directory;
     bool ex{},resume{};
     unsigned players{1}; // Zero means retain the saved mode when resuming.
+    std::filesystem::path interception;
 };
 enum class CampaignAction {up,down,left,right,accept,back};
 class CampaignMenu {
@@ -94,7 +100,7 @@ public:
             else if(action_==3) details_=false;
             else if(!entry().error.empty()) message_=entry().error;
             else if(action_==1 && !entry().checkpoint) message_="No mission checkpoint has been saved yet.";
-            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_};
+            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{}};
         }
         return {};
     }

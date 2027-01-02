@@ -7,6 +7,8 @@
 #include "starfox/render/palette.hpp"
 #include "starfox/simulation/interception_save.hpp"
 #include "starfox/timing/fixed_step.hpp"
+#include "starfox/state/files.hpp"
+#include <cstdlib>
 #include <SDL3/SDL.h>
 #include <charconv>
 #include <fstream>
@@ -40,12 +42,13 @@ std::array<input::ButtonMask,2> keyboard() {
 }
 struct Surface {
     SDL_Window* window{};SDL_Renderer* renderer{};SDL_Texture* texture{};ArenaInput input;
-    ~Surface(){input.close();SDL_DestroyTexture(texture);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);SDL_Quit();}
+    bool initialized{};
+    ~Surface(){input.close();SDL_DestroyTexture(texture);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);if(initialized)SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD);}
 };
 }
 int run_interception_desktop(int argc,char** argv) try {
     if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP]");
-    const std::filesystem::path assets=argv[1];std::filesystem::path save_path,load_path,capture,scenario_path;
+    const auto assets=std::filesystem::u8path(argv[1]);std::filesystem::path save_path,load_path,capture,scenario_path,checkpoint_path;
     bool hidden=false,verify=false,require_win=false;unsigned ticks=0,fps=60;
     for(int i=2;i<argc;++i) {
         const std::string_view option=argv[i];
@@ -56,10 +59,11 @@ int run_interception_desktop(int argc,char** argv) try {
             if(++i>=argc)throw std::invalid_argument("missing interception option value");
             if(option=="--ticks")ticks=number(argv[i],100000);
             else if(option=="--fps") {fps=number(argv[i],480);if(fps<20)throw std::invalid_argument("presentation must be at least 20 FPS");}
-            else if(option=="--save")save_path=argv[i];
-            else if(option=="--load")load_path=argv[i];
-            else if(option=="--capture")capture=argv[i];
-            else if(option=="--scenario")scenario_path=argv[i];
+            else if(option=="--save")save_path=std::filesystem::u8path(argv[i]);
+            else if(option=="--load")load_path=std::filesystem::u8path(argv[i]);
+            else if(option=="--capture")capture=std::filesystem::u8path(argv[i]);
+            else if(option=="--scenario")scenario_path=std::filesystem::u8path(argv[i]);
+            else if(option=="--checkpoint")checkpoint_path=std::filesystem::u8path(argv[i]);
             else throw std::invalid_argument("unknown interception option");
         }
     }
@@ -90,6 +94,7 @@ int run_interception_desktop(int argc,char** argv) try {
     }
     Surface ui;const auto check=[](bool ok){if(!ok)throw std::runtime_error(SDL_GetError());};
     check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD)); // Prototype has no audio.
+    ui.initialized=true;
     const auto window_title="Star Fox Enhanced - "+(scenario?scenario->encounters.title:std::string("Interception prototype"));
     ui.window=SDL_CreateWindow(window_title.c_str(),896,480,SDL_WINDOW_RESIZABLE|(hidden?SDL_WINDOW_HIDDEN:0));check(ui.window!=nullptr);
     ui.renderer=SDL_CreateRenderer(ui.window,"software");check(ui.renderer!=nullptr);
@@ -100,6 +105,10 @@ int run_interception_desktop(int argc,char** argv) try {
     timing::FixedStepClock clock;render::Framebuffer frame(448,240),arena_frame(448,192);std::vector<std::uint8_t> rgba;
     bool running=true,paused=!load_path.empty() && !ticks;unsigned frames=0,clears=0;std::uint16_t cursor=0;
     std::array<input::ButtonMask,2> previous_buttons{};auto previous=SDL_GetTicksNS();
+    const auto initial_tick=game.strategy().ticks;
+    const auto autosave=[&] {
+        if(!checkpoint_path.empty())state::write_atomic(checkpoint_path,simulation::encode_interception_save(game.snapshot(),manifest));
+    };
     while(running) {
         const auto started=SDL_GetTicksNS();SDL_Event event;
         while(SDL_PollEvent(&event)) {
@@ -148,12 +157,15 @@ int run_interception_desktop(int argc,char** argv) try {
                 } else controls[0].brake=true;
             }
             previous_buttons=held;
-            if(const auto result=game.tick(controls,firing,trig)) {
+            const auto engaged_before=game.strategy().engaged;
+            const auto result=game.tick(controls,firing,trig);
+            if(result) {
                 if(result->outcome==simulation::InterceptionOutcome::cleared) {
                     ++clears;if(verify && (!result->damage[0] || !result->damage[1]))throw std::runtime_error("interception clear lacks two-player contribution");
                 }
                 std::cout<<"interception_event tick="<<game.strategy().ticks<<" kind="<<unsigned(result->outcome)<<" threat="<<result->threat<<" damage="<<result->damage[0]<<','<<result->damage[1]<<'\n';
             }
+            if(result || game.strategy().engaged!=engaged_before || game.strategy().ticks%100==0)autosave();
         }
         frame.clear(0);
         if(game.arena()) {
@@ -205,10 +217,27 @@ int run_interception_desktop(int argc,char** argv) try {
         if(!ticks){const auto spent=SDL_GetTicksNS()-started;const auto budget=1000000000ULL/fps;if(spent<budget)SDL_DelayNS(budget-spent);}
     }
     const auto checkpoint=simulation::encode_interception_save(game.snapshot(),manifest);
+    if(game.strategy().ticks>initial_tick)autosave();
     if(!save_path.empty())save(save_path,checkpoint);
     if(!capture.empty())render::write_bmp(frame,capture);
     std::uint64_t hash=0;for(unsigned i=0;i<8;++i)hash|=std::uint64_t(checkpoint[checkpoint.size()-8+i])<<(i*8);
     std::cout<<"interception_final ticks="<<game.strategy().ticks<<" won="<<game.strategy().won<<" lost="<<game.strategy().lost<<" home="<<game.strategy().home_health<<" clears="<<clears<<" state="<<std::hex<<hash<<std::dec<<" hidden="<<hidden<<'\n';
     return require_win && !game.strategy().won?1:0;
 } catch(const std::exception& error){std::cerr<<"Interception prototype: "<<error.what()<<'\n';return 1;}
+
+int run_interception_library(const std::filesystem::path& assets,const std::filesystem::path& scenario,
+    const std::filesystem::path& data,bool resume) {
+    const auto utf8=[](const auto& path){const auto value=path.u8string();return std::string(value.begin(),value.end());};
+    const auto checkpoint=data/"interception-checkpoint.sfe";
+    std::vector<std::string> options{"--interception",utf8(assets),"--scenario",utf8(scenario),"--checkpoint",utf8(checkpoint)};
+    if(resume){options.push_back("--load");options.push_back(utf8(checkpoint));}
+    if(std::getenv("STARFOX_TEST_FRAMES")) {
+        options.push_back("--hidden");options.push_back("--ticks");
+        const auto* limit=std::getenv("STARFOX_TEST_INTERCEPTION_TICKS");options.push_back(limit?limit:"20");
+        if(std::getenv("STARFOX_TEST_INTERCEPTION_VERIFY"))options.push_back("--verify-demo");
+    }
+    std::vector<char*> args;for(auto& option:options)args.push_back(option.data());
+    std::cout<<"interception_library resume="<<resume<<" data="<<utf8(data)<<'\n';
+    return run_interception_desktop(static_cast<int>(args.size()),args.data());
+}
 }

@@ -121,6 +121,12 @@ add_test(NAME starfox_fork_campaign_dialogue_renderer_tests COMMAND starfox_fork
 target_link_libraries(starfox_fork_campaign_dialogue_renderer_tests PRIVATE Threads::Threads)
 
 add_executable(starfox_fork_campaign_library_tests
+    "${STARFOX_ROOT}/src/simulation/interception.cpp"
+    "${STARFOX_ROOT}/src/simulation/interception_session.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_combat.cpp"
+    "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/math.cpp"
+    "${STARFOX_ROOT}/src/assets/rom.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp"
     "${STARFOX_ROOT}/tests/campaign_library_tests.cpp"

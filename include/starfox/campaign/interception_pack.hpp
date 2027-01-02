@@ -36,4 +36,11 @@ inline InterceptionPack decode_interception_pack(std::span<const std::uint8_t> b
     const simulation::InterceptionSession checked(d,result.missions);
     result.strategy=checked.strategy().definition;return result;
 }
+inline InterceptionPack load_interception_pack(const std::filesystem::path& path) {
+    if(std::filesystem::file_size(path)>1024*1024)throw std::invalid_argument("Interception scenario exceeds 1 MiB");
+    std::ifstream input(path,std::ios::binary);
+    if(!input)throw std::runtime_error("Cannot open interception scenario");
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(input),{}};
+    return decode_interception_pack(bytes);
+}
 }

@@ -118,7 +118,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             text(menu.catalog().notice,12,208,6,1);
         } else {
             const auto& entry=menu.entry();text(entry.title,12,32,5,2,8);
-            text(std::string(entry.ex?"STAR FOX EX":"ORIGINAL")+"  |  "+(entry.players==3?"1 OR 2 PLAYERS":entry.players==2?"2 PLAYERS":"1 PLAYER"),12,65,4);
+            text(std::string(entry.interception?"INTERCEPTION":entry.ex?"STAR FOX EX":"ORIGINAL")+"  |  "+(entry.players==3?"1 OR 2 PLAYERS":entry.players==2?"2 PLAYERS":"1 PLAYER"),12,65,4);
             if(entry.pack) text(entry.pack->id+"  REV "+std::to_string(entry.pack->revision),12,80,4);
             const std::array<std::string,4> labels{"NEW GAME",entry.checkpoint?"CONTINUE":"CONTINUE - NO CHECKPOINT","NEW GAME PLAYERS: "+std::to_string(menu.players()),"BACK"};
             for(unsigned i=0;i<labels.size();++i) {
@@ -127,6 +127,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                     (i<3 && !entry.error.empty()) || (i==1 && !entry.checkpoint)?4:3);
             }
             const auto message=!menu.message().empty()?menu.message():!entry.error.empty()?entry.error:
+                entry.interception?"Shared fleet, two pilots. Autosaves during play and on exit. Continue starts paused.":
                 entry.checkpoint?"Continue keeps saved players. New game replaces the checkpoint after your next clear.":
                 "Separate settings and progress. Checkpoints appear after a mission clear.";
             text(message,12,178,entry.error.empty()?4:6,3);

@@ -4,8 +4,8 @@ This is an original SF2-inspired mode for G04, separate from Original and the
 existing linear/branching campaign routes. The first implementation is the
 asset-free C++ simulation in `simulation/interception.hpp` and `.cpp`. An opt-in
 desktop prototype is launched with `starfox_pc --interception LOCAL_ASSETS.BIN`.
-It is separate from the campaign library. No SF2 code, assets or exact tuning are
-imported.
+Authored `.sfei` scenarios also launch from the desktop campaign library. No SF2
+code, assets or exact tuning are imported.
 
 ## Desktop prototype controls
 
@@ -27,7 +27,8 @@ The fixed demo scenario has three inbound threats and two encounter definitions:
 the default sentry and the two-part shield boss. `--save NEW_FILE` writes the
 combined checkpoint on exit; `--load FILE` validates it against the demo's exact
 scenario and starts a live session paused. Existing output files are refused.
-This CLI checkpoint path is not yet connected to normal save-slot menus.
+The campaign library provides a separate automatic checkpoint and Continue action
+for each authored scenario ID/revision, described below.
 
 Finite test options are `--hidden --ticks N --fps N --capture NEW_BMP`.
 `--verify-demo` enables a hidden scripted-input run that intercepts threats 1 and
@@ -55,8 +56,8 @@ state together; restored events are not replayed. Restore validates layout,
 program and engagement ownership before replacing live state. A missing arena,
 changed mission bank or already-terminal arena cannot masquerade as an active
 encounter checkpoint. This adapter hosts arena encounters; native-stage support
-remains pending. The desktop prototype above now hosts this session, while
-authored campaign-pack routing remains pending.
+remains pending. The desktop runtime hosts both the built-in demo and authored
+scenario encounters through this same session.
 
 ## Shared strategic rules
 
@@ -134,7 +135,8 @@ which rejects changed definitions. Tests round-trip initial, selected travel,
 combat, partial shields, retreat, victory and home-loss state; resumed simulation
 matches the uninterrupted run. All truncated prefixes, malformed counts/lengths,
 trailing payload and unsupported headers are covered. The desktop CLI now reads
-and writes these files; normal save-slot menus remain integration work.
+and writes these files; the campaign library also uses them for automatic
+checkpoints and Continue.
 
 ## Desktop validation
 
@@ -185,8 +187,8 @@ before launch. No private assets are copied into the scenario pack.
 The shared map fits authored bounds and shows five target rows per page, following
 the selected target. Large maps label only the selected contact to avoid overlapping
 numbers. `--save` and `--load` work with `--scenario`; restoring into different
-gameplay definitions fails before gameplay. This remains a separate desktop
-entry point, not a normal campaign-library or Android mode.
+gameplay definitions fails before gameplay. The CLI remains available alongside the desktop campaign library. Android
+integration remains open.
 
 Local `interception-authored/runtime/receipt.json` covers the compiled 472-byte
 example: both co-op bosses clear, home survives at 70, 30/60/120 FPS saves match,
@@ -196,8 +198,8 @@ the built-in demo checkpoint. `rejection-final/receipt.json` covers 21 malformed
 truncated, mismatched-base and unsupported-player cases. `final-review.json`
 records built-in save parity, the 64-contact/extreme-coordinate case and refusal
 to resume changed definitions. `wide-reviewed.bmp` is the inspected map layout.
-The 154 Python checks include three scenario-authoring tests; the baseline now
-registers 24 suites. `--verify-demo` and the runtime batch are fixtures for the
+At that milestone, 154 Python checks included three scenario-authoring tests
+and the baseline registered 24 suites. `--verify-demo` and the runtime batch are fixtures for the
 example's threat schedule and bosses, not a general scenario solver.
 
 ## Graphical scenario editor
@@ -225,14 +227,43 @@ edits, reference updates, undo/redo, custom/layout preservation, staged save and
 reopen, rejected edits and canceled selection changes, compiler parity and
 existing-output protection. The source-only baseline now registers 25 suites.
 
+## Campaign library and automatic checkpoints
+
+Put compiled `.sfei` scenarios beside `.sfcp` campaigns in the desktop campaign
+library. They appear by title with **INTERCEPTION | 2 PLAYERS**, New Game and
+Continue. The existing local `Starfox-Assets.BIN` is required; development builds
+can use `STARFOX_ASSET_BUNDLE` to share the existing companion. No assets are
+copied into packs or save directories.
+
+Strategic progress uses
+`campaigns/interception-ID/revision-N/interception-checkpoint.sfe`, separately
+from native pack and built-in saves. Checkpoints use the existing atomic file
+writer at encounter contact/results, every 100 simulation ticks (five seconds),
+and after progress on exit. New Game replaces this slot only when progress is
+saved. Continue restores the exact authored definitions and starts paused during
+normal interactive use. A failed load does not overwrite the checkpoint. Native
+campaign checkpoint behavior remains unchanged.
+
+The library scanner bounds and validates scenarios, includes them in its pack
+count limit, and rejects duplicate IDs/revisions. Its asset-free tests cover
+metadata, player declarations, malformed packs, launch selection and distinct
+native/strategic checkpoint detection. `tools/fork-interception-library.py`
+exercises New Game, a new mid-fight autosave and Continue through the actual
+hidden campaign menu, comparing final checkpoint bytes with the direct scenario
+runtime fixture. Local `interception-library/receipt.json` records a successful
+batch: New Game clears both bosses, a tick-400 checkpoint resumes byte-identically
+to uninterrupted victory at tick 600, and changed definitions reject Continue
+without changing the saved file. Original and EX also pass 120-frame hidden,
+silent launches from the library. The menu capture was inspected. The full desktop
+build is recorded in `interception-library-build.log`.
+
 ## Remaining integration
 
-1. Connect authored scenarios to the normal campaign library; extend the scenario
-   editor with terrain, interior and custom-program controls.
+1. Extend the scenario editor with terrain, interior and custom-program controls.
 2. Extend the shared-clock session to native-stage encounters; authored arena
    transitions, results and home loss are integrated.
-3. Connect the combined checkpoint codec to runtime save slots and test travel,
-   combat, retreat, victory and home-loss continuation through the UI.
+3. Extend menu-level checkpoint coverage to travel, retreat, victory and home-loss
+   continuation; core codec tests already cover these states.
 4. Author and playtest interception choices, encounter duration, damage budgets,
    controller ownership and multiplayer recovery. Then cover desktop/mobile UI.
 

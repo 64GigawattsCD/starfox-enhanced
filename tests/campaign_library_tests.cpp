@@ -12,6 +12,20 @@ void fixture(const std::filesystem::path& path,std::string_view id,unsigned revi
     if(route){word(data,0);word(data,1);text(data,"stage");text(data,"LEVEL1_1");word(data,1);text(data,"clear");word(data,campaign::ending);}
     word(data,assets::crc32(data));std::ofstream stream(path,std::ios::binary);stream.write(reinterpret_cast<const char*>(data.data()),data.size());check(bool(stream));
 }
+void interception_fixture(const std::filesystem::path& path) {
+    std::vector<std::uint8_t> pack{'S','F','E','C','P','K','0','7'};
+    word(pack,123);word(pack,0);word(pack,8);word(pack,1);word(pack,1);word(pack,2);
+    text(pack,"interception-test");text(pack,"Interception test");text(pack,"LEVEL1_1");
+    word(pack,0);word(pack,0);word(pack,1);word(pack,0);word(pack,1);
+    text(pack,"arena");word(pack,1);text(pack,"");word(pack,1);text(pack,"clear");word(pack,campaign::ending);word(pack,0);
+    word(pack,assets::crc32(pack));
+    std::vector<std::uint8_t> bytes{'S','F','E','I','N','T','0','1'};
+    const auto half=[&](unsigned n){bytes.push_back(n&255);bytes.push_back(n>>8);};
+    word(bytes,0);word(bytes,0);word(bytes,0);word(bytes,0);half(100);half(8);half(16);bytes.push_back(1);
+    half(1);half(1);word(bytes,1000);word(bytes,0);word(bytes,0);half(1);half(10);
+    word(bytes,static_cast<unsigned>(pack.size()));bytes.insert(bytes.end(),pack.begin(),pack.end());
+    std::ofstream out(path,std::ios::binary);out.write(reinterpret_cast<const char*>(bytes.data()),bytes.size());check(bool(out));
+}
 int main() try {
     const auto root=std::filesystem::current_path()/("campaign-library-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     check(!std::filesystem::exists(root));std::filesystem::create_directories(root);
@@ -47,5 +61,18 @@ int main() try {
     const auto large=root/"large";std::filesystem::create_directories(large);
     for(unsigned i=0;i<257;++i) std::ofstream(large/(std::to_string(i)+".sfcp"))<<"invalid";
     const auto limited=app::scan_campaigns(large,root/"data");check(limited.entries.size()==2 && !limited.notice.empty());
+    const auto strategic=root/"strategic";std::filesystem::create_directories(strategic);
+    interception_fixture(strategic/"patrol.SFEI");
+    auto scenarios=app::scan_campaigns(strategic,root/"data");check(scenarios.entries.size()==3);
+    const auto& scenario=scenarios.entries[2];check(scenario.error.empty() && scenario.interception && scenario.players==2 && !scenario.checkpoint);
+    check(scenario.data_directory!=app::campaign_data_directory(root/"data",*scenario.pack));
+    app::CampaignMenu scenario_menu{scenarios};scenario_menu.select(2);scenario_menu.input(A::accept);
+    const auto strategic_launch=scenario_menu.input(A::accept);check(strategic_launch && strategic_launch->interception==strategic/"patrol.SFEI" && strategic_launch->players==2);
+    std::filesystem::create_directories(scenario.data_directory);std::ofstream(scenario.data_directory/"campaign-checkpoint.sfe")<<"native";
+    check(!app::scan_campaigns(strategic,root/"data").entries[2].checkpoint);
+    std::ofstream(scenario.data_directory/"interception-checkpoint.sfe")<<"strategic";
+    check(app::scan_campaigns(strategic,root/"data").entries[2].checkpoint);
+    std::ofstream(strategic/"broken.sfei")<<"invalid";
+    scenarios=app::scan_campaigns(strategic,root/"data");check(scenarios.entries.size()==4 && !scenarios.entries[2].error.empty());
     std::cout<<"Campaign library checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
