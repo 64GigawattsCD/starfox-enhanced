@@ -907,3 +907,36 @@ checkpoints, synchronize core poses with their hulls, handle upper-layer flight,
 add underwater weapons and rendering, and provide authored objectives/recovery
 coverage. These source tests do not establish full Aquas/Zoness, renderer or
 Android acceptance.
+
+
+### Transfers from moved submarine sockets
+
+Transfer requests now carry a Q8 lower-socket displacement. `SubmarineFleet`
+provides the current hull displacement from its authored spawn; the host adds
+that same displacement to the authored core socket. Only the submerged endpoint
+moves. The segment's remaining waypoints and upper arrival stay authored, so a
+moving body cannot drag the upper route or move another pilot's arrival.
+
+Begin freezes this offset and validates the resulting complete path: water
+boundary, ascent direction, speed bound, scenery sweeps and every rounded tick
+step. A blocked/malformed shifted corridor returns `blocked` without starting
+that pilot's transfer. Corridor reservations compare the shifted geometry for
+both pilots. Fleet ownership already parks a body throughout its transfer;
+emergency reversal preserves the exact current position on the frozen path.
+The host must obtain offsets and source positions from authoritative fleet/core
+state, and must choose a valid recovery lane for the current progress segment.
+
+Zero-offset transfers retain the version-1 component envelope and field layout.
+Version 2 is emitted when a pending transfer contains a moved socket; it stores
+each pilot's frozen offset and revalidates it on load. Existing authored layout
+binding, atomic restore and version-1 loading remain intact.
+
+`submarine-moving-socket-tests.log` passes all 41 source suites. The joined
+fleet/lifecycle test drives a hull, ejects from its moved position, resumes both
+components midway through ascent with identical continuation bytes, and descends
+back into that same parked body. `submarine-moving-clearance-tests.log` also
+covers fractional Q8 offsets, shifted scenery obstruction, shifted two-pilot
+reservation conflicts, invalid offsets, emergency reversal and truncated v2
+saves. These tests remain source-level: a central stage host must still bind the
+components/core poses, enforce dynamic hull/core clearance along transfers, and
+supply complete recovery coverage before playable water stages can be accepted.

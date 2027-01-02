@@ -48,6 +48,25 @@ int main() try {
         check(resumed.save_state()==uninterrupted.save_state());
     }
     check(fleet.body(100).speed==0 && fleet.body(100).position[2]==272*256);
+    // Drive, eject from the moved socket, save during ascent, and return to the parked body.
+    auto moving=fleet;auto moved_docking=docking;const auto parked=moving.body(100).position;
+    std::array<SubmarineTransferRequest,2> moved_request{};
+    moved_request[0]={{10,1,parked,false,moving.socket_offset(100)},true};
+    check(moved_docking.tick(moved_request)[0].transfer==WaterTransferResult::started);
+    moving.tick(moved_docking,controls,trig);check(moving.body(100).position==parked);
+    for(unsigned i=0;i<8;++i){moved_docking.tick();moving.tick(moved_docking,controls,trig);}
+    SubmarineFleet resumed_fleet(spawns);resumed_fleet.load_state(moving.save_state());
+    SubmarineTransfers resumed_docking(definitions,{a,b},{},0);resumed_docking.load_state(moved_docking.save_state());
+    for(unsigned i=0;i<24;++i) {
+        moved_docking.tick();moving.tick(moved_docking,controls,trig);
+        resumed_docking.tick();resumed_fleet.tick(resumed_docking,controls,trig);
+        check(moving.save_state()==resumed_fleet.save_state() && moved_docking.save_state()==resumed_docking.save_state());
+    }
+    check(moved_docking.layer(0)==WaterLayer::upper && moving.body(100).position==parked);
+    moved_request[0]={{10,1,{0,-128*256,0},true,moving.socket_offset(100)},true};
+    check(moved_docking.tick(moved_request)[0].transfer==WaterTransferResult::started);
+    for(unsigned i=0;i<31;++i){moved_docking.tick();moving.tick(moved_docking,controls,trig);}
+    const auto arrived=moved_docking.tick();check(arrived[0].arrival==parked && moved_docking.layer(0)==WaterLayer::lower);
     // Wrecks remain solid and cannot be driven by their former owner.
     docking.damage_body(200,100);auto wreck=fleet.body(200).position;
     controls[1]={1,1,1,true};for(unsigned i=0;i<10;++i)fleet.tick(docking,controls,trig);

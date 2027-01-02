@@ -24,6 +24,10 @@ public:
         DockableVehicles checked(definitions);validate_separation();
     }
     const SubmarineMotionState& body(std::uint32_t id) const {return hulls_.at(index(id)).state();}
+    WaterPoint socket_offset(std::uint32_t id) const {
+        const auto i=index(id);auto delta=hulls_[i].state().position;
+        for(unsigned k=0;k<3;++k)delta[k]-=spawns_[i].position[k];return delta;
+    }
     std::uint64_t ticks() const noexcept {return ticks_;}
     void tick(const SubmarineTransfers& docking,const std::array<SubmarineControls,2>& input,
         const TrigTables& trig,bool paused=false) {

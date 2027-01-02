@@ -70,5 +70,36 @@ int main() try {
     check(p2.begin(requests)[1]==WaterTransferResult::started);
     for(unsigned i=0;i<12;++i)p2.tick();
     SealedCoreTransfers ordered({a,b},{},0);ordered.load_state(p2.save_state());check(ordered.save_state()==p2.save_state());
+    check(p2.save_state()[3]==0x31); // Unmoved transfers retain the version-1 envelope.
+    auto moving=make();const WaterPoint delta{32*256+7,16*256+3,20*256+1};
+    requests={};requests[0]={10,2,q(a.points.front()),false,delta};
+    for(unsigned k=0;k<3;++k)requests[0].position[k]+=delta[k];
+    check(moving.begin(requests)[0]==WaterTransferResult::started);
+    check(moving.position(0)==requests[0].position && moving.save_state()[3]==0x32);
+    for(unsigned tick=0;tick<24;++tick) {
+        auto resumed=make();resumed.load_state(moving.save_state());moving.tick();resumed.tick();
+        check(moving.save_state()==resumed.save_state());
+    }
+    check(moving.position(0)==q(a.points.back()));moving.release(0);
+    requests[0].descending=true;requests[0].position=q(a.points.back());moving.begin(requests);
+    for(unsigned i=0;i<7;++i)moving.tick();const auto before_reverse=moving.position(0);
+    moving.return_to_air(0);check(moving.position(0)==before_reverse);
+    auto dynamic_save=moving.save_state();
+    for(unsigned n=0;n<dynamic_save.size();++n) {
+        rejects([&]{moving.load_state(std::span<const std::uint8_t>{dynamic_save}.first(n));});check(moving.save_state()==dynamic_save);
+    }
+    auto corrupt=dynamic_save;const auto offset_index=corrupt.size()-38+7;
+    corrupt[offset_index]=255;corrupt[offset_index+1]=255;corrupt[offset_index+2]=255;corrupt[offset_index+3]=127;
+    rejects([&]{moving.load_state(corrupt);});check(moving.save_state()==dynamic_save);
+    auto moved_conflict=make();requests={};
+    requests[0]={10,2,q(a.points.front()),false,{192*256,0,0}};requests[0].position[0]+=192*256;
+    requests[1]={20,2,q(b.points.front()),false};
+    const auto competing=moved_conflict.begin(requests);
+    check(competing[0]==WaterTransferResult::started && competing[1]==WaterTransferResult::busy);
+    ArenaInterior shifted_wall{{{1,{-70,150,0},{-30,190,100}}}};
+    SealedCoreTransfers shifted({a,b},shifted_wall,0);
+    requests={};requests[0]={10,2,q(a.points.front()),false,{64*256,0,0}};requests[0].position[0]+=64*256;
+    check(shifted.begin(requests)[0]==WaterTransferResult::blocked && !shifted.sealed(0));
+    requests[0].socket_offset[0]=INT32_MAX;check(shifted.begin(requests)[0]==WaterTransferResult::blocked);
     std::cout<<"Sealed ascent/descent: independent pilots, swept clearance, arbitration, pause, layout binding and every-tick continuation passed\n";
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
