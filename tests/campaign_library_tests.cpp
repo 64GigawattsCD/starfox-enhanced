@@ -1,4 +1,5 @@
 #include "starfox/app/campaign_library.hpp"
+#include "starfox/app/mobile_storage.hpp"
 #include <chrono>
 #include <iostream>
 using namespace starfox;
@@ -105,5 +106,17 @@ int main() try {
     voices.select_action(5);voices.input(A::accept);check(!voices.details());
     voices.select(0);voices.input(A::accept);check(!voices.speech_available() && voices.action_count()==4 && !voices.cached_speech());
     voices.select_action(3);voices.input(A::accept);check(!voices.details());
-    std::cout<<"Campaign library checks passed\n";return 0;
+    const auto mobile=root/"mobile-files";
+    std::filesystem::create_directories(mobile);
+    const auto first=mobile/"campaigns"/"pack-first"/"revision-1";
+    const auto second=mobile/"campaigns"/"pack-second"/"revision-1";
+    check(app::mobile_data_directory(mobile,mobile)==std::filesystem::weakly_canonical(mobile));
+    check(app::mobile_data_directory(mobile/"",first)==std::filesystem::weakly_canonical(first));
+    check(app::mobile_data_directory(mobile,first)!=app::mobile_data_directory(mobile,second));
+    check(app::mobile_data_directory(mobile,first/".."/"revision-2")==std::filesystem::weakly_canonical(first.parent_path()/"revision-2"));
+    for(const auto& bad:std::array<std::filesystem::path,5>{"relative",{},root,mobile/".."/"escape",root/"mobile-files-other"}) {
+        bool rejected=false;try{(void)app::mobile_data_directory(mobile,bad);}catch(const std::invalid_argument&){rejected=true;}
+        check(rejected);
+    }
+    std::cout<<"Campaign library and mobile storage boundary checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

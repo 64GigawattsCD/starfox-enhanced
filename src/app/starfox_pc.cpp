@@ -8018,12 +8018,12 @@ int main(int argc, char** argv) {
                 resume_campaign=true;
             } else if(std::string_view(argv[index])=="--campaign") {
                 if(campaign_pack || index+1>=argc) throw std::runtime_error("Expected one campaign pack path");
-#if (defined(_WIN32) && !defined(STARFOX_UWP)) || (defined(__linux__) && !defined(__ANDROID__))
+#if (defined(_WIN32) && !defined(STARFOX_UWP)) || defined(__linux__)
                 const auto pack_path=std::filesystem::u8path(argv[++index]);
                 if(!reopen_library) campaign_pack=starfox::campaign::load(pack_path);
                 if(!campaign_library) campaign_library=pack_path.parent_path();
 #else
-                throw std::runtime_error("Campaign preview storage is currently supported on Windows and Linux desktop builds");
+                throw std::runtime_error("Campaign preview storage is supported on Windows, Linux and Android builds");
 #endif
             } else if(std::string_view(argv[index])=="--leia-sr") {
                 startup_leia=true;
@@ -8080,6 +8080,9 @@ int main(int argc, char** argv) {
         if(campaign_pack && !launch_args.empty())
             throw std::runtime_error("Campaign launch cannot override its base assets or start map");
         auto data_directory=executable_directory;
+#if defined(__ANDROID__)
+        data_directory=writable_runtime_directory(executable_directory);
+#endif
         starfox::app::set_portable_data_directory(data_directory);
         // Automation may exercise Apply without touching the player's real
         // layouts, input bindings, settings or saves. Never active normally.

@@ -1,5 +1,6 @@
 #include "starfox/app/runtime_input.hpp"
 #include "starfox/app/atomic_file.hpp"
+#include "starfox/app/mobile_storage.hpp"
 
 #include "starfox/input/buttons.hpp"
 #include "starfox/render/asteroid_models.hpp"
@@ -151,7 +152,9 @@ std::filesystem::path desktop_data_directory() {
     return portable_directory.empty()
         ? std::filesystem::path{"sdmc:/switch/StarFoxEnhanced"}
         : portable_directory;
-#elif defined(STARFOX_UWP) || defined(__ANDROID__) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_VITA) || defined(STARFOX_PS5)
+#elif defined(__ANDROID__)
+    return portable_directory;
+#elif defined(STARFOX_UWP) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_VITA) || defined(STARFOX_PS5)
     return {};
 #else
     if (!portable_directory.empty()) return portable_directory;
@@ -327,7 +330,13 @@ void set_portable_data_directory(const std::filesystem::path& directory) {
     if (!directory.generic_string().starts_with("sdmc:/"))
         throw std::invalid_argument{"Switch data directory must use an sdmc:/ path"};
     portable_directory = directory.lexically_normal();
-#elif defined(STARFOX_UWP) || defined(__ANDROID__) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_VITA) || defined(STARFOX_PS5)
+#elif defined(__ANDROID__)
+    char* preference_path=SDL_GetPrefPath("StarFoxEnhanced","StarFoxEnhanced");
+    if(!preference_path)throw std::runtime_error("Cannot locate Android app storage");
+    const std::filesystem::path root{preference_path};SDL_free(preference_path);
+    // Validate before assigning, so a failed selection preserves the active root.
+    portable_directory=mobile_data_directory(root,directory);
+#elif defined(STARFOX_UWP) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_VITA) || defined(STARFOX_PS5)
     static_cast<void>(directory);
 #else
     if (directory.empty() || !directory.is_absolute()) {

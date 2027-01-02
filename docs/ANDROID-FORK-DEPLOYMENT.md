@@ -35,6 +35,10 @@ of gameplay on the device.
 
 ## Device acceptance
 
+Normal Android campaign selection/import is tracked in
+[Android campaign library](ANDROID-CAMPAIGN-LIBRARY.md). Installed build 23
+contains the prototype mechanics but does not expose the desktop library menu.
+
 Recheck the authorized ADB serial, model, ABI, storage and existing package
 before installing. Update in place; preserve settings and saves. Import only
 the user's local asset bundle through the app's supported storage. Keep TV
