@@ -309,6 +309,13 @@ A source-built fork with one polished two-player stage and boss, editable throug
 
 For each future mod candidate or implementation: goal IDs; URL; pinned revision; license/credits; installed status; compatible campaigns; implementation notes; test receipt; unresolved gaps; next action; last checked date. Do not label an entire goal complete because one related mod exists.
 
+The dockable mech prototype now connects to the existing arena combat host:
+two independently controlled cores can occupy persistent chassis, fight the
+existing sentry, eject, and retain separate hull/core damage in version-10 arena
+saves. All 33 source-only suites pass. This advances G04; authored campaign/editor
+integration, tank/submarine handling, production models, smooth presentation and
+Aquas/Zoness dual routes remain open. See [the integration contract](DOCKABLE-VEHICLES-DESIGN.md#existing-arena-combat-and-desktop-integration).
+
 ## GitHub goal issues
 
 - [G01](https://github.com/64GigawattsCD/starfox-enhanced/issues/1) — 2P co-op

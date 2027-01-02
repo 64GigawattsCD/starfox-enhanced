@@ -99,6 +99,16 @@ private:
         validate_cores(next,positions);ownership_=std::move(next);cores_=positions;return results;
     }
 public:
+    // Respawn only a dead enabled core, and only at a clear authored point.
+    bool revive_core(unsigned pilot,DockPoint position) {
+        if(pilot>=2 || !ownership().cores[pilot].enabled || ownership().cores[pilot].health)
+            throw std::invalid_argument("core is not awaiting respawn");
+        validate_point(position);
+        if(blocked(position,position,0))return false;
+        auto next=ownership_;auto state=next.state();state.cores[pilot].health=100;
+        next.restore(state);auto positions=cores_;positions[pilot]=position;
+        validate_cores(next,positions);ownership_=std::move(next);cores_=positions;return true;
+    }
     void damage_body(std::uint32_t id,unsigned damage){ownership_.damage_body(id,damage);}
     void damage_core(unsigned pilot,unsigned damage){ownership_.damage_core(pilot,damage);}
     std::vector<std::uint8_t> save_state() const {

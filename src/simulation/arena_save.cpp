@@ -68,6 +68,22 @@ AllRangeState read_flight(Reader& in) {
 }
 std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::uint32_t manifest) {
     validate(state);
+    if(const auto* combat=std::get_if<ArenaCombatState>(&state);combat && combat->mechs) {
+        auto base=*combat;base.mechs.reset();const auto legacy=encode_arena_save(base,manifest);
+        Writer payload;payload.word(legacy.size(),4);payload.bytes.insert(payload.bytes.end(),legacy.begin(),legacy.end());
+        const auto& mechs=*combat->mechs;payload.word(mechs.sites.size(),1);
+        for(const auto& site:mechs.sites) {
+            payload.word(site.body.id,4);payload.word(static_cast<unsigned>(site.body.kind),1);payload.word(site.body.maximum_health,2);
+            for(const auto point:{site.position,site.half_extent,site.socket_offset,site.egress_offset})for(auto v:point)payload.word(static_cast<std::uint32_t>(v),4);
+            payload.word(site.capture_half_extent,4);
+        }
+        for(const auto& point:mechs.spawn)for(auto v:point)payload.word(static_cast<std::uint32_t>(v),4);
+        payload.word(mechs.controller.size(),4);payload.bytes.insert(payload.bytes.end(),mechs.controller.begin(),mechs.controller.end());
+        Writer out;out.bytes.assign(magic.begin(),magic.end());out.word(10,2);out.word(1,2);out.word(10,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
+        out.bytes.insert(out.bytes.end(),payload.bytes.begin(),payload.bytes.end());out.word(checksum(out.bytes),8);
+        if(out.bytes.size()>arena_save_limit)throw std::length_error("mech arena save exceeds bound");
+        return out.bytes;
+    }
     Writer payload;
     const auto* combat=std::get_if<ArenaCombatState>(&state);
     const bool lock_on=combat && combat->lock_on;
@@ -154,13 +170,30 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
         throw std::invalid_argument("invalid arena save header or size");
     Reader header{bytes,8};
     auto version=header.word(2);
-    if((version<1 || version>9 || ((version>=5 && version<=7 || version==9) && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
+    if((version<1 || version>10 || ((version>=5 && version<=7 || version>=9) && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
         throw std::invalid_argument("arena save version, mode, rules or content mismatch");
     const auto length=header.word(4);
     if(length!=bytes.size()-32) throw std::invalid_argument("arena save length mismatch");
     Reader trailer{bytes.last(8)};
     if(trailer.word(8)!=checksum(bytes.first(bytes.size()-8))) throw std::invalid_argument("arena save checksum mismatch");
     Reader in{bytes.subspan(24,static_cast<std::size_t>(length))};
+    if(version==10) {
+        const auto base_length=in.word(4);
+        if(base_length<32 || base_length>in.bytes.size()-in.offset)throw std::invalid_argument("invalid mech base length");
+        const auto base=in.bytes.subspan(in.offset,static_cast<std::size_t>(base_length));in.offset+=base_length;
+        // No recursive envelopes: exactly one canonical pre-mech combat save.
+        Reader base_header{base,8};if(base_header.word(2)>9)throw std::invalid_argument("nested mech envelope");
+        auto combat=std::get<ArenaCombatState>(decode_arena_save(base,manifest,true));ArenaMechState mechs;
+        const auto count=in.word(1);if(!count || count>DockableVehicles::capacity)throw std::invalid_argument("invalid mech count");
+        for(unsigned i=0;i<count;++i) {
+            DockSite site;site.body.id=static_cast<std::uint32_t>(in.word(4));site.body.kind=static_cast<DockBodyKind>(in.word(1));site.body.maximum_health=static_cast<std::uint16_t>(in.word(2));
+            for(auto* point:{&site.position,&site.half_extent,&site.socket_offset,&site.egress_offset})for(auto& v:*point)v=in.signed32();
+            site.capture_half_extent=in.signed32();mechs.sites.push_back(site);
+        }
+        for(auto& point:mechs.spawn)for(auto& v:point)v=in.signed32();
+        const auto size=in.word(4);if(size>16384 || size!=in.bytes.size()-in.offset)throw std::invalid_argument("invalid mech controller length");
+        mechs.controller.assign(in.bytes.begin()+in.offset,in.bytes.end());combat.mechs=std::move(mechs);validate(combat);return combat;
+    }
     ArenaShips ships{};
     const bool lock_on=version==9;
     if(version>=8) {

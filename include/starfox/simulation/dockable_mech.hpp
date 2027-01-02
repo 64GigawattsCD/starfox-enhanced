@@ -31,6 +31,11 @@ public:
     }
     const DockableWorld& world() const noexcept {return world_;}
     const std::vector<DockMechDrive>& drives() const noexcept {return drives_;}
+    bool revive_core(unsigned pilot,DockPoint position) {
+        auto next=*this;
+        if(!next.world_.revive_core(pilot,position))return false;
+        next.validate();*this=std::move(next);return true;
+    }
     void damage_body(std::uint32_t id,unsigned damage){world_.damage_body(id,damage);}
     void damage_core(unsigned pilot,unsigned damage){
         if(pilot>=2)throw std::invalid_argument("invalid mech pilot");

@@ -31,6 +31,24 @@ assets::Shape arena_crystal(int radius,std::uint8_t colour) {
         shape.faces.push_back({-1,0,{0,0,127},{triangle[0],triangle[1],triangle[2]}});
     return shape;
 }
+// Separate persistent chassis, including empty and wrecked bodies. This original
+// block mesh fits the upright collision envelope; the Arwing remains its own actor.
+assets::Shape mech_chassis(const simulation::DockSite& site,unsigned occupant,bool wreck) {
+    assets::Shape shape;shape.colour_words={static_cast<std::uint16_t>(0xc000|(wreck?8:occupant==1?3:occupant==2?9:7)),0xc00e};
+    const int w=site.half_extent[0],h=site.half_extent[1],d=site.half_extent[2];
+    const auto box=[&](int x,int y,int z,int rx,int ry,int rz,unsigned colour) {
+        const auto first=static_cast<std::uint8_t>(shape.vertices.size());
+        shape.vertices.insert(shape.vertices.end(),{{x-rx,y-ry,z-rz},{x+rx,y-ry,z-rz},{x+rx,y+ry,z-rz},{x-rx,y+ry,z-rz},
+            {x-rx,y-ry,z+rz},{x+rx,y-ry,z+rz},{x+rx,y+ry,z+rz},{x-rx,y+ry,z+rz}});
+        for(auto face:std::array<std::array<std::uint8_t,4>,6>{{{0,3,2,1},{4,5,6,7},{0,4,7,3},{1,2,6,5},{0,1,5,4},{3,7,6,2}}}) {
+            for(auto& v:face)v+=first;shape.faces.push_back({-1,static_cast<std::uint8_t>(colour),{0,0,127},{face[0],face[1],face[2],face[3]}});
+        }
+    };
+    box(0,-h/2,0,w/2,h/2,d/2,0);
+    for(int side:{-1,1}) {box(side*w/3,h/3,0,std::max(1,w/6),h/3,std::max(1,d/5),1);box(side*w/3,h-h/12,0,w/4,std::max(1,h/12),d/2,0);}
+    shape.word_coordinates.resize(shape.vertices.size(),true);return shape;
+}
+
 }
 ArenaScene::ArenaScene(const assets::RomImage& rom,const assets::SymbolMap& symbols)
  :ship_(assets::ShapeDecoder{rom,symbols}.decode_by_name(symbols,"P1SHPARWING")),grid_(arena_grid()),
@@ -39,7 +57,16 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
  const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view,const ArenaVisualState* visual,std::string_view lock_hint,std::array<std::string_view,2> pilot_names) const {
  if(split.width()!=448 || split.height()!=192 || split.draw_scale()!=1 || split.command_buffer())
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
-        const auto& poses=visual?visual->flight:flight;
+        std::optional<simulation::DockableMechs> mechs;
+        if(combat && combat->mechs) {
+            const auto& saved=*combat->mechs;
+            mechs.emplace(simulation::DockableWorld(saved.sites,flight.interior,saved.spawn),flight.terrain);mechs->load_state(saved.controller);
+        }
+        // Dock/eject transitions must never blend the Arwing through its hull.
+        // Until chassis-aware interpolation lands, this opt-in view snaps poses.
+        const auto& poses=visual && !mechs?visual->flight:flight;
+        std::vector<assets::Shape> chassis;
+        if(mechs)chassis.reserve(mechs->world().sites().size());
         const auto* render_combat=visual && visual->combat?&*visual->combat:combat;
         std::array<assets::Shape,2> walkers,folding_ships;
         std::array<assets::Shape,4> weak_points;
@@ -93,6 +120,15 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 actors.push_back(render::all_range_pilot_instance(walkers[p],deployment==1?p+1:1000+p,pose));
             }
         }
+        if(mechs) {
+            const auto& world=mechs->world();
+            for(unsigned i=0;i<world.sites().size();++i) {
+                unsigned occupant=0;for(unsigned p=0;p<2;++p)if(world.ownership().cores[p].body==world.sites()[i].body.id)occupant=p+1;
+                chassis.push_back(mech_chassis(world.sites()[i],occupant,!world.ownership().bodies[i].health));
+                simulation::AllRangePilot pose;pose.position=world.body_positions()[i];pose.yaw=mechs->drives()[i].yaw;
+                actors.push_back(all_range_pilot_instance(chassis.back(),2000+i,pose));
+            }
+        }
         if(combat) {
             if((*combat).boss_health) {
                 if(combat->boss_program) {
@@ -128,13 +164,35 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 camera.vehicle=simulation::ArenaVehicle::flight;
                 camera.pitch=static_cast<std::int16_t>(std::lround(from+(to-from)*visual->alpha));
             }
+            if(mechs) {
+                const auto body=mechs->world().ownership().cores[p].body;
+                for(unsigned i=0;i<mechs->world().sites().size();++i)if(mechs->world().sites()[i].body.id==body) {
+                    // Frame the tall chassis as well as its attached core;
+                    // weapon elevation must not pitch a ground camera into soil.
+                    camera.position=mechs->world().body_positions()[i];camera.pitch=0;
+                    auto shoulder=camera.position;const int side=p?90:-90;
+                    shoulder[0]+=static_cast<int>((std::int64_t{side*256}*trig.cos_q15(camera.yaw)-std::int64_t{200*256}*trig.sin_q15(camera.yaw))/32768);
+                    shoulder[2]-=static_cast<int>((std::int64_t{side*256}*trig.sin_q15(camera.yaw)+std::int64_t{200*256}*trig.cos_q15(camera.yaw))/32768);
+                    if(shoulder[1]<=flight.terrain.highest_surface({camera.position[0],camera.position[2]},{shoulder[0],shoulder[2]})-8*256
+                        && !flight.interior.sweep(camera.position,shoulder,{8*256,8*256,8*256},simulation::ArenaContactMode::enter))camera.position=shoulder;
+                }
+            }
             const auto prepared=render::prepare_all_range_view(camera,actors,trig,&flight.terrain,&flight.interior,p+1);
             if(draw_view) draw_view(prepared,view,p);else draw_all_range_view(prepared,view);
             const auto mode=flight.pilots[p].vehicle;
-            const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":
+            const auto body=mechs?mechs->world().ownership().cores[p].body:0;
+            const char* label=body?"MECH":mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":
                 mode==simulation::ArenaVehicle::landing?"LANDING":"TAKEOFF";
             text_.draw_ascii("P"+std::to_string(p+1)+(pilot_names[p].empty()?std::string{"  "}:" "+std::string(pilot_names[p])+" ")+label,4,4,view,14,0);
-            text_.draw_ascii("BOOST "+std::to_string(flight.pilots[p].boost_energy)+(flight.pilots[p].ship==simulation::ArenaShip::balanced?std::string{}:" "+std::string(simulation::handling(flight.pilots[p].ship).name)),4,17,view,14,0);
+            unsigned boost=flight.pilots[p].boost_energy;
+            if(body)for(unsigned i=0;i<mechs->world().sites().size();++i)if(mechs->world().sites()[i].body.id==body)boost=mechs->drives()[i].boost_energy;
+            text_.draw_ascii("BOOST "+std::to_string(boost)+(flight.pilots[p].ship==simulation::ArenaShip::balanced?std::string{}:" "+std::string(simulation::handling(flight.pilots[p].ship).name)),4,17,view,14,0);
+            if(mechs) {
+                std::string status="ARWING CORE";
+                if(body)for(const auto& hull:mechs->world().ownership().bodies)if(hull.id==body)status="CHASSIS "+std::to_string(hull.health);
+                text_.draw_ascii(status,4,108,view,14,0);
+                text_.draw_ascii(body?"TRANSFORM: EJECT":"TRANSFORM: DOCK NEAR BAY",4,121,view,14,0);
+            }
             if(combat) {
                 if(combat->lock_on) {
                     const auto& lock=combat->locks[p];

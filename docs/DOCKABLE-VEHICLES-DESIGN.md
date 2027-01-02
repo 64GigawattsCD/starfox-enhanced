@@ -174,9 +174,9 @@ overlapping layouts, all truncated saves and atomic rejection of invalid input.
 The arena collision implementation is reused without changing Original mode.
 
 This adapter currently uses axis-aligned hulls with mutable Q8 positions and
-commits checked movement/docking/ejection positions at the source tick. It is not connected to
-`AllRangeFlight`, the combat host, visual transition animation or campaign saves
-yet. Chassis forces/rotation, real mech/tank handling and a rendered two-player
+commits checked movement/docking/ejection positions at the source tick. The mech
+adapter below now connects it to `AllRangeFlight` and the existing combat host.
+Visual transition animation and authored campaign saves remain pending. Chassis forces/rotation, real mech/tank handling and a rendered two-player
 stage remain required. Submarine sites are explicitly rejected here: a separate
 authored upper/lower-route transfer must supply sealed-core ascent and safe
 Arwing arrival before that vehicle can use a production world adapter.
@@ -204,8 +204,8 @@ rules, independent hull/core obstacles, opposing chassis arbitration, resumed
 movement, legacy-v1 migration into an already moved world, malformed/overlapping
 v2 poses and atomic failure. These tests establish the world movement contract,
 not a playable mech controller or grounded tank simulation. The mech controller below now feeds proposals from shared source-tick
-ground handling. The combat host and renderer still need to consume its body/core
-poses and retain its complete save state.
+ground handling. The combat integration below consumes its body/core poses and
+retains complete standalone arena save state.
 
 
 ### Mech source-control integration
@@ -243,7 +243,76 @@ all-range movement suite. New coverage exercises two normal control streams,
 held-button/reconnect/restore edges, steering, boost, stationary aiming,
 parking/ejection/redocking, collision feedback, inclined terrain contact,
 mid-drive continuation, malformed saves and wrong chassis types. Tests are
-silent and asset-free. This establishes source-control integration, not desktop
-input-device, camera, combat, model or full-stage acceptance. Next, wire this
-controller into the existing arena/combat host and renderer rather than adding
-a separate demonstration game.
+silent and asset-free. These component tests establish source-control integration.
+The existing-host integration below adds combat and presentation; physical input,
+production models and full-stage acceptance remain separate.
+
+
+### Existing arena combat and desktop integration
+
+`ArenaCombat` accepts an optional authored mech layout. Ordinary free-core movement
+uses `AllRangeFlight`; docked controls use `DockableMechs`. Legacy transformation
+inputs are suppressed only in this opt-in mode. The Arwing remains a separate
+flight actor at its socket, with chassis heading/aim and its own flight handling.
+Chassis speed and boost belong to the chassis controller, not a fake walker mode.
+Source clocks, core positions and health must agree when restoring a save.
+
+Player shots originate at the core/socket. Sentries aim at a healthy occupied
+chassis center, reverting to the free/exposed core when appropriate. Enemy shots sweep against moving body
+bounds and damage the struck hull independently of the core; both friendly and
+enemy projectiles stop at a chassis. Empty and wrecked hulls remain obstacles.
+Exposed-core hits retain the existing invulnerability, reserves and respawn rules.
+Respawn never repairs a chassis. An occupied respawn location delays re-entry
+until it is clear. A destroyed chassis requests the existing checked emergency
+ejection on the following source tick.
+
+Arena save version 10 wraps one canonical pre-mech combat save and a bounded,
+self-contained mech layout/spawn/controller record. It preserves per-body damage,
+movement, occupancy and input-edge state. Nested mech envelopes, truncated records
+and inconsistent core/clock state reject before changing the live game. Existing
+non-mech saves retain versions 1–9 and their canonical bytes. The enclosing size
+limit is now 32 KiB; component and body-count bounds remain enforced.
+
+The existing desktop host opts in with `--arena ASSETS.BIN --boss --mechs`.
+Transform selects a nearby socket (stable body-ID tie order); the world adapter
+still requires a valid swept approach. When docked, the same button requests
+checked ejection. Two tall test chassis start beneath the existing two pilots.
+Retry retains the layout. Replays use the `_MECHS_V1` identity suffix and hashes
+include the complete mech save. Both cores and parked/occupied/wrecked chassis
+render in the same arena scene, with separate chassis/core health in the HUD.
+Docked boost displays the chassis reserve. Its camera frames the tall body and
+stays level during weapon elevation. A checked outer-shoulder offset and longer
+view frame the body without covering the boss; free Arwings retain their flight camera.
+The initial original block mesh is a geometry placeholder; it does not fold the
+Arwing or replace it with a walker. Mech-mode poses currently snap to source ticks
+to avoid interpolating cores through hulls. Production art, chassis-aware smooth
+presentation and dynamic-body camera avoidance remain open.
+
+Source-only validation: `mech-combat-tests.log` passes all 33 suites. The added
+integration test clears the existing sentry with both docked pilots, checks
+independent body movement/ejection, chassis-only damage, emergency ejection,
+core death/reserves/respawn, pause, exact saved continuation, all truncated save
+prefixes and atomic rejection of mismatched clocks/health. The targeted three
+combat/save suites also pass after final-tick hull contacts and natural sentry
+chassis targeting were added (`mech-combat-hull-tests.log`).
+
+This is opt-in standalone host integration. It does not yet put mechs in a
+production campaign/menu, authorize arbitrary chassis layouts through the editor,
+implement tank/submarine handling, or close the Aquas/Zoness dual-route criteria.
+
+
+Desktop evidence: `mech-combat-framed/receipt.json` records seven hidden,
+silent runs. Both pilots clear the sentry at source tick 58 (120 damage each),
+retain 100 core HP each, and leave chassis health at 88/100 after independent
+ejection. One chassis moves while the other stays parked. The final state is
+`216cc1b5b2262241`; software 60/120 FPS (including stalls/pause), GPU, saved
+continuation at 240 FPS and retry have identical final saves/images. Fight and
+mixed Arwing/mech captures were inspected; these supersede earlier camera views.
+The full desktop build passes in `mech-combat-runtime-bounds-build.log`.
+
+`mech-combat-bounds-tests.log` additionally covers a valid distant saved projectile
+without exceeding the body-relative collision query bounds. The final executable
+resumes the same fight to identical save/image bytes in
+`mech-combat-bounds/receipt.json`. `mech-original-ex-smoke/receipt.json` records
+successful 120-frame hidden Original and EX smoke runs. No phone/TV deployment or
+physical controller/audio acceptance is claimed for this milestone.

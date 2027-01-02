@@ -78,6 +78,14 @@ Point aim(const Point& origin,const Point& target,int speed) {
     for(auto& value:delta) value=static_cast<std::int32_t>(std::int64_t{value}*speed*unit/static_cast<std::int64_t>(divisor));
     return delta;
 }
+Point combat_target(const AllRangeState& flight,const std::optional<DockableMechs>& mechs,unsigned p) {
+    if(mechs) {
+        const auto& world=mechs->world();const auto body=world.ownership().cores[p].body;
+        for(unsigned i=0;i<world.sites().size();++i)
+            if(world.sites()[i].body.id==body && world.ownership().bodies[i].health)return world.body_positions()[i];
+    }
+    return flight.pilots[p].position;
+}
 std::optional<Point> lock_point(const ArenaCombatState& state,unsigned target,bool alive=true) {
     if(!target || target>5)return std::nullopt;
     const auto boss=arena_boss_position(state.flight.terrain,state.boss_program,state.flight.ticks);
@@ -136,7 +144,7 @@ void acquire_lock(ArenaCombatState& state,unsigned p,const AllRangeControls& con
 std::array<std::int32_t,3> ArenaCombat::sentry_position(const ArenaTerrain& terrain) noexcept {
     auto point=boss_position;point[1]+=terrain.surface_y(point[0],point[2]);return point;
 }
-ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program,ArenaShips ships,bool lock_on) :flight_(2,{},terrain,{},ships) {
+ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program,ArenaShips ships,bool lock_on,std::vector<DockSite> mechs) :flight_(2,{},terrain,{},ships) {
     state_.lock_on=lock_on;
     if(program) {program->validate();state_.boss_health=program->phases.front().health;state_.boss_delay=0;state_.boss_program=std::move(program);}
     if(state_.boss_program)for(unsigned i=0;i<state_.boss_program->weak_points.size();++i)
@@ -146,16 +154,27 @@ ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::option
     initial.pilots[1].position={48*unit,-256*unit,-1400*unit};
     for(auto& pilot:initial.pilots)pilot.position[1]+=terrain.surface_y(pilot.position[0],pilot.position[2]);
     initial.interior=std::move(interior);
-    auto ready=state_;ready.flight=std::move(initial);restore(ready);
+    auto ready=state_;ready.flight=std::move(initial);
+    if(!mechs.empty()) {
+        ArenaMechState setup;setup.spawn={ready.flight.pilots[0].position,ready.flight.pilots[1].position};
+        DockableMechs controller{DockableWorld(std::move(mechs),ready.flight.interior,setup.spawn),terrain};
+        setup.sites=controller.world().sites();setup.controller=controller.save_state();ready.mechs=std::move(setup);
+    }
+    restore(ready);
 }
 bool ArenaCombat::spawn(ArenaShot shot) {
     for(auto& slot:state_.shots) if(!slot.life) {slot=shot;return true;}
     return false;
 }
+void ArenaCombat::sync_mechs() {
+    if(!mechs_)return;
+    state_.mechs->controller=mechs_->save_state();
+}
 void ArenaCombat::hurt(unsigned player,unsigned damage) {
     if(!state_.health[player] || state_.invulnerability[player]) return;
     const auto applied=std::min<unsigned>(state_.health[player],damage);
     state_.health[player]-=static_cast<std::uint16_t>(applied);
+    if(mechs_)mechs_->damage_core(player,applied);
     state_.damage_received[player]+=applied;state_.invulnerability[player]=10;
     if(!state_.health[player]) {
         state_.locks[player]={};
@@ -165,6 +184,21 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
 }
 void ArenaCombat::restore(const ArenaCombatState& next) {
     auto replacement=flight_;replacement.restore(next.flight);
+    std::optional<DockableMechs> mech_replacement;
+    if(next.mechs) {
+        const auto& saved=*next.mechs;
+        mech_replacement.emplace(DockableWorld(saved.sites,next.flight.interior,saved.spawn),next.flight.terrain);
+        mech_replacement->load_state(saved.controller);
+        const auto& world=mech_replacement->world();
+        if(world.ownership().ticks!=next.flight.ticks || world.sites()!=saved.sites)
+            throw std::invalid_argument("mech/combat clock or layout differs");
+        for(unsigned p=0;p<2;++p) {
+            const auto& pilot=next.flight.pilots[p];
+            if(pilot.position!=world.cores()[p] || next.health[p]!=world.ownership().cores[p].health
+                || pilot.vehicle!=ArenaVehicle::flight || pilot.transform_held)
+                throw std::invalid_argument("mech/combat core differs");
+        }
+    }
     validate_arena_boss_layout(next.flight.interior,next.flight.terrain,next.boss_program);
     const auto maximum=next.boss_program?(next.boss_program->validate(),next.boss_program->phases.front().health):240U;
     if(!next.boss_program && next.boss_runtime!=ArenaBossRuntime{})throw std::invalid_argument("legacy boss has authored runtime state");
@@ -224,7 +258,7 @@ void ArenaCombat::restore(const ArenaCombatState& next) {
             && next.flight.interior.sweep(shot.position,shot.position,{},ArenaContactMode::enter))
             throw std::invalid_argument("active arena shot embedded in interior");
     }
-    flight_=replacement;state_=next;state_.flight=flight_.state();motions_=flight_.motions();
+    mechs_=std::move(mech_replacement);flight_=replacement;state_=next;state_.flight=flight_.state();motions_=flight_.motions();
 }
 void ArenaCombat::sync_boss_phase() {
     const auto phase=state_.boss_program->phase_at(state_.boss_health);
@@ -248,26 +282,57 @@ void ArenaCombat::tick_boss_program(const Point& boss) {
     auto target=state_.boss_target;if(!state_.health[target])target^=1;
     if(!state_.health[target])return;
     state_.boss_target=static_cast<std::uint8_t>(target^1);
-    runtime.locked_player=target;runtime.aim=state_.flight.pilots[target].position;
+    runtime.locked_player=target;runtime.aim=combat_target(state_.flight,mechs_,target);
     runtime.stage=ArenaBossStage::windup;state_.boss_delay=phase.windup;
 }
 void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
-    const std::array<bool,2>& firing,const TrigTables& trig,bool paused) {
+    const std::array<bool,2>& firing,const TrigTables& trig,bool paused,const std::array<std::uint32_t,2>& dock_targets) {
     if(paused) return;
     const auto previous=state_.flight;
     const auto boss_from=arena_boss_position(previous.terrain,state_.boss_program,previous.ticks);
     const bool moving=state_.boss_program && state_.boss_program->patrol;
     const bool terrain=!previous.terrain.flat();
-    flight_.tick(controls,trig);state_.flight=flight_.state();
+    std::vector<DockPoint> prior_bodies;
+    auto flight_controls=controls;
+    if(mechs_) {
+        prior_bodies=mechs_->world().body_positions();auto free=state_.flight;
+        for(unsigned p=0;p<2;++p) {
+            flight_controls[p].transform=false;
+            if(mechs_->world().ownership().cores[p].body || !controls[p].connected)free.pilots[p].active=false;
+        }
+        flight_.restore(free);
+    }
+    flight_.tick(flight_controls,trig);state_.flight=flight_.state();
+    auto motions=flight_.motions();
+    if(mechs_) {
+        mechs_->tick(controls,{state_.flight.pilots[0].position,state_.flight.pilots[1].position},dock_targets,trig);
+        const auto& world=mechs_->world();
+        for(unsigned p=0;p<2;++p) {
+            auto& pilot=state_.flight.pilots[p];const auto body=world.ownership().cores[p].body;
+            pilot.active=state_.health[p]!=0;pilot.position=world.cores()[p];
+            if(body) {
+                const auto i=std::find_if(world.sites().begin(),world.sites().end(),[&](const auto& site){return site.body.id==body;})-world.sites().begin();
+                const auto& drive=mechs_->drives()[i];pilot.yaw=drive.yaw;pilot.pitch=drive.pitch;pilot.bank=0;
+            }
+            // A socket/core pose is still an Arwing pose; mech drive speed is
+            // stored separately and never disguised as a legacy folding walker.
+            if(pilot.position!=motions[p].position || body) {
+                motions[p]={};motions[p].position=pilot.position;motions[p].path[0]=pilot.position;motions[p].path_size=1;
+            }
+        }
+        sync_mechs();flight_.restore(state_.flight);
+    }
     const auto boss=arena_boss_position(state_.flight.terrain,state_.boss_program,state_.flight.ticks);
     Point boss_velocity{};
     for(unsigned axis=0;axis<3;++axis)boss_velocity[axis]=boss[axis]-boss_from[axis];
-    auto motions=flight_.motions();
     if(state_.clear_tick || state_.lost) {motions_=motions;return;}
     for(unsigned p=0;p<2;++p) {
         if(state_.invulnerability[p]) --state_.invulnerability[p];
         if(state_.fire_delay[p]) --state_.fire_delay[p];
         if(state_.respawn[p] && --state_.respawn[p]==0) {
+            auto spawn=Point{p?192*unit:-192*unit,-256*unit,-1400*unit};
+            spawn[1]+=state_.flight.terrain.surface_y(spawn[0],spawn[2]);
+            if(mechs_ && !mechs_->revive_core(p,spawn)){state_.respawn[p]=1;continue;}
             auto& pilot=state_.flight.pilots[p];const auto ship=pilot.ship;pilot=AllRangePilot{};
             pilot.ship=ship;pilot.speed=handling(ship).cruise*unit;
             pilot.position={p?192*unit:-192*unit,-256*unit,-1400*unit};
@@ -303,7 +368,7 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
         if(state_.health[target]) {
             const bool second_phase=state_.boss_health<=120;
             for(int spread=second_phase?-1:0;spread<=(second_phase?1:0);++spread) {
-                auto point=state_.flight.pilots[target].position;point[0]+=spread*128*unit;
+                auto point=combat_target(state_.flight,mechs_,target);point[0]+=spread*128*unit;
                 spawn({boss,aim(boss,point,40),60,2});
             }
             state_.boss_delay=second_phase?12:20;
@@ -322,10 +387,37 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
         const auto ground=terrain?state_.flight.terrain.shot_contact(from,shot.position):std::nullopt;
         const auto wall=state_.flight.interior.solids.empty()?std::nullopt:
             state_.flight.interior.sweep(from,shot.position);
+        std::optional<ArenaSolidContact> hull;
+        unsigned hull_index=0;
+        if(mechs_) {
+            const auto& world=mechs_->world();
+            for(unsigned i=0;i<world.sites().size();++i) {
+                const auto& site=world.sites()[i];ArenaSolid box;box.id=1;
+                Point relative_from{},relative_to{};
+                for(unsigned a=0;a<3;++a) {
+                    box.minimum[a]=-site.half_extent[a];box.maximum[a]=site.half_extent[a];
+                    relative_from[a]=from[a]-prior_bodies[i][a];relative_to[a]=shot.position[a]-world.body_positions()[i][a];
+                }
+                // Far-away valid saved shots need not enter the bounded local
+                // query. This also rejects most hulls before the exact sweep.
+                bool outside=false;
+                for(unsigned a=0;a<3;++a)outside|=(relative_from[a]<box.minimum[a]*unit && relative_to[a]<box.minimum[a]*unit)
+                    || (relative_from[a]>box.maximum[a]*unit && relative_to[a]>box.maximum[a]*unit);
+                if(outside)continue;
+                const auto contact=ArenaInterior{{box}}.sweep(relative_from,relative_to);
+                if(contact && (!hull || contact->numerator*hull->denominator<hull->numerator*contact->denominator)) {hull=contact;hull_index=i;}
+            }
+        }
         std::int64_t stop_n=1,stop_d=1;
         if(ground) {shot.position=ground->position;stop_n=ground->numerator;stop_d=ground->denominator;}
         if(wall && (!ground || wall->numerator*stop_d<=stop_n*wall->denominator)) {
             shot.position=wall->position;stop_n=wall->numerator;stop_d=wall->denominator;
+        }
+        bool hit_hull=hull && hull->numerator*stop_d<stop_n*hull->denominator;
+        if(hull && hull->numerator*stop_d==stop_n*hull->denominator && !ground && !wall)hit_hull=true;
+        if(hit_hull) {
+            stop_n=hull->numerator;stop_d=hull->denominator;
+            for(unsigned a=0;a<3;++a)shot.position[a]=from[a]+static_cast<int>(std::int64_t{shot.velocity[a]}*stop_n/stop_d);
         }
         // Terrain plane fractions share a factor of at least 256. Reduce
         // before combining them with Q8 path lengths in moving-body queries.
@@ -365,6 +457,7 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
                 if(at<nearest && touches(relative_from,relative_to,center,part.radius)) {nearest=at;hit_part=static_cast<int>(i);}
             }
         }
+        bool hit_core=false;
         if(hit_part>=0) {
             const auto damage=std::min<unsigned>(shot.lock_target?30:10,state_.weak_point_health[hit_part]);
             state_.weak_point_health[hit_part]-=static_cast<std::uint16_t>(damage);
@@ -396,8 +489,12 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
                 const bool hit=state_.flight.interior.solids.empty()?touches(relative_from,relative_to,{0,0,0},24):
                     touches_motion(from,shot.velocity,previous.pilots[p].active?previous.pilots[p].position:
                         state_.flight.pilots[p].position,motions[p],stop_n,stop_d);
-                if(hit) {hurt(p,12);shot.life=0;break;}
+                if(hit) {hurt(p,12);shot.life=0;hit_core=true;break;}
             }
+        }
+        if(hit_hull && !hit_core && !hit_boss && hit_part<0) {
+            if(shot.owner==2)mechs_->damage_body(mechs_->world().sites()[hull_index].body.id,12);
+            shot.life=0;
         }
         if(ground || wall)shot.life=0;
         for(auto& coordinate:shot.position) if(coordinate<-16384*unit || coordinate>16384*unit) {
@@ -432,6 +529,6 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     for(auto& shot:state_.shots)if(!shot.life)shot.lock_target=0;
     for(unsigned p=0;p<2;++p)if(state_.clear_tick || state_.lost || !state_.health[p] || !lock_available(state_,state_.locks[p].target))state_.locks[p]={};
     if(state_.boss_program)sync_boss_phase();
-    flight_.restore(state_.flight);motions_=motions;
+    sync_mechs();flight_.restore(state_.flight);motions_=motions;
 }
 } // namespace starfox::simulation

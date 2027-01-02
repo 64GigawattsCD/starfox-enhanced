@@ -32,7 +32,7 @@ struct Options {
     unsigned touch_players{};
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
-    bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, shield_sentry{}, sample_capture{};
+    bool mechs{},hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, shield_sentry{}, sample_capture{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -44,7 +44,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear --lock-on] [--pulse-sentry | --patrol-sentry | --shield-sentry] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear --lock-on] [--pulse-sentry | --patrol-sentry | --shield-sentry] [--interior-room | --mechs] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--p1-ship balanced|interceptor|sentinel --p2-ship balanced|interceptor|sentinel] [--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -55,6 +55,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--gpu") options.gpu=true;
         else if (option=="--lock-on") options.lock_on=true;
         else if (option=="--terrain-hills") options.terrain=true;
+        else if (option=="--mechs") options.mechs=true;
         else if (option=="--interior-room") options.interior_room=true;
         else if (option=="--shield-sentry") options.shield_sentry=true;
         else if (option=="--patrol-sentry") options.patrol_sentry=true;
@@ -92,6 +93,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("loaded arena sessions cannot record or run automatic retry checks");
     if(options.terrain && !options.load.empty())
         throw std::invalid_argument("terrain-hills starts a fresh arena; terrain saves carry their own grid");
+    if(options.mechs && (!options.boss || options.terrain || options.interior_room || !options.load.empty()))
+        throw std::invalid_argument("mechs requires a fresh flat boss session; saves own chassis layout");
     if(options.interior_room && (!options.boss || options.terrain || !options.load.empty()))
         throw std::invalid_argument("interior-room requires a fresh flat --boss session; saved interiors load their own layout");
     if((options.pulse_sentry || options.patrol_sentry || options.shield_sentry) && (!options.boss || !options.load.empty() || (unsigned(options.pulse_sentry)+unsigned(options.patrol_sentry)+unsigned(options.shield_sentry)>1)))
@@ -223,6 +226,7 @@ std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation
         word(0x4c4f434b);for(const auto& lock:combat->locks){word(lock.target);word(lock.charge);}
         for(const auto& shot:combat->shots)word(shot.lock_target);
     }
+    if(combat && combat->mechs) {word(0x4d454348);for(auto byte:simulation::encode_arena_save(*combat,0))word(byte);}
     return hash;
 }
 }
@@ -250,8 +254,15 @@ int run_all_range_desktop(int argc,char** argv) try {
     }
     simulation::AllRangeFlight flight{2,{},terrain,{},options.ships};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
+    std::vector<simulation::DockSite> mech_sites;
+    if(options.mechs) {
+        simulation::DockSite site{{10,simulation::DockBodyKind::mech,100}};
+        site.position={-48,-104,-1400};site.half_extent={32,104,32};
+        site.socket_offset={0,-152,0};site.egress_offset={0,-224,0};mech_sites.push_back(site);
+        site.body.id=20;site.position[0]=48;mech_sites.push_back(site);
+    }
     simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{},
-        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt,options.ships,options.lock_on};
+        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt,options.ships,options.lock_on,mech_sites};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
@@ -271,6 +282,7 @@ int run_all_range_desktop(int argc,char** argv) try {
     if(current().pilots[0].ship!=simulation::ArenaShip::balanced || current().pilots[1].ship!=simulation::ArenaShip::balanced)
         replay_identity+="_SHIPS_V1_"+std::to_string(static_cast<unsigned>(current().pilots[0].ship))+"_"+std::to_string(static_cast<unsigned>(current().pilots[1].ship));
     if(options.boss && combat.state().lock_on)replay_identity+="_LOCK_V1";
+    if(options.boss && combat.state().mechs)replay_identity+="_MECHS_V1";
     input::CoopReplay replay;
     if(!options.replay.empty()) {
         replay=input::load_coop_replay(options.replay,replay_identity,manifest);
@@ -356,7 +368,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             else paused=!paused;
         }
         if(retry_requested) {
-            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program,{combat.state().flight.pilots[0].ship,combat.state().flight.pilots[1].ship},combat.state().lock_on};clock.reset();paused=false;
+            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program,{combat.state().flight.pilots[0].ship,combat.state().flight.pilots[1].ship},combat.state().lock_on,combat.state().mechs?combat.state().mechs->sites:std::vector<simulation::DockSite>{}};clock.reset();paused=false;
             downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }
@@ -386,7 +398,22 @@ int run_all_range_desktop(int argc,char** argv) try {
                 const std::array controls{input::all_range_controls(held[0]),input::all_range_controls(held[1])};
                 if(options.boss) {
                     const auto before=combat.state().health;
-                    combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig);
+                    std::array<std::uint32_t,2> targets{};
+                    if(combat.state().mechs) {
+                        const auto& saved=*combat.state().mechs;
+                        simulation::DockableMechs mechs{simulation::DockableWorld(saved.sites,current().interior,saved.spawn),current().terrain};
+                        mechs.load_state(saved.controller);const auto& world=mechs.world();
+                        for(unsigned p=0;p<2;++p)if(controls[p].transform && !world.ownership().cores[p].body) {
+                            std::int64_t nearest=std::int64_t{160*256}*(160*256);
+                            for(unsigned i=0;i<world.sites().size();++i) {
+                                const auto& site=world.sites()[i];if(!world.ownership().bodies[i].health)continue;
+                                std::int64_t distance=0;
+                                for(unsigned a=0;a<3;++a){const auto delta=std::int64_t{world.cores()[p][a]}-world.body_positions()[i][a]-site.socket_offset[a]*256;distance+=delta*delta;}
+                                if(distance<nearest){nearest=distance;targets[p]=site.body.id;}
+                            }
+                        }
+                    }
+                    combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig,false,targets);
                     for(unsigned p=0;p<2;++p) {
                         const bool down=before[p] && !combat.state().health[p];
                         const bool rejoined=!before[p] && combat.state().health[p];
@@ -464,6 +491,13 @@ int run_all_range_desktop(int argc,char** argv) try {
         <<" hp1="<<combat.state().health[0]<<" hp2="<<combat.state().health[1]<<'\n';
     if(options.boss) std::cout<<"arena_lifecycle_summary downs="<<downs[0]<<','<<downs[1]
         <<" respawns="<<respawns[0]<<','<<respawns[1]<<" retries="<<retries<<'\n';
+    if(options.boss && combat.state().mechs) {
+        const auto& saved=*combat.state().mechs;
+        simulation::DockableMechs mechs{simulation::DockableWorld(saved.sites,current().interior,saved.spawn),current().terrain};mechs.load_state(saved.controller);
+        const auto& world=mechs.world();std::cout<<"arena_mechs occupancy="<<world.ownership().cores[0].body<<','<<world.ownership().cores[1].body;
+        for(unsigned i=0;i<world.sites().size();++i)std::cout<<" body"<<world.sites()[i].body.id<<'='<<world.ownership().bodies[i].health<<','<<world.body_positions()[i][0]<<','<<world.body_positions()[i][1]<<','<<world.body_positions()[i][2];
+        std::cout<<'\n';
+    }
     if(options.require_clear && (!combat.state().clear_tick || !combat.state().damage_dealt[0] || !combat.state().damage_dealt[1])) return 1;
     for(unsigned p=0;p<2;++p) if((options.require_respawn&(1U<<p)) && !respawns[p]) return 1;
     if(options.retry_on_clear && retries!=1) return 1;

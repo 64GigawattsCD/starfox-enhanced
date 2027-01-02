@@ -1570,3 +1570,22 @@ with exact software/GPU, four-rate, checkpoint and retry comparisons. Version-5
 saves retain definitions and attack state; unprogrammed saves and the old room
 remain byte-identical. Mission/pack/editor boss records are still pending.
 This advances authored boss behavior, not full boss variety or the Corneria slice.
+
+
+Dockable mechs now use the existing arena combat path as an opt-in layout,
+with persistent chassis poses, separate core/hull damage, checked ejection,
+normal core reserves/respawn, and arena save version 10. Source-only baseline
+passes all 33 suites in `mech-combat-tests.log`; the new two-player test clears
+the existing sentry and verifies resumed combat and independent chassis damage.
+The desktop `--arena ASSETS.BIN --boss --mechs` entry uses the shared scene and
+input path. See [dockable combat integration](DOCKABLE-VEHICLES-DESIGN.md#existing-arena-combat-and-desktop-integration)
+for the contract and remaining production/campaign/mobile gates.
+
+The final hidden desktop batch (`mech-combat-framed/receipt.json`) clears the
+sentry at tick 58 with 120 damage per pilot, core HP 100/100, chassis HP 88/100,
+and independent movement/ejection. Final state `216cc1b5b2262241` matches software,
+GPU, pause/stall timing, saved continuation and retry. Inspected shoulder-camera
+views preserve the boss sightline. The final bounded-query build resumes to
+identical save/image bytes (`mech-combat-bounds/receipt.json`); Original/EX
+120-frame hidden smoke checks pass. This does not close production campaign,
+art, interpolation, tank/submarine or mobile acceptance.
