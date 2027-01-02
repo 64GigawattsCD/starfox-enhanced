@@ -444,13 +444,21 @@ name through encounters and checkpoints. The Crew editor tab and seeded variants
 preserve those definitions. This does not add persistent crew damage or complete
 the full strategic campaign.
 
+`interception-checkpoints/receipt.json` now covers menu-level Continue at travel
+tick 2, retreat tick 1304 after natural no-fire team defeat, co-op victory tick 72,
+and home loss tick 500. Travel and retreat advance 20 ticks to byte-identical
+core references; victory and loss retain their exact frozen checkpoints. The
+asset-backed `starfox_interception_checkpoint_check` generates these fixtures
+through ordinary simulation inputs, and `tools/fork-interception-checkpoints.py`
+resumes each through the actual hidden, silent campaign menu. The probe build is
+recorded in `interception-checkpoint-probe-build.log`. This closes the lifecycle
+menu checkpoint gate without adding a physical-controller or mobile claim.
+
 1. Calibrate scenario difficulty through measured combat and human playtests;
    isolated encounter previews and budget reports are already available.
 2. Extend the shared-clock session to native-stage encounters; authored arena
    transitions, results and home loss are integrated.
-3. Extend menu-level checkpoint coverage to travel, retreat, victory and home-loss
-   continuation; core codec tests already cover these states.
-4. Author and playtest interception choices, encounter duration, damage budgets,
+3. Author and playtest interception choices, encounter duration, damage budgets,
    controller ownership and multiplayer recovery. Then cover desktop/mobile UI.
 
 The broader roadmap item remains open until those authored campaign paths and

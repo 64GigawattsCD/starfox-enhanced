@@ -674,6 +674,8 @@ if(STARFOX_BUILD_TOOLS)
     target_link_libraries(starfox_ex_coop_check PRIVATE starfox_core)
     add_executable(starfox_campaign_arena_check tools/check_campaign_arena.cpp)
     target_link_libraries(starfox_campaign_arena_check PRIVATE starfox_core)
+    add_executable(starfox_interception_checkpoint_check tools/check_interception_checkpoints.cpp)
+    target_link_libraries(starfox_interception_checkpoint_check PRIVATE starfox_core)
 
     add_executable(starfox_stage_preview src/app/stage_preview.cpp)
     target_link_libraries(starfox_stage_preview PRIVATE starfox_core)
