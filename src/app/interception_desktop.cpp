@@ -45,7 +45,8 @@ std::array<input::ButtonMask,2> keyboard() {
 }
 struct Surface {
     SDL_Window* window{};SDL_Renderer* renderer{};SDL_Texture* texture{};ArenaInput input;
-    bool initialized{},gpu_active{},gpu_fallback{};std::uint64_t gpu_views{};
+    bool initialized{},gpu_active{},gpu_fallback{},profile{},bounded{};std::uint64_t gpu_views{};
+    std::uint64_t gpu_prepare_submit_ns{},gpu_complete_readback_ns{},first_pair_submit_ns{},first_pair_readback_ns{};
 #if defined(STARFOX_SDL_GPU_EFFECTS)
     SDL_GPUDevice* device{};std::array<render::GpuScene,2> scenes;
 #endif
@@ -75,9 +76,21 @@ struct Surface {
 #if defined(STARFOX_SDL_GPU_EFFECTS)
         if(gpu_active) {
             std::vector<render::GpuSceneDraw> draws;draws.reserve(view.draws.size());
-            for(const auto& draw:view.draws)draws.emplace_back(render::GpuModelDraw{draw.shape,draw.pose,{},false});
+            for(const auto& draw:view.draws) {
+                render::GpuModelDraw model{draw.shape,draw.pose,{},false};model.bounded_raster=bounded;
+                draws.emplace_back(model);
+            }
             auto& scene=scenes.at(pilot);
-            if(scene.render_resident(device,224,192,draws) && scene.readback(target,nullptr)){++gpu_views;return;}
+            const auto prepare_started=profile?SDL_GetTicksNS():0;
+            const bool submitted=scene.render_resident(device,224,192,draws);
+            const auto submitted_at=profile?SDL_GetTicksNS():0;
+            const bool downloaded=submitted && scene.readback(target,nullptr);
+            if(profile) {
+                const auto ended=SDL_GetTicksNS();
+                gpu_prepare_submit_ns+=submitted_at-prepare_started;gpu_complete_readback_ns+=ended-submitted_at;
+                if(gpu_views<2){first_pair_submit_ns+=submitted_at-prepare_started;first_pair_readback_ns+=ended-submitted_at;}
+            }
+            if(downloaded){++gpu_views;return;}
             const auto reason=scene.status();
             if(!gpu_fallback)throw std::runtime_error("interception GPU scene: "+reason);
             release_gpu();std::cout<<"interception_geometry=software fallback="<<reason<<'\n';
@@ -90,7 +103,7 @@ struct Surface {
 int run_interception_desktop(int argc,char** argv) try {
     if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP --capture-alpha 0..1000 --no-interpolation --gpu | --auto-gpu --stalls --pause-at-frame N --pause-frames N]");
     const auto assets=std::filesystem::u8path(argv[1]);std::filesystem::path save_path,load_path,capture,scenario_path,checkpoint_path;
-    bool hidden=false,verify=false,require_win=false,interpolate=true,stalls=false,sample_capture=false,gpu=false,auto_gpu=false,profile=false;
+    bool hidden=false,verify=false,require_win=false,interpolate=true,stalls=false,sample_capture=false,gpu=false,auto_gpu=false,profile=false,bounded=false;
     unsigned ticks=0,fps=60,capture_alpha=1000,pause_at=0,pause_frames=0;
     for(int i=2;i<argc;++i) {
         const std::string_view option=argv[i];
@@ -102,6 +115,7 @@ int run_interception_desktop(int argc,char** argv) try {
         else if(option=="--gpu")gpu=true;
         else if(option=="--auto-gpu")auto_gpu=true;
         else if(option=="--profile")profile=true;
+        else if(option=="--gpu-bounded")bounded=true;
         else {
             if(++i>=argc)throw std::invalid_argument("missing interception option value");
             if(option=="--ticks")ticks=number(argv[i],100000);
@@ -120,6 +134,7 @@ int run_interception_desktop(int argc,char** argv) try {
     if(verify){hidden=true;if(!ticks){ticks=2000;require_win=true;}}
     if(hidden && !ticks)throw std::invalid_argument("hidden interception run must be finite");
     if(gpu && auto_gpu)throw std::invalid_argument("choose required GPU or automatic fallback, not both");
+    if(bounded && !gpu && !auto_gpu)throw std::invalid_argument("gpu-bounded requires gpu or auto-gpu");
     if(sample_capture && (!ticks || capture.empty()))throw std::invalid_argument("capture-alpha requires a finite run and capture path");
     if(bool(pause_at)!=bool(pause_frames) || ((pause_at || stalls) && !ticks))throw std::invalid_argument("pause/stall checks require a finite run and both pause options");
     if((!save_path.empty() && std::filesystem::exists(save_path)) || (!capture.empty() && std::filesystem::exists(capture)))throw std::invalid_argument("choose fresh interception output files");
@@ -148,6 +163,7 @@ int run_interception_desktop(int argc,char** argv) try {
     Surface ui;const auto check=[](bool ok){if(!ok)throw std::runtime_error(SDL_GetError());};
     check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD)); // Prototype has no audio.
     ui.initialized=true;
+    ui.profile=profile;ui.bounded=bounded;
     if(gpu || auto_gpu)ui.start_gpu(auto_gpu);
     const auto window_title="Star Fox Enhanced - "+(scenario?scenario->encounters.title:std::string("Interception prototype"));
     ui.window=SDL_CreateWindow(window_title.c_str(),896,480,SDL_WINDOW_RESIZABLE|(hidden?SDL_WINDOW_HIDDEN:0));check(ui.window!=nullptr);
@@ -310,9 +326,11 @@ int run_interception_desktop(int argc,char** argv) try {
     std::uint64_t hash=0;for(unsigned i=0;i<8;++i)hash|=std::uint64_t(checkpoint[checkpoint.size()-8+i])<<(i*8);
     std::cout<<"interception_final ticks="<<game.strategy().ticks<<" won="<<game.strategy().won<<" lost="<<game.strategy().lost<<" home="<<game.strategy().home_health<<" clears="<<clears<<" state="<<std::hex<<hash<<std::dec<<" hidden="<<hidden<<'\n';
     std::cout<<std::dec<<"interception_presentation blended_frames="<<blended_frames<<" paused_frames="<<paused_frames<<" interpolation="<<interpolate<<'\n';
-    std::cout<<"interception_gpu views="<<ui.gpu_views<<" active="<<ui.gpu_active<<'\n';
+    std::cout<<"interception_gpu views="<<ui.gpu_views<<" active="<<ui.gpu_active<<" bounded="<<ui.bounded<<'\n';
     if(profile)std::cout<<"interception_profile frames="<<frames<<" loop_ns="<<profile_loop_ns<<" arena_frames="<<arena_frames
         <<" arena_render_ns="<<arena_render_ns<<" first_arena_render_ns="<<first_arena_render_ns<<" max_arena_render_ns="<<arena_render_max_ns<<'\n';
+    if(profile)std::cout<<"interception_gpu_profile prepare_submit_ns="<<ui.gpu_prepare_submit_ns<<" complete_readback_ns="<<ui.gpu_complete_readback_ns
+        <<" first_pair_submit_ns="<<ui.first_pair_submit_ns<<" first_pair_readback_ns="<<ui.first_pair_readback_ns<<'\n';
     return require_win && !game.strategy().won?1:0;
 } catch(const std::exception& error){std::cerr<<"Interception prototype: "<<error.what()<<'\n';return 1;}
 

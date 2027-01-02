@@ -52,6 +52,53 @@ existing renderer infrastructure. Preserve exact gameplay and software fallback.
 Reassess performance before enabling lighting presets by default. Phone/TV,
 other GPU backends, broader scenes and real-time input latency remain unmeasured.
 
+## Split GPU call costs
+
+The opt-in counters now separate the `render_resident` call (preparation and
+submission, including any driver/retirement waits) from `readback` (render
+completion wait, download, download wait and CPU unpacking). These are host-call
+durations, not GPU timestamp measurements or pure transfer bandwidth.
+
+The follow-up `interception-gpu-costs/receipt.json` reuses the same verified save
+and measures only GPU runs. After excluding the first pair of views:
+
+| Requested cadence | Prepare/submit per two-view frame | Complete/readback per two-view frame |
+|---|---:|---:|
+| 60 | 118.36 ms | 70.59 ms |
+| 120 | 85.55 ms | 59.14 ms |
+
+Both phases contribute substantially; reducing readback alone would leave a large
+cost in the preparation/submission call. Both runs retain the exact historical
+tick-420 save. The bounded-raster experiment reuses the renderer's existing model
+screen-bound optimization. Software and the default GPU path remain unchanged.
+
+The follow-up `interception-bounded-profile/receipt.json` retains the same final
+save at both cadences:
+
+| Requested cadence | Measured loop frames/s | Prepare/submit after first pair | Complete/readback after first pair | Arena mean after first frame |
+|---|---:|---:|---:|---:|
+| 60 | 5.55 | 70.78 ms | 37.03 ms | 109.01 ms |
+| 120 | 6.66 | 66.63 ms | 46.16 ms | 114.52 ms |
+
+These short runs improve on the immediately preceding unbounded samples, but
+remain much slower than the software fixture and show substantial variability.
+`--gpu-bounded` remains an explicit experimental option. Neither a default switch
+nor lighting enablement is justified. Preparation/submission still accounts for
+most of the measured call time; inspect the existing scene retirement/encoding/
+submission counters and resource preparation next, then reassess paired submission
+and resident composition. The complete/readback phase includes GPU execution
+waiting, so its entire duration must not be attributed to copying pixels.
+
+The full desktop build passes. `interception-bounded-parity/receipt.json` records
+seven successful checks: flight midpoint image/save parity, unavailable-driver
+fallback, required-GPU rejection, two boss clears, fresh-process continuation,
+and software/GPU comparisons of an authored sloped terrain/training-room/Pulse
+fixture. The inspected layout capture is byte-identical across renderers; its
+tick-40 state is `c4c5bd241ff2831a`. Full-route state remains
+`5c3f9f6948ec2462`. A bare `--gpu-bounded` without a GPU mode is rejected before
+asset loading. These checks establish the tested option's correctness, not
+performance acceptance across campaigns or hardware.
+
 ## Reproduction
 
 `--interception ... --profile` emits aggregate counters at exit. It is optional
@@ -66,3 +113,7 @@ python tools/fork-interception-profile.py --exe PATH_TO_EXE --assets LOCAL_ASSET
 The helper rejects a clip that leaves the arena, requires actual GPU views,
 compares every final save, and records failed or timed-out runs without treating
 them as successful performance measurements. No assets are copied.
+`--gpu-only-reference VERIFIED_FINAL.sfe` skips repeated software runs and checks
+the two GPU cases against that existing save. `--bounded` selects the experimental
+`--gpu-bounded` runtime flag for those GPU cases; the runtime requires either
+`--gpu` or `--auto-gpu` with that flag.

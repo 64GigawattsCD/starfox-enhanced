@@ -90,6 +90,11 @@ Direct3D 12/readback path slower than software on the local RTX 3070. Software
 therefore remains the default; GPU previews remain opt-in. `--profile` records
 render-loop and arena draw counters without changing simulation. Submission and
 readback need separate profiling before lighting is added to this path.
+The split counters now distinguish preparation/submission from completion/
+readback host-call time. `--gpu-bounded`, paired with a GPU mode, enables the
+existing model screen-bound raster optimization as an explicit experiment.
+Short samples improve over the unbounded GPU path but still trail software;
+the default renderer and editor preview settings are unchanged.
 
 `InterceptionSession` now joins the strategy core to the production two-player
 `ArenaCombat` simulation. Its bounded mission table owns terrain, interiors and
