@@ -194,3 +194,30 @@ window lifecycle and on-device campaign/settings/save round trips still need
 runtime acceptance. No generated speech audio or authored campaign pack is
 bundled by this update. Final scratch usage is 4.397 GiB including SDK34, below
 the approved temporary 5 GiB cap; C: has 34.00 GiB free.
+
+## Playable relay provisioned on both devices
+
+The tested Sentry Relay pack with six player briefings is now present in both
+version-25 libraries as `pack-ex-sentry-relay-revision-1.sfcp` (3,472 bytes,
+SHA-256 `c915d11a19e3ed04de6c89de7664cb69cd7998338329046fc150936308891328`).
+Both libraries were absent before provisioning, and both Star Fox processes
+were stopped. The pack was recompiled from its validated project and compared
+byte-for-byte before transfer, then verified after installation. Settings remain
+byte-identical. Original and EX remain library choices alongside Sentry Relay.
+The relay requires two players; it is the short tested encounter campaign, not
+completion of the full generated-campaign goal.
+
+`tools/fork-android-campaign-install.py` supports this initial empty-library
+provisioning only. It checks the device product and installed version, refuses a
+running game or nonempty library, stages verified bytes and uses Toybox's
+no-clobber file rename. Unique transfer files are removed afterward. It never
+launches the game or writes settings/checkpoints. The initial TV hard-link attempt
+was unsupported and left no installed pack or transfer files; the final rename
+receipt supersedes it. A repeat attempt against the populated TV library was
+rejected before mutation, as intended.
+
+Receipts: `android/tv-relay-install-25-final/receipt.json`,
+`android/phone-relay-install-25/receipt.json`, and the expected refusal in
+`android/tv-relay-existing-25/receipt.json`. On-device library/gameplay tests remain
+deferred; provisioning does not establish Android runtime acceptance or exercise
+the native document picker.
