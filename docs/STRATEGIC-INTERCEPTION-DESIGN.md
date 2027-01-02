@@ -64,7 +64,8 @@ Snapshots include the exact immutable scenario definition, current contact
 statuses/positions, fleet, clock, selection/engagement, home health, retreat and
 outcome. Restore checks scenario ownership, IDs, launch/status rules, home damage
 against impacted threats, terminal consistency and bounds before changing live
-state. This is an in-memory checkpoint contract, not a new serialized save format.
+state. The in-memory checkpoint contract is also encoded by the versioned
+`interception_save` codec described below.
 
 `starfox_fork_interception_tests` compiles the production simulation directly in
 the small baseline build. Tests cover travel/contact, delayed launches, concurrent
@@ -79,6 +80,30 @@ contact tick. Pausing freezes both clocks; failed restores preserve live state.
 The complete baseline is now 23 passing suites. No graphical or Android runtime
 integration is claimed by these tests.
 
+## Checkpoint encoding
+
+`encode_interception_save` / `decode_interception_save` use `SFEINTCP`, version 1,
+rules 1, the asset manifest and an explicit payload size. All integers are
+little-endian; signed coordinates use fixed-width two's-complement encoding.
+An eight-byte accidental-corruption checksum covers the header and payload.
+This is not authenticated storage. Total input is bounded to 1 MiB before parsing.
+
+The payload owns the strategic definition, sorted mission table and strategic
+state. Each mission's terrain/interior/program is carried by a length-delimited
+canonical initial arena save; live state in a definition block is rejected.
+An optional separate arena save carries the active encounter. Every nested arena
+block retains its existing version, manifest and validation rules and is bounded
+to 8192 bytes. Existing arena and native save encodings are unchanged.
+
+Decode rejects wrong version/rules/manifest, invalid lengths/counts/flags,
+truncation, trailing data, corrupt checksums and invalid session ownership before
+returning a replacement. Callers must still restore into the expected scenario,
+which rejects changed definitions. Tests round-trip initial, selected travel,
+combat, partial shields, retreat, victory and home-loss state; resumed simulation
+matches the uninterrupted run. All truncated prefixes, malformed counts/lengths,
+trailing payload and unsupported headers are covered. Runtime file persistence,
+save-slot controls and graphical continuation remain integration work.
+
 ## Remaining integration
 
 1. Add bounded scenario authoring and validated encounter references to packs.
@@ -86,8 +111,8 @@ integration is claimed by these tests.
 3. Connect the shared-clock arena session to the actual runtime/map UI. The
    simulation now routes real arena clear/defeat exactly once and freezes on home
    loss; native-stage encounters and graphical transitions remain pending.
-4. Serialize scenario-owned strategy and encounter state together; test mid-travel,
-   mid-fight, retreat, victory and home-loss continuation through the actual game.
+4. Connect the versioned combined checkpoint codec to runtime save slots and test
+   travel, combat, retreat, victory and home-loss continuation through the UI.
 5. Author and playtest interception choices, encounter duration, damage budgets,
    controller ownership and multiplayer recovery. Then cover desktop/mobile UI.
 

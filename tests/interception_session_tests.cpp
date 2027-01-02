@@ -1,9 +1,11 @@
 #include "starfox/simulation/interception_session.hpp"
+#include "starfox/simulation/interception_save.hpp"
 #include <cmath>
 #include <iostream>
 #include <numbers>
 #include <stdexcept>
 using namespace starfox::simulation;
+void check_interception_save(const InterceptionSessionState&);
 namespace {
 void check(bool value,const char* message) {if(!value)throw std::runtime_error(message);}
 template<class F> void rejects(F call) {bool caught=false;try{call();}catch(const std::exception&){caught=true;}check(caught,"invalid session accepted");}
@@ -37,14 +39,18 @@ std::array<AllRangeControls,2> controls(const InterceptionSession& session) {
 int main() try {
     const auto trig=trig_fixture();const auto definition=scenario();
     std::vector<InterceptionMission> missions{{11,{},{},std::nullopt},{12,{},{},shield_sentry_program()}};
-    InterceptionSession game(definition,missions);game.tick({}, {},trig);check(game.select(1),"failed to select threat");
+    InterceptionSession game(definition,missions);
+    check(decode_interception_save(encode_interception_save(game.snapshot(),1234),1234)==game.snapshot(),"initial strategy save lost pending threats");
+    game.tick({}, {},trig);check(game.select(1),"failed to select threat");
+    check(decode_interception_save(encode_interception_save(game.snapshot(),1234),1234)==game.snapshot(),"travel save lost selection");
     while(!game.arena())game.tick({}, {},trig);
     check(game.arena()->state().flight.ticks==0,"contact consumed an extra combat tick");
     for(unsigned i=0;i<20;++i)game.tick(controls(game),{true,true},trig);
     const auto snapshot=game.snapshot();
     for(unsigned i=0;i<50;++i)game.tick({}, {},trig,true);
     check(game.snapshot()==snapshot,"pause advanced one of the clocks");
-    InterceptionSession resumed(definition,missions);resumed.restore(snapshot);
+    check_interception_save(snapshot);
+    InterceptionSession resumed(definition,missions);resumed.restore(decode_interception_save(encode_interception_save(snapshot,1234),1234));
     unsigned clears=0;bool pressure_seen=false,second_seen=false;
     for(unsigned i=0;i<2000 && !game.strategy().won;++i) {
         if(!game.arena() && game.strategy().ticks>=60) {game.select(3);resumed.select(3);}
@@ -55,7 +61,8 @@ int main() try {
         if(game.arena() && game.arena()->state().boss_program) {
             second_seen=true;
             if(game.arena()->state().flight.ticks==45) {
-                const auto partial=game.snapshot();InterceptionSession restored(definition,missions);restored.restore(partial);
+                const auto partial=game.snapshot();check_interception_save(partial);
+                InterceptionSession restored(definition,missions);restored.restore(decode_interception_save(encode_interception_save(partial,1234),1234));
                 check(restored.snapshot()==partial,"shield encounter checkpoint lost parts/program");
             }
         }
@@ -65,6 +72,7 @@ int main() try {
         }
     }
     check(game.strategy().won && clears==2 && pressure_seen && second_seen,"strategic multi-encounter route did not win");
+    check(decode_interception_save(encode_interception_save(game.snapshot(),1234),1234)==game.snapshot(),"victory save lost outcome");
     check(!game.tick({}, {},trig),"terminal victory emitted another event");
 
     auto fatal=definition;fatal.home_health=20;
@@ -73,7 +81,7 @@ int main() try {
     for(unsigned i=0;i<50 && !event;++i)event=loss.tick({}, {},trig);
     check(event && event->outcome==InterceptionOutcome::home_lost && loss.arena(),"home loss did not abort active combat");
     const auto frozen=loss.snapshot();check(!loss.tick({}, {},trig) && loss.snapshot()==frozen,"loss advanced or emitted twice");
-    InterceptionSession lost_copy(fatal,missions);lost_copy.restore(frozen);check(lost_copy.snapshot()==frozen,"loss checkpoint failed");
+    InterceptionSession lost_copy(fatal,missions);lost_copy.restore(decode_interception_save(encode_interception_save(frozen,1234),1234));check(lost_copy.snapshot()==frozen,"loss checkpoint failed");
 
     auto simultaneous=fatal;simultaneous.threats[1].start={0,6};simultaneous.threats[1].speed=2;
     InterceptionSession arrival_loss(simultaneous,missions);arrival_loss.tick({}, {},trig);arrival_loss.select(1);
@@ -100,7 +108,7 @@ int main() try {
         <<" reserves="<<unsigned(defeat.arena()->state().reserves[0])<<','<<unsigned(defeat.arena()->state().reserves[1])<<'\n';
     check(event && event->outcome==InterceptionOutcome::defeated && !defeat.arena() && defeat.strategy().retreat_ticks==30,
         "natural team defeat did not return to strategy with cooldown");
-    InterceptionSession defeated_copy(single,missions);defeated_copy.restore(defeat.snapshot());
+    InterceptionSession defeated_copy(single,missions);defeated_copy.restore(decode_interception_save(encode_interception_save(defeat.snapshot(),1234),1234));
     check(defeated_copy.snapshot()==defeat.snapshot(),"retreat checkpoint failed");
 
     const auto before=resumed.snapshot();auto corrupt=snapshot;corrupt.missions[0].id=99;

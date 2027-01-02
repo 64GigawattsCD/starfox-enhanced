@@ -191,7 +191,8 @@ acceptance remains pending.
   concurrent home impacts during encounters, retreat and scenario-owned snapshots.
   The session adapter now drives real two-player arena encounters with shared
   time pressure, clear/defeat routing and complete in-memory snapshots.
-  Pack authoring, map UI, runtime routing and serialized saves remain open;
+  A versioned combined checkpoint codec now preserves strategy and combat;
+  pack authoring, map UI, runtime routing and save-slot integration remain open;
   this is not yet a playable mode.
 
 
