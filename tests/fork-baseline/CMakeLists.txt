@@ -176,3 +176,8 @@ add_executable(starfox_fork_interception_session_tests
 target_include_directories(starfox_fork_interception_session_tests PRIVATE "${STARFOX_ROOT}/include")
 target_compile_features(starfox_fork_interception_session_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_interception_session_tests COMMAND starfox_fork_interception_session_tests)
+
+add_executable(starfox_fork_flight_gates_tests "${STARFOX_ROOT}/tests/flight_gates_tests.cpp")
+target_include_directories(starfox_fork_flight_gates_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_flight_gates_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_flight_gates_tests COMMAND starfox_fork_flight_gates_tests)

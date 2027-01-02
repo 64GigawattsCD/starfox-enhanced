@@ -1,0 +1,42 @@
+#include "starfox/simulation/flight_gates.hpp"
+#include <iostream>
+using namespace starfox::simulation;
+void check(bool okay){if(!okay)throw std::runtime_error("Flight gate check failed");}
+template<class F>void rejects(F f){bool rejected=false;try{f();}catch(const std::invalid_argument&){rejected=true;}check(rejected);}
+int main() try {
+    std::vector<FlightGate> gates;for(unsigned i=1;i<=7;++i)gates.push_back({i*100,0,0,10,10});
+    OrderedFlightGates team{gates};
+    std::array<GatePilot,2> pilots{{{0,0,true,1},{0,0,true,1}}};team.advance(0,pilots);
+    for(unsigned i=1;i<=7;++i)team.advance(i*100,pilots);
+    check(team.complete() && team.alternate_route(true) && !team.alternate_route(false));
+    for(unsigned i=0;i<7;++i)check(team.state().cleared_by[i]==3);
+    auto complete=team.state();team.advance(700,pilots);check(team.state()==complete);
+    OrderedFlightGates split{gates};split.advance(0,pilots);split.advance(300,pilots);auto resumed=split;
+    split.advance(700,pilots);resumed.advance(700,pilots);check(split.state()==resumed.state() && split.state()==team.state());
+    OrderedFlightGates solo{gates};pilots[1].active=false;solo.advance(0,pilots);solo.advance(700,pilots);check(solo.complete() && solo.state().cleared_by[6]==1);
+    OrderedFlightGates second{gates};pilots[0].active=false;pilots[1].active=true;second.advance(0,pilots);second.advance(700,pilots);check(second.complete() && second.state().cleared_by[0]==2);
+    OrderedFlightGates miss{gates};pilots[0]={100,0,true,1};pilots[1]={100,0,true,1};miss.advance(0,pilots);miss.advance(100,pilots);check(miss.state().failed && !miss.complete());
+    pilots[0].x=0;pilots[1].x=0;miss.advance(700,pilots);check(miss.state().failed && !miss.alternate_route(true));
+    OrderedFlightGates sweep{{{50,0,0,1,1}}};pilots[0]={-100,0,true,1};pilots[1].active=false;sweep.advance(0,pilots);pilots[0].x=100;sweep.advance(100,pilots);check(sweep.complete());
+    OrderedFlightGates respawn{{{50,0,0,10,10}}};pilots[0]={0,0,true,1};respawn.advance(0,pilots);pilots[0].incarnation=2;respawn.advance(100,pilots);check(respawn.state().failed);
+    for(int x:{-11,-10,10,11}) {
+        OrderedFlightGates edge{{{50,0,0,10,10}}};pilots[0]={x,0,true,1};edge.advance(0,pilots);edge.advance(100,pilots);check(edge.complete()==(x>=-10 && x<=10));
+    }
+    OrderedFlightGates alternating{gates};pilots={{{0,0,true,1},{100,0,true,1}}};alternating.advance(0,pilots);
+    for(unsigned i=1;i<=7;++i) {
+        const unsigned owner=(i-1)%2;pilots[owner].x=0;pilots[1-owner].x=100;alternating.advance(i*100,pilots);
+        check(alternating.state().cleared_by[i-1]==(1U<<owner));
+    }
+    check(alternating.complete());
+    OrderedFlightGates fractional{{{1,0,0,1,1}}};pilots={{{0,0,true,1},{0,0,false,1}}};fractional.advance(0,pilots);pilots[0].x=4;fractional.advance(3,pilots);check(fractional.state().failed);
+    OrderedFlightGates wide{{{1U<<23,0,0,1,1}}};pilots[0].x=-65536;wide.advance(0,pilots);pilots[0].x=65536;wide.advance(1U<<24,pilots);check(wide.complete());
+    OrderedFlightGates vertical{{{50,0,0,10,10}}};pilots[0]={0,11,true,1};vertical.advance(0,pilots);vertical.advance(100,pilots);check(vertical.state().failed);
+    OrderedFlightGates appeared{{{50,0,0,10,10}}};pilots[0]={0,0,false,1};appeared.advance(0,pilots);pilots[0].active=true;appeared.advance(100,pilots);check(appeared.state().failed);
+    OrderedFlightGates late{gates};late.advance(100,pilots);check(late.state().failed);
+    const auto before=team.state();rejects([&]{team.advance(699,pilots);});check(team.state()==before);
+    pilots[0].x=65537;rejects([&]{team.advance(800,pilots);});check(team.state()==before);
+    rejects([]{OrderedFlightGates bad{{}};});rejects([]{OrderedFlightGates bad{{{100,0,0,0,10}}};});
+    rejects([]{OrderedFlightGates bad{{{100,0,0,10,10},{100,0,0,10,10}}};});
+    std::cout<<"Ordered flight gates: team ownership, rescue conjunction, swept edges, missed gates, discontinuity and state-copy continuation passed\n";
+    return 0;
+} catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

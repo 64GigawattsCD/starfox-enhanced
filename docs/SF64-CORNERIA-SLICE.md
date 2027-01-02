@@ -1,0 +1,64 @@
+# SF64 Corneria demake slice
+
+## Reference and acceptance scope
+
+Nintendo's [Star Fox 64 3D Corneria guide](https://www.guiasnintendo.com/0a_NINTENDO_3DS/star_fox_64_3d/star_fox_64_3d_sp/corneria.html)
+identifies the normal Granga/Meteo exit and the alternate Attack Carrier/Sector Y
+exit. The alternate requires rescuing Falco and passing seven lake arches before
+the waterfall. Granga is an all-range ground robot with vulnerable legs/back;
+the carrier has three destructible openings before its final body attack.
+This reference was checked on 2027-01-02. It supplies behavioral targets, not an
+already implemented stage or an imported content pack.
+
+The fork's existing native city rendering, authored encounters, routes,
+all-range movement, multipart bosses and library are reusable foundations.
+Sentry Relay remains a different original campaign. Renaming it Corneria or
+using its button-selected route would not satisfy this slice.
+
+## Required implementation sequence
+
+| Requirement | Planned implementation | Acceptance evidence still required |
+| --- | --- | --- |
+| City and lake approach | Author a distinct native rail timeline and SNES-style scenery using the existing content tools | Complete playable approach, appropriate pacing and inspected captures |
+| Falco rescue | Named pursuer objective with a bounded rescue window and an explicit saved/failed latch | Success, missed deadline, partial clear and ally-loss cases; being alive alone must not count as rescue |
+| Seven arches | Ordered swept flight gates tied to source-tick rail distance and actual active pilot positions | Both pilots individually and cooperatively; every missed-arch case; no respawn/teleport credit |
+| Waterfall branch | Rescue latch AND all seven gates choose the alternate exit | Both conditions, each condition missing and neither condition; no button/debug substitute |
+| Normal boss | Ground robot encounter with leg damage, knockdown/back vulnerability and all-range movement | Both players can contribute; clear, defeat, retry, checkpoint and renderer parity |
+| Alternate boss | Three opening targets, then exposed body and charge behavior | Independent targets, ordered phase transition, two-player clear and checkpoint parity |
+| Campaign handoff | Separate Meteo and Sector Y destination nodes with isolated progression | Both complete exits, correct next mission and save/resume |
+| Presentation | Distinct low-poly scenery/boss bodies, readable objectives and opt-in briefings | Visual review and physical control/handling acceptance |
+
+The source tick must own every objective and branch decision. Presentation FPS,
+lighting and input-device reconnection must not alter the result. Preserve
+Original mode and keep this content in its own ID/revision pack.
+
+## Ordered gate component
+
+`include/starfox/simulation/flight_gates.hpp` adds the first deterministic
+component. It accepts 1-64 strictly ordered rectangular openings. Corneria will
+use seven; the reusable component is not limited to that stage. A source-tick
+advance supplies monotonic rail distance and two pilots' lateral positions,
+activity and incarnation IDs. At least one continuously active pilot must cross
+each opening. Pilots may alternate contributions; both are recorded if both fit.
+A missed gate permanently fails this attempt. An ally-rescue boolean is also
+required by the alternate-route predicate.
+
+Intersection uses bounded integer rational comparisons at the gate plane, so a
+large distance step cannot tunnel through an opening and division cannot round
+an outside position into it. Respawn or discontinuous relocation must change the
+pilot incarnation. Starting observation after the first gate fails rather than
+inventing a crossing. Invalid coordinates or regressing distance are rejected
+before modifying state. Initialization must occur before the first gate.
+
+`starfox_fork_flight_gates_tests` passes in `flight-gates-tests.log`: seven gates,
+P1/P2/both/alternating ownership, rescue conjunction, misses, exact boundaries,
+fractional intersections, maximal coordinate spans, absent/newly appearing pilots,
+incarnation changes, invalid input and copied-state continuation. This is the
+29th configured baseline suite; only the new targeted suite was run for this
+component addition.
+
+The component is not yet called by the game. Native coordinate/distance binding,
+rescue tracking, authored pack/editor records, gate geometry, HUD feedback and
+serialized checkpoint integration remain necessary. Copying the C++ object in
+a unit test is not proof of save-file restoration. No new playable Corneria
+pack or Android update is claimed here.

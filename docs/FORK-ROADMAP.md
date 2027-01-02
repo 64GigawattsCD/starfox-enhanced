@@ -184,6 +184,7 @@ acceptance remains pending.
   clears with two players in both desktop window backends and after checkpoint
   resume. The fixed sentry adapter does not close the full mechanics item.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
+  The [Corneria slice contract](SF64-CORNERIA-SLICE.md) now maps the rescue, seven-arch and two-boss requirements. A deterministic ordered flight-gate component passes targeted tests; native integration, content and full slice acceptance remain open.
 - [ ] Establish vehicle adapters for tank/underwater sections before committing the whole SF64 stage list.
 - [ ] Prototype strategic interception and time pressure as a separate SF2-inspired campaign mode.
   The [strategic interception foundation](STRATEGIC-INTERCEPTION-DESIGN.md) now
