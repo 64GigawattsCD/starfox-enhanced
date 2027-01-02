@@ -4,10 +4,37 @@ import struct
 import sys
 import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/campaign'))
-from interception_project import example,validate,encode
+from interception_project import example,validate,encode,pressure_report
 from project import ProjectError
 
 class InterceptionProjectTests(unittest.TestCase):
+    def test_pressure_deadlines_and_repeated_boss_costs(self):
+        source=example();before=copy.deepcopy(source);report=pressure_report(source)
+        self.assertEqual([r['arrival_tick'] for r in report['arrivals']],[500,600,1159])
+        self.assertEqual(report['no_interception_loss_tick'],1159)
+        self.assertEqual(report['minimum_damage_to_prevent'],11)
+        self.assertEqual(report['scheduled_boss_cost'],8)
+        self.assertEqual(source,before)
+        source['threats'].reverse();source['missions'].reverse();self.assertEqual(pressure_report(source),report)
+    def test_pressure_tick_boundaries_unknown_cost_and_unused(self):
+        source=example();source['threats']=[dict(id=1,mission='guard',start=[-3,2],launch_tick=0,speed=2,damage=99)]
+        report=pressure_report(source)
+        self.assertEqual(report['arrivals'][0]['arrival_tick'],2)
+        self.assertIsNone(report['no_interception_loss_tick']);self.assertEqual(report['no_interception_home_health'],1)
+        self.assertEqual(report['minimum_damage_to_prevent'],0);self.assertEqual(report['unused_encounters'],['shield'])
+        source['threats'][0].update(launch_tick=1,damage=100)
+        self.assertEqual(pressure_report(source)['no_interception_loss_tick'],2)
+        source['threats'][0].update(launch_tick=10,speed=64)
+        self.assertEqual(pressure_report(source)['no_interception_loss_tick'],10)
+        from arena_boss import pulse_sentry
+        program=pulse_sentry();program[0]['health']=361;source['missions'][0]['boss_program']=program
+        report=pressure_report(source);self.assertIsNone(report['scheduled_boss_cost'])
+        self.assertEqual(report['unpriced_encounters'],['guard']);self.assertEqual(report['known_boss_cost_subtotal'],0)
+    def test_pressure_simultaneous_impacts_and_future_launches(self):
+        source=example();source['threats']=[dict(id=i+1,mission='guard',start=[1,1],launch_tick=0 if i<2 else 1000000,speed=1,damage=50) for i in range(3)]
+        report=pressure_report(source);self.assertEqual(report['no_interception_loss_tick'],1)
+        self.assertEqual(report['no_interception_end_tick'],1);self.assertEqual(report['scheduled_damage'],150)
+        self.assertEqual(report['arrivals'][-1]['arrival_tick'],1000000)
     def test_canonical_order_and_source_isolation(self):
         source=example();before=copy.deepcopy(source);image=b'fixture base'
         packed=encode(source,image,42)

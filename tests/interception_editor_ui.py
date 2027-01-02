@@ -78,12 +78,20 @@ class ScenarioUiTests(unittest.TestCase):
     def test_preview_pending_cancel_and_active_guards(self):
         e=self.editor;e.settings['title'][0].set('Unapplied')
         with self.assertRaises(ProjectError):e.preview()
+
         e.refresh()
         with patch('tkinter.filedialog.askopenfilename',return_value=''),patch.object(e,'compile') as compile:
             e.preview();compile.assert_not_called()
         from unittest.mock import Mock
         e.preview_process=Mock();e.preview_process.poll.return_value=None
         with self.assertRaises(ProjectError):e.preview()
+
+    def test_pressure_report_readonly_and_pending_guard(self):
+        e=self.editor;before=copy.deepcopy(e.doc.source)
+        dialog,result=e.report();self.assertEqual(dialog.state(),'withdrawn')
+        self.assertEqual(result['scheduled_boss_cost'],8);self.assertEqual(e.doc.source,before)
+        dialog.destroy();e.settings['home_health'][0].set('50')
+        with self.assertRaises(ProjectError):e.report()
 
     def test_typed_terrain_store_invalid_and_undo(self):
         e=self.editor;before=copy.deepcopy(e.doc.source)

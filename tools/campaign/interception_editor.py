@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from interception_project import example,validate,encode,SHIP_CLASSES
+from interception_project import example,validate,encode,pressure_report,SHIP_CLASSES
 from project import require
 from arena_boss import pulse_sentry,patrol_sentry,shield_sentry
 
@@ -121,6 +121,7 @@ class Editor:
         for frame,label in [(settings,'Scenario'),(threats,'Threat schedule'),(missions,'Encounters')]:notebook.add(frame,text=label)
         self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius','p1_ship','p2_ship'],{'p1_ship':SHIP_CLASSES,'p2_ship':SHIP_CLASSES})
         ttk.Button(settings,text='Apply all form edits',command=lambda:self.safe(self.apply_settings)).pack(anchor='w',pady=8)
+        ttk.Button(settings,text='Pressure and boss estimates',command=lambda:self.safe(self.report)).pack(anchor='w')
         ttk.Label(settings,text='Two players share one fleet. Launch times are fixed ticks (20 per second).\nOther threats keep moving during a boss fight. Home health reaching zero ends the scenario.').pack(anchor='w')
         self.map=tk.Canvas(settings,width=380,height=220,background='#101a27',highlightthickness=0);self.map.pack(side='right',fill='both',expand=True)
         self.threat_list=ttk.Treeview(threats,columns=('mission','launch','speed','damage'),height=9,selectmode='browse')
@@ -235,6 +236,15 @@ class Editor:
     def reset_forms(self):
         from tkinter import messagebox
         if not self.pending or messagebox.askokcancel('Unapplied forms','Discard unapplied form edits?',parent=self.window):self.refresh()
+    def report(self):
+        import tkinter as tk
+        from tkinter.scrolledtext import ScrolledText
+        require(not self.pending,'report','apply or reset forms first')
+        result=pressure_report(self.doc.source)
+        dialog=tk.Toplevel(self.window);dialog.title('Scenario pressure and boss estimates');dialog.geometry('760x560')
+        text=ScrolledText(dialog,wrap='word');text.pack(fill='both',expand=True)
+        text.insert('1.0',json.dumps(result,indent=2));text.configure(state='disabled')
+        return dialog,result
     def undo(self):
         require(not self.pending,'undo','apply or reset forms first');self.doc.undo();self.refresh()
     def redo(self):

@@ -248,6 +248,28 @@ mixed-class authored pack through tick 200, with identical compiler output and
 unchanged source. The resulting map capture was inspected. This neutral-input
 preview is a smoke check, not an automated scenario-playability verdict.
 
+The Scenario tab's Pressure and boss estimates report is also available without
+assets using `python tools/campaign/interception_project.py SOURCE.json --report
+NEW_REPORT.json`. It lists each threat's no-interception arrival tick, scheduled
+home damage, the minimum damage that must be prevented to finish with health,
+and the no-input home-loss tick (or surviving end tick). Launches at ticks 0 and
+1 both first move on tick 1; later launches move on their launch tick. Arrival
+uses the maximum-axis distance and rounded-up travel duration. Potential arrivals
+after home loss remain listed so the whole authored schedule can be reviewed.
+
+Preset boss estimates reuse the existing pool values: Default 1, Pulse 3, Patrol
+5 and Shield 6. Each scheduled threat counts separately even when it reuses an
+encounter. Custom programs remain unpriced, making the total unknown while a
+known-cost subtotal is shown. Unused encounters are listed. These are authored
+estimates, excluding combat duration, retries, geometry and ship handling; they
+do not prove a feasible interception order or calibrated player difficulty.
+The read-only report requires applied forms and never changes source or packs.
+Seven project tests and ten hidden editor tests pass, including diagonal travel,
+launch boundaries, simultaneous impacts, future threats, repeated encounter costs
+and unknown custom pricing. `fleet-classes/pressure-receipt.json` compares the
+demo report with an actual neutral-input desktop run: home loss occurs at exactly
+tick 1159 as predicted, with no boss clears.
+
 Four asset-free document tests and seven hidden Tk workflow tests cover atomic
 edits, reference updates, undo/redo, custom/layout preservation, staged save and
 reopen, rejected edits and canceled selection changes, compiler parity and

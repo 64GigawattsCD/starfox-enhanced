@@ -88,15 +88,56 @@ def example():
         missions=[dict(id='guard'),dict(id='shield',boss_program=shield_sentry())])
 
 
+def pressure_report(source):
+    """No-interception deadlines and template estimates, not a playability solver."""
+    from boss_pools import sentry_pool
+    validate(source)
+    presets=sentry_pool([],0,patrol=True,shields=True)['variants']
+    costs={}
+    for mission in source['missions']:
+        match=next((v for v in presets if v['program']==mission.get('boss_program')),None)
+        costs[mission['id']]=match['cost'] if match else None
+    arrivals=[]
+    for threat in source['threats']:
+        distance=max(abs(a-b) for a,b in zip(threat['start'],source['home']))
+        travel=(distance+threat['speed']-1)//threat['speed']
+        tick=max(1,threat['launch_tick'])+travel-1
+        arrivals.append(dict(threat=threat['id'],mission=threat['mission'],arrival_tick=tick,
+                             damage=threat['damage'],estimated_boss_cost=costs[threat['mission']]))
+    arrivals.sort(key=lambda row:(row['arrival_tick'],row['threat']))
+    total=0;loss=None
+    for row in arrivals:
+        total+=row['damage']
+        if loss is None and total>=source['home_health']:loss=row['arrival_tick']
+    unpriced=sorted({row['mission'] for row in arrivals if row['estimated_boss_cost'] is None})
+    known=sum(row['estimated_boss_cost'] or 0 for row in arrivals)
+    return dict(scenario=source['id'],arrivals=arrivals,scheduled_damage=total,
+                minimum_damage_to_prevent=max(0,total-source['home_health']+1),
+                no_interception_loss_tick=loss,no_interception_end_tick=loss if loss is not None else arrivals[-1]['arrival_tick'],
+                no_interception_home_health=max(0,source['home_health']-total),
+                scheduled_boss_cost=known if not unpriced else None,known_boss_cost_subtotal=known,unpriced_encounters=unpriced,
+                unused_encounters=sorted(set(costs)-{row['mission'] for row in arrivals}),
+                scope='Arrival deadlines assume no interceptions and include threats scheduled after a possible home loss. '
+                      'Boss cost is per scheduled threat using existing preset estimates; custom programs are unpriced. '
+                      'Travel, geometry, ship handling, combat time and retries are not priced. This is not a playability guarantee.')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('project',type=Path,nargs='?');parser.add_argument('--bundle',type=Path)
     parser.add_argument('--output',type=Path);parser.add_argument('--example',type=Path,help='Write a new editable demo JSON without reading assets')
+    parser.add_argument('--report',type=Path,help='Write a fresh pressure/boss estimate JSON without reading assets')
     args=parser.parse_args()
     try:
         if args.example:
-            require(not args.project and not args.bundle and not args.output,'example','do not combine with compilation')
+            require(not args.project and not args.bundle and not args.output and not args.report,'example','do not combine with compilation or reporting')
             with args.example.open('x',encoding='utf-8') as stream:stream.write(json.dumps(example(),indent=2)+'\n')
+            return
+        if args.report:
+            require(args.project and not args.bundle and not args.output,'report','provide PROJECT --report NEW_JSON without compilation options')
+            require(args.project.stat().st_size<=1024*1024,'project','exceeds 1 MiB')
+            report=pressure_report(json.loads(args.project.read_text(encoding='utf-8')))
+            with args.report.open('x',encoding='utf-8') as stream:stream.write(json.dumps(report,indent=2)+'\n')
             return
         require(args.project and args.bundle and args.output,'compile','provide PROJECT --bundle LOCAL_BIN --output NEW_PACK')
         require(not args.output.exists(),'output','choose a new file');require(args.project.stat().st_size<=1024*1024,'project','exceeds 1 MiB')
