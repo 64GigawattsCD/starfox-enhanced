@@ -566,3 +566,24 @@ acceptance remain required. No new tank build is deployed by this milestone.
 Validation receipts: `ground-combat-tests.log` passes all 37 source suites;
 `ground-combat-compatibility.log` confirms the existing desktop mech fight save
 re-encodes byte-for-byte (4,212 bytes), alongside the mixed boss checks.
+
+
+### Mixed ground presentation history
+
+ArenaPresentation reconstructs the same controller selection as combat. Display
+poses now expose hull yaw, independent aim yaw and gun pitch. Stable attached
+cores use the displayed aim while remaining at the displayed socket. Wrapped
+angles use the short arc. Layout, occupancy, life-state and collision changes
+retain the existing conservative snap rules; presentation never writes back to
+simulation or saves. Tank height samples use the full footprint support query,
+including terrain peaks inside the footprint, rather than centre height alone.
+
+This history adapter is required before connecting tank geometry to ArenaScene.
+Tank art, the scene's shape dispatch, host controls and typed campaign pack
+integration remain pending; existing desktop/mobile binaries are unchanged.
+
+`ground-presentation-tests.log` passes all 37 source suites. The targeted receipt
+`ground-presentation-targeted.log` also passes independent midpoint aiming,
+60 presentation samples over a terrain peak, unchanged authoritative state and
+the 4,212-byte historical mech save roundtrip. These source checks do not replace
+rendered tank screenshots or device gameplay acceptance.

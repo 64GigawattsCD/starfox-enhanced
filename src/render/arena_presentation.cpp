@@ -35,9 +35,9 @@ std::optional<std::array<std::int32_t,3>> path_position(
     }
     return std::nullopt;
 }
-simulation::DockableMechs mech_controller(const simulation::ArenaCombatState& state) {
+simulation::ArenaGroundController mech_controller(const simulation::ArenaCombatState& state) {
     const auto& saved=*state.mechs;
-    simulation::DockableMechs result{simulation::DockableWorld(saved.sites,state.flight.interior,saved.spawn),state.flight.terrain};
+    simulation::ArenaGroundController result{simulation::DockableWorld(saved.sites,state.flight.interior,saved.spawn),state.flight.terrain};
     result.load_state(saved.controller);return result;
 }
 // Conservative swept envelopes include both endpoint poses, even if a neighbour
@@ -61,13 +61,15 @@ void sample_mechs(ArenaVisualState& result,const simulation::ArenaCombatState& n
         return static_cast<std::uint16_t>(a+std::lround(turn*result.alpha));};
     for(unsigned i=0;i<world.sites().size();++i) {
         const auto& site=world.sites()[i];const auto to=world.body_positions()[i];
-        ArenaMechPose pose{site.body.id,to,current.drives()[i].yaw};
+        ArenaMechPose pose{site.body.id,to,current.drive(i).hull_yaw,false,current.drive(i).aim_yaw,current.drive(i).pitch};
         if(previous && result.alpha<1) {
             const auto& old=previous->world();const auto from=old.body_positions()[i];
             bool safe=bool(old.ownership().bodies[i].health)==bool(world.ownership().bodies[i].health);
             for(unsigned p=0;p<2;++p)safe&=(old.ownership().cores[p].body==site.body.id)==(world.ownership().cores[p].body==site.body.id);
             auto point=to;for(unsigned a=0;a<3;++a){safe&=std::abs(to[a]-from[a])<=64*256;point[a]=blend(from[a],to[a]);}
-            point[1]=now.flight.terrain.surface_y(point[0],point[2])-site.half_extent[1]*256;
+            point[1]=(site.body.kind==simulation::DockBodyKind::tank
+                ?simulation::tank_support_y(now.flight.terrain,point,site.half_extent)
+                :now.flight.terrain.surface_y(point[0],point[2]))-site.half_extent[1]*256;
             const auto extent=q8(site.half_extent);
             safe&=!now.flight.interior.sweep(from,point,extent,simulation::ArenaContactMode::enter)
                 && !now.flight.interior.sweep(point,to,extent,simulation::ArenaContactMode::enter);
@@ -83,7 +85,8 @@ void sample_mechs(ArenaVisualState& result,const simulation::ArenaCombatState& n
                 for(unsigned j=0;j<world.sites().size();++j)if(j!=i)
                     safe&=!envelopes_overlap(old.cores()[p],core,core_extent,old.body_positions()[j],world.body_positions()[j],q8(world.sites()[j].half_extent));
             }
-            if(safe){pose.position=point;pose.yaw=yaw(previous->drives()[i].yaw,pose.yaw);pose.blended=true;}
+            if(safe){pose.position=point;pose.yaw=yaw(previous->drive(i).hull_yaw,pose.yaw);pose.aim_yaw=yaw(previous->drive(i).aim_yaw,pose.aim_yaw);
+                pose.gun_pitch=static_cast<std::int16_t>(blend(previous->drive(i).pitch,pose.gun_pitch));pose.blended=true;}
         }
         result.mechs.push_back(pose);
     }
@@ -98,7 +101,7 @@ void sample_mechs(ArenaVisualState& result,const simulation::ArenaCombatState& n
                 pose=now.flight.pilots[p];result.blend_pilot[p]=result.mechs[i].blended;
                 if(!result.mechs[i].blended)continue;
                 for(unsigned a=0;a<3;++a)pose.position[a]=result.mechs[i].position[a]+world.sites()[i].socket_offset[a]*256;
-                pose.yaw=result.mechs[i].yaw;pose.pitch=static_cast<std::int16_t>(blend(before->flight.pilots[p].pitch,pose.pitch));
+                pose.yaw=result.mechs[i].aim_yaw;pose.pitch=result.mechs[i].gun_pitch;
             }
         } else {
             bool safe=result.blend_pilot[p];

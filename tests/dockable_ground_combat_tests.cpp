@@ -1,5 +1,6 @@
 #include "starfox/simulation/arena_save.hpp"
 #include <cmath>
+#include "starfox/render/arena_presentation.hpp"
 #include <fstream>
 #include <iterator>
 #include <iostream>
@@ -52,7 +53,17 @@ int main(int argc,char** argv) {
     check(game.state().clear_tick && game.state().damage_dealt[0] && game.state().damage_dealt[1]);
     std::cout<<"mixed boss damage="<<game.state().damage_dealt[0]<<","<<game.state().damage_dealt[1]<<'\n';
     ArenaCombat steering;steering.restore(std::get<ArenaCombatState>(decode_arena_save(bytes,123,true)));
+    starfox::render::ArenaPresentation presentation;
+    presentation.observe(steering.state().flight,&steering.state());
     aim={};aim[1].yaw=1;steering.tick(input,{},trig,false,{},aim);
+    presentation.observe(steering.state().flight,&steering.state(),0,false,&steering.motions());
+    const auto mid=presentation.sample(.5);
+    check(mid.mechs[1].blended && mid.mechs[1].yaw==0 && mid.mechs[1].aim_yaw==512);
+    check(mid.flight.pilots[1].yaw==512 && mid.flight.pilots[1].pitch==-1536);
+    check(mid.flight.pilots[1].position[1]==mid.mechs[1].position[1]-40*256);
+    check(presentation.sample(0).mechs[1].aim_yaw==0);
+    check(presentation.sample(1).mechs[1].aim_yaw==1024);
+
     auto c=controller(steering.state());check(c.drive(1).hull_yaw==0 && c.drive(1).aim_yaw==1024);
     input[1].yaw=1;steering.tick(input,{false,true},trig);
     c=controller(steering.state());check(c.drive(1).hull_yaw!=0 && c.drive(1).aim_yaw==1024);
@@ -71,5 +82,28 @@ int main(int argc,char** argv) {
     for(std::size_t n=0;n<bytes.size();++n)rejects([&]{decode_arena_save(std::span(bytes).first(n),123,true);});
     auto bad=resumed.state();bad.mechs->sites[1].body.kind=DockBodyKind::mech;
     rejects([&]{resumed.restore(bad);});check(resumed.state()==game.state());
+    // Interpolated tracks must stay above a peak anywhere under the footprint.
+    ArenaTerrain hill;hill.elevations[3*9+4]=128;
+    auto tank=b;tank.body.maximum_health=100;tank.position={0,-160,-1024};
+    const std::array<DockPoint,2> hill_entry{q(0,-240,-1024),q(256,-300,-1024)};
+    ArenaCombat slope{hill,{},std::nullopt,{},false,{tank},hill_entry};
+    input={};input[0].transform=true;slope.tick(input,{},trig,false,{20,0});
+    starfox::render::ArenaPresentation sloped;
+    sloped.observe(slope.state().flight,&slope.state());
+    input={};input[0].pitch=-1;
+    unsigned smooth=0;
+    for(unsigned n=0;n<12;++n){
+        slope.tick(input,{},trig);
+        sloped.observe(slope.state().flight,&slope.state(),0,false,&slope.motions());
+        const auto before=slope.state();
+        for(double alpha:{0.,.25,.5,.75,1.}){
+            const auto view=sloped.sample(alpha);const auto& body=view.mechs.front();
+            check(body.position[1]==tank_support_y(hill,body.position,tank.half_extent)-32*256);
+            check(view.flight.pilots[0].position[1]==body.position[1]-40*256);
+            smooth+=body.blended;
+        }
+        check(before==slope.state());
+    }
+    check(smooth>20);
     std::cout<<"mixed combat/save checks passed\n";
 }

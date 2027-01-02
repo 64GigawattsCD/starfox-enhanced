@@ -243,6 +243,7 @@ target_compile_features(starfox_fork_dockable_ground_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_dockable_ground_tests COMMAND starfox_fork_dockable_ground_tests)
 
 add_executable(starfox_fork_dockable_ground_combat_tests
+    "${STARFOX_ROOT}/src/render/arena_presentation.cpp"
     "${STARFOX_ROOT}/tests/dockable_ground_combat_tests.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_combat.cpp"
     "${STARFOX_ROOT}/src/simulation/arena_save.cpp"

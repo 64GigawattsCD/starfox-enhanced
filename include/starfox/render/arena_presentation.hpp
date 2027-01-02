@@ -7,6 +7,8 @@ struct ArenaMechPose {
     simulation::DockPoint position{};
     std::uint16_t yaw{};
     bool blended{};
+    std::uint16_t aim_yaw{};
+    std::int16_t gun_pitch{};
 };
 struct ArenaVisualState {
     simulation::AllRangeState flight;
