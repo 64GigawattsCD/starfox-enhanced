@@ -186,6 +186,11 @@ acceptance remains pending.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
 - [ ] Establish vehicle adapters for tank/underwater sections before committing the whole SF64 stage list.
 - [ ] Prototype strategic interception and time pressure as a separate SF2-inspired campaign mode.
+  The [strategic interception foundation](STRATEGIC-INTERCEPTION-DESIGN.md) now
+  has a tested deterministic shared-fleet simulation with timed threats, travel,
+  concurrent home impacts during encounters, retreat and scenario-owned snapshots.
+  Pack authoring, map UI, live encounter routing and serialized saves remain open;
+  this is not yet a playable mode.
 
 
 

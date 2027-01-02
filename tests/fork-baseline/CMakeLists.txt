@@ -136,3 +136,10 @@ add_executable(starfox_fork_arena_interior_tests
 target_include_directories(starfox_fork_arena_interior_tests PRIVATE "${STARFOX_ROOT}/include")
 target_compile_features(starfox_fork_arena_interior_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_arena_interior_tests COMMAND starfox_fork_arena_interior_tests)
+
+add_executable(starfox_fork_interception_tests
+    "${STARFOX_ROOT}/src/simulation/interception.cpp"
+    "${STARFOX_ROOT}/tests/interception_tests.cpp")
+target_include_directories(starfox_fork_interception_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_interception_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_interception_tests COMMAND starfox_fork_interception_tests)

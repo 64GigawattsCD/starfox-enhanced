@@ -323,6 +323,7 @@ add_library(starfox_core
     src/render/sprite_renderer.cpp
     src/simulation/math.cpp
     src/simulation/all_range.cpp
+    src/simulation/interception.cpp
     src/simulation/arena_combat.cpp
     src/simulation/arena_save.cpp
     src/render/arena_presentation.cpp
@@ -2179,6 +2180,9 @@ if(STARFOX_BUILD_TESTS)
     target_link_libraries(starfox_arena_interior_tests PRIVATE starfox_core)
     add_test(NAME starfox_arena_interior_tests COMMAND starfox_arena_interior_tests)
     add_executable(starfox_all_range_tests tests/all_range_tests.cpp)
+    add_executable(starfox_interception_tests tests/interception_tests.cpp)
+    target_link_libraries(starfox_interception_tests PRIVATE starfox_core)
+    add_test(NAME starfox_interception_tests COMMAND starfox_interception_tests)
     add_executable(starfox_arena_combat_tests tests/arena_combat_tests.cpp)
     add_executable(starfox_arena_save_tests tests/arena_save_tests.cpp)
     target_link_libraries(starfox_arena_save_tests PRIVATE starfox_core)
