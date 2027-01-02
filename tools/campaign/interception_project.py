@@ -1,0 +1,102 @@
+"""Validate editable strategic scenarios and compile asset-free interception packs."""
+import argparse
+import copy
+import json
+from pathlib import Path
+import struct
+import zlib
+from project import require,obj,integer,array,ident,validate as validate_campaign
+from arena_boss import validate_program_layout,shield_sentry
+from interior import validate_layout
+from compile import encode as encode_campaign
+from native import read_bundle
+
+
+def point(value,path):
+    array(value,path,2);require(len(value)==2,path,'expected XY coordinates')
+    for coordinate in value:integer(coordinate,-4096,4096,path)
+
+
+def validate(source):
+    obj(source,'format_version id title revision home fleet_start home_health fleet_speed contact_radius threats missions','interception')
+    require(source['format_version']==1 and type(source['format_version']) is int,'format_version','expected 1')
+    ident(source['id'],'id');integer(source['revision'],1,2147483647,'revision')
+    require(type(source['title']) is str and 1<=len(source['title'])<=128 and '\0' not in source['title'],'title','expected 1..128 characters without NUL')
+    point(source['home'],'home');point(source['fleet_start'],'fleet_start')
+    integer(source['home_health'],1,1000,'home_health');integer(source['fleet_speed'],1,64,'fleet_speed')
+    integer(source['contact_radius'],1,128,'contact_radius')
+    array(source['missions'],'missions',64);require(source['missions'],'missions','expected at least one encounter')
+    ids=set()
+    for mission in source['missions']:
+        require(type(mission) is dict,'mission','expected object')
+        keys='id'+''.join(' '+key for key in ('terrain','interior','boss_program') if key in mission)
+        obj(mission,keys,'mission');ident(mission['id'],'mission.id')
+        require(mission['id'] not in ids,'missions','duplicate mission ID');ids.add(mission['id'])
+        heights=mission.get('terrain',[0]*81);array(heights,'terrain',81)
+        require(len(heights)==81,'terrain','expected 9x9 heights')
+        for height in heights:integer(height,0,512,'terrain')
+        validate_layout(mission.get('interior',[]),heights,mission['id'])
+        if 'boss_program' in mission:validate_program_layout(mission['boss_program'],mission,mission['id'])
+    array(source['threats'],'threats',64);require(source['threats'],'threats','expected at least one threat')
+    threats=set()
+    for threat in source['threats']:
+        obj(threat,'id mission start launch_tick speed damage','threat')
+        integer(threat['id'],1,65535,'threat.id');require(threat['id'] not in threats,'threat.id','duplicate ID');threats.add(threat['id'])
+        require(type(threat['mission']) is str and threat['mission'] in ids,'threat.mission','unknown mission')
+        point(threat['start'],'threat.start');require(threat['start']!=source['home'],'threat.start','cannot start at home')
+        integer(threat['launch_tick'],0,1000000,'threat.launch_tick');integer(threat['speed'],1,64,'threat.speed');integer(threat['damage'],1,1000,'threat.damage')
+    return source
+
+
+def encode(source,image,manifest,symbols=None):
+    validate(source);missions=sorted(copy.deepcopy(source['missions']),key=lambda m:m['id'])
+    mechanics=['native-map','ex-two-player','native-route','arena-sentry']
+    for field,capability in (('terrain','arena-terrain'),('interior','arena-interior'),('boss_program','arena-boss-program')):
+        if any(field in m for m in missions):mechanics.append(capability)
+    # Existing arena pack encoding is reused as an encounter bank. The canonical
+    # storage chain is not followed by the strategic session.
+    for i,mission in enumerate(missions):
+        mission.update(kind='arena-sentry',start_symbol='',records=[],exits={'clear':missions[i+1]['id'] if i+1<len(missions) else None})
+    project=dict(format_version=1,id=source['id'],title=source['title'],revision=source['revision'],
+        base=dict(experience='ex',manifest=manifest,crc32=zlib.crc32(image),size=len(image)),
+        required_mechanics=mechanics,players=[2],entry=missions[0]['id'],missions=missions)
+    validate_campaign(project);pack=encode_campaign(project,image,manifest,symbols)
+    indices={mission['id']:i+1 for i,mission in enumerate(missions)}
+    output=bytearray(b'SFEINT01')
+    output.extend(struct.pack('<4i3HB',*source['home'],*source['fleet_start'],source['home_health'],source['fleet_speed'],source['contact_radius'],len(source['threats'])))
+    for threat in sorted(source['threats'],key=lambda t:t['id']):
+        output.extend(struct.pack('<HH2iIHH',threat['id'],indices[threat['mission']],*threat['start'],threat['launch_tick'],threat['speed'],threat['damage']))
+    output.extend(struct.pack('<I',len(pack)));output.extend(pack)
+    require(len(output)<=1024*1024,'pack','exceeds 1 MiB')
+    return bytes(output)
+
+
+def example():
+    return dict(format_version=1,id='interception-demo',title='Interception Patrol',revision=1,
+        home=[0,0],fleet_start=[-800,0],home_health=100,fleet_speed=8,contact_radius=16,
+        threats=[dict(id=1,mission='guard',start=[-1000,0],launch_tick=0,speed=2,damage=20),
+                 dict(id=2,mission='guard',start=[0,600],launch_tick=0,speed=1,damage=30),
+                 dict(id=3,mission='shield',start=[1000,0],launch_tick=160,speed=1,damage=60)],
+        missions=[dict(id='guard'),dict(id='shield',boss_program=shield_sentry())])
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('project',type=Path,nargs='?');parser.add_argument('--bundle',type=Path)
+    parser.add_argument('--output',type=Path);parser.add_argument('--example',type=Path,help='Write a new editable demo JSON without reading assets')
+    args=parser.parse_args()
+    try:
+        if args.example:
+            require(not args.project and not args.bundle and not args.output,'example','do not combine with compilation')
+            with args.example.open('x',encoding='utf-8') as stream:stream.write(json.dumps(example(),indent=2)+'\n')
+            return
+        require(args.project and args.bundle and args.output,'compile','provide PROJECT --bundle LOCAL_BIN --output NEW_PACK')
+        require(not args.output.exists(),'output','choose a new file');require(args.project.stat().st_size<=1024*1024,'project','exceeds 1 MiB')
+        source=validate(json.loads(args.project.read_text(encoding='utf-8')))
+        image,symbols,manifest=read_bundle(args.bundle,'ex');packed=encode(source,image,manifest,symbols)
+        with args.output.open('xb') as stream:stream.write(packed)
+        print(f'Compiled {source["id"]}: {len(packed)} bytes, two-player strategic scenario')
+    except (OSError,ValueError) as error:parser.exit(1,str(error)+'\n')
+
+
+if __name__=='__main__':main()

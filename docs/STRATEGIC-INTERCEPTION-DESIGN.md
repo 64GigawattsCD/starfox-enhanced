@@ -155,17 +155,60 @@ campaign routes, controller handling or mobile support. Build logs are
 `interception-desktop-build.log`, `interception-desktop-input-build.log`,
 `interception-desktop-final-build.log` and `interception-desktop-label-build.log`.
 
+## Authored scenarios
+
+`tools/campaign/interception_project.py --example NEW.json` writes an editable,
+asset-free scenario. Compile it with the user's local companion bundle:
+
+```powershell
+python tools/campaign/interception_project.py scenario.json --bundle LOCAL/Starfox-Assets.BIN --output NEW.sfei
+starfox_pc.exe --interception LOCAL/Starfox-Assets.BIN --scenario NEW.sfei
+```
+
+Format version 1 has `id`, `title`, `revision`, `home`, `fleet_start`,
+`home_health`, `fleet_speed`, `contact_radius`, `threats` and `missions`.
+Coordinates are integer XY in -4096..4096; speed is 1..64 units per fixed tick,
+health/damage 1..1000, contact radius 1..128, launch ticks 0..1000000.
+Each of 1..64 threats has a unique numeric `id`, a `mission` string reference,
+`start`, `launch_tick`, `speed` and `damage`. Each of 1..64 encounters has a
+unique string `id` and optional `terrain`, `interior`, `boss_program`, using
+existing arena authoring definitions. Unknown fields, invalid geometry, broken
+references and duplicate IDs fail compilation. Outputs must use fresh paths.
+
+The `SFEINT01` envelope stores the strategic definition and a checked SFECPK
+encounter bank, bounded to 1 MiB. Threats and encounter IDs are sorted for stable
+encoding. The bank's canonical storage route is not executed by strategy.
+Only two-player EX arena encounters are accepted; native patches and dialogue
+are rejected. Runtime verifies the companion manifest, image size and base CRC
+before launch. No private assets are copied into the scenario pack.
+
+The shared map fits authored bounds and shows five target rows per page, following
+the selected target. Large maps label only the selected contact to avoid overlapping
+numbers. `--save` and `--load` work with `--scenario`; restoring into different
+gameplay definitions fails before gameplay. This remains a separate desktop
+entry point, not a normal campaign-library or Android mode.
+
+Local `interception-authored/runtime/receipt.json` covers the compiled 472-byte
+example: both co-op bosses clear, home survives at 70, 30/60/120 FPS saves match,
+and a fresh-process tick-400 continuation matches. Its final state is
+`dc5affe827fb4c33`; different numeric encounter IDs explain the difference from
+the built-in demo checkpoint. `rejection-final/receipt.json` covers 21 malformed,
+truncated, mismatched-base and unsupported-player cases. `final-review.json`
+records built-in save parity, the 64-contact/extreme-coordinate case and refusal
+to resume changed definitions. `wide-reviewed.bmp` is the inspected map layout.
+The 154 Python checks include three scenario-authoring tests; the baseline now
+registers 24 suites. `--verify-demo` and the runtime batch are fixtures for the
+example's threat schedule and bosses, not a general scenario solver.
+
 ## Remaining integration
 
-1. Add bounded scenario authoring and validated encounter references to packs.
-2. Connect the shared map UI to authored scenario packs and the normal campaign
-   library; the fixed demo already has target selection and visible time pressure.
-3. Extend the shared-clock arena runtime to authored scenarios and native-stage
-   encounters. Existing arena transitions, results and home loss are integrated.
-4. Connect the versioned combined checkpoint codec to runtime save slots and test
-   travel, combat, retreat, victory and home-loss continuation through the UI.
-5. Author and playtest interception choices, encounter duration, damage budgets,
+1. Connect authored scenarios to the normal campaign library and graphical editor.
+2. Extend the shared-clock session to native-stage encounters; authored arena
+   transitions, results and home loss are integrated.
+3. Connect the combined checkpoint codec to runtime save slots and test travel,
+   combat, retreat, victory and home-loss continuation through the UI.
+4. Author and playtest interception choices, encounter duration, damage budgets,
    controller ownership and multiplayer recovery. Then cover desktop/mobile UI.
 
 The broader roadmap item remains open until those authored campaign paths and
-acceptance checks work together, beyond the playable fixed desktop prototype.
+acceptance checks work together beyond this opt-in desktop mode.

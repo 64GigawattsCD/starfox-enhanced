@@ -1,6 +1,7 @@
 #include "starfox/app/interception_desktop.hpp"
 #include "starfox/app/arena_input.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
+#include "starfox/campaign/interception_pack.hpp"
 #include "starfox/input/all_range_controls.hpp"
 #include "starfox/render/arena_scene.hpp"
 #include "starfox/render/palette.hpp"
@@ -43,8 +44,8 @@ struct Surface {
 };
 }
 int run_interception_desktop(int argc,char** argv) try {
-    if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP]");
-    const std::filesystem::path assets=argv[1];std::filesystem::path save_path,load_path,capture;
+    if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP]");
+    const std::filesystem::path assets=argv[1];std::filesystem::path save_path,load_path,capture,scenario_path;
     bool hidden=false,verify=false,require_win=false;unsigned ticks=0,fps=60;
     for(int i=2;i<argc;++i) {
         const std::string_view option=argv[i];
@@ -58,6 +59,7 @@ int run_interception_desktop(int argc,char** argv) try {
             else if(option=="--save")save_path=argv[i];
             else if(option=="--load")load_path=argv[i];
             else if(option=="--capture")capture=argv[i];
+            else if(option=="--scenario")scenario_path=argv[i];
             else throw std::invalid_argument("unknown interception option");
         }
     }
@@ -66,12 +68,20 @@ int run_interception_desktop(int argc,char** argv) try {
     if((!save_path.empty() && std::filesystem::exists(save_path)) || (!capture.empty() && std::filesystem::exists(capture)))throw std::invalid_argument("choose fresh interception output files");
     const auto bytes=read(assets,64*1024*1024);if(bytes.size()<12)throw std::invalid_argument("truncated asset companion");
     const auto manifest=std::uint32_t(bytes[8])|(std::uint32_t(bytes[9])<<8)|(std::uint32_t(bytes[10])<<16)|(std::uint32_t(bytes[11])<<24);
-    auto bundle=assets::decode_runtime_bundle(bytes,manifest);const assets::RomImage rom{std::move(bundle.starfox_ex_rom)};
+    auto bundle=assets::decode_runtime_bundle(bytes,manifest);
+    std::optional<campaign::InterceptionPack> scenario;
+    if(!scenario_path.empty()) {
+        scenario=campaign::decode_interception_pack(read(scenario_path,1024*1024));
+        campaign::apply(scenario->encounters,bundle.starfox_ex_rom,manifest);
+        std::cout<<"interception_scenario id="<<scenario->encounters.id<<" revision="<<scenario->encounters.revision<<'\n';
+    }
+    const assets::RomImage rom{std::move(bundle.starfox_ex_rom)};
     const auto symbols=assets::SymbolMap::parse(bundle.starfox_ex_symbols);const auto trig=simulation::TrigTables::load(rom,symbols);
     const render::ArenaScene scene{rom,symbols};const render::ScaledTextRenderer text{rom,symbols};
     simulation::InterceptionDefinition definition;definition.fleet_start={-800,0};
     definition.threats={{1,11,{-1000,0},0,2,20},{2,11,{0,600},0,1,30},{3,12,{1000,0},160,1,60}};
-    const std::vector<simulation::InterceptionMission> missions{{11,{},{},std::nullopt},{12,{},{},simulation::shield_sentry_program()}};
+    std::vector<simulation::InterceptionMission> missions{{11,{},{},std::nullopt},{12,{},{},simulation::shield_sentry_program()}};
+    if(scenario){definition=scenario->strategy;missions=scenario->missions;}
     simulation::InterceptionSession game(definition,missions);
     if(!load_path.empty()) {
         game.restore(simulation::decode_interception_save(read(load_path,simulation::interception_save_limit),manifest));
@@ -80,7 +90,8 @@ int run_interception_desktop(int argc,char** argv) try {
     }
     Surface ui;const auto check=[](bool ok){if(!ok)throw std::runtime_error(SDL_GetError());};
     check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD)); // Prototype has no audio.
-    ui.window=SDL_CreateWindow("Star Fox Enhanced - Interception prototype",896,480,SDL_WINDOW_RESIZABLE|(hidden?SDL_WINDOW_HIDDEN:0));check(ui.window!=nullptr);
+    const auto window_title="Star Fox Enhanced - "+(scenario?scenario->encounters.title:std::string("Interception prototype"));
+    ui.window=SDL_CreateWindow(window_title.c_str(),896,480,SDL_WINDOW_RESIZABLE|(hidden?SDL_WINDOW_HIDDEN:0));check(ui.window!=nullptr);
     ui.renderer=SDL_CreateRenderer(ui.window,"software");check(ui.renderer!=nullptr);
     check(SDL_SetRenderLogicalPresentation(ui.renderer,448,240,SDL_LOGICAL_PRESENTATION_LETTERBOX));
     ui.texture=SDL_CreateTexture(ui.renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,448,240);check(ui.texture!=nullptr);
@@ -150,28 +161,39 @@ int run_interception_desktop(int argc,char** argv) try {
             std::copy(arena_frame.pixels().begin(),arena_frame.pixels().end(),frame.pixels().begin());
         } else {
             text.draw_ascii("INTERCEPTION - SHARED FLEET",8,6,frame,14,0);
+            auto low=game.strategy().definition.home,high=low;
+            const auto include=[&](simulation::StrategyPoint p){for(unsigned axis=0;axis<2;++axis){low[axis]=std::min(low[axis],p[axis]);high[axis]=std::max(high[axis],p[axis]);}};
+            include(game.strategy().definition.fleet_start);
+            for(const auto& threat:game.strategy().definition.threats)include(threat.start);
+            const simulation::StrategyPoint center{(low[0]+high[0])/2,(low[1]+high[1])/2};
+            const int extent=std::max({1200,(high[0]-low[0]+1)/2,(high[1]-low[1]+1)/2});
             const auto marker=[&](simulation::StrategyPoint point,std::uint8_t ink,unsigned radius) {
-                const int x=120+std::clamp(point[0]*100/1200,-100,100),y=102+std::clamp(point[1]*65/1200,-65,65);
+                const int x=120+(point[0]-center[0])*100/extent,y=92+(point[1]-center[1])*55/extent;
                 for(int dy=-int(radius);dy<=int(radius);++dy)for(int dx=-int(radius);dx<=int(radius);++dx)if(std::abs(dx)+std::abs(dy)<=int(radius))frame.set(x+dx,y+dy,ink);
                 return std::array{x,y};
             };
-            marker(game.strategy().definition.home,14,5);const auto fleet=marker(game.strategy().fleet,14,3);
-            text.draw_ascii("HOME",104,112,frame,14,0);
-            text.draw_ascii("FLEET",fleet[0]-10,fleet[1]-22,frame,14,0);
+            const auto home_marker=marker(game.strategy().definition.home,14,5),fleet=marker(game.strategy().fleet,14,3);
+            text.draw_ascii("HOME",std::clamp(home_marker[0]-10,8,200),home_marker[1]+10,frame,14,0);
+            text.draw_ascii("FLEET",std::clamp(fleet[0]-10,8,200),fleet[1]-16,frame,14,0);
             text.draw_ascii("THREAT / ARRIVAL / DAMAGE",244,24,frame,14,0);
+            const auto& threats=game.strategy().definition.threats;
+            const auto selected=std::find_if(threats.begin(),threats.end(),[&](const auto& t){return t.id==cursor;});
+            constexpr std::size_t rows=5;
+            const auto first=selected==threats.end()?0:std::size_t(selected-threats.begin())/rows*rows;
             for(std::size_t i=0;i<game.strategy().contacts.size();++i) {
                 const auto& contact=game.strategy().contacts[i];const auto& threat=game.strategy().definition.threats[i];
                 std::string label=contact.status==simulation::ThreatStatus::destroyed?"CLEAR":"HIT";
                 if(contact.status==simulation::ThreatStatus::dormant)label="WAIT "+std::to_string((threat.launch_tick-game.strategy().ticks+19)/20)+"S";
                 if(contact.status==simulation::ThreatStatus::approaching) {
-                    const auto position=marker(contact.position,threat.id==cursor?15:14,4);
-                    text.draw_ascii(std::to_string(threat.id),position[0]-10,position[1]-5,frame,14,0);
+                    const auto position=marker(contact.position,threat.id==cursor?15:14,threat.id==cursor?4:2);
+                    if(threats.size()<=12 || threat.id==cursor)text.draw_ascii(std::to_string(threat.id),position[0]-10,position[1]-5,frame,14,0);
                     const auto& home=game.strategy().definition.home;
                     const auto distance=std::max(std::abs(contact.position[0]-home[0]),std::abs(contact.position[1]-home[1]));
                     label=std::to_string((distance+threat.speed*20-1)/(threat.speed*20))+"S  -"+std::to_string(threat.damage);
                 }
-                text.draw_ascii(std::string(threat.id==cursor?"SEL ":"    ")+std::to_string(threat.id)+" "+label,244,42+int(i)*22,frame,14,0);
+                if(i>=first && i<first+rows)text.draw_ascii(std::string(threat.id==cursor?"SEL ":"    ")+std::to_string(threat.id)+" "+label,244,42+int(i-first)*22,frame,14,0);
             }
+            if(threats.size()>rows)text.draw_ascii("PAGE "+std::to_string(first/rows+1)+"/"+std::to_string((threats.size()+rows-1)/rows),244,150,frame,14,0);
             text.draw_ascii("LEFT/RIGHT TARGET  FIRE CONFIRM",8,166,frame,14,0);
         }
         text.draw_ascii("HOME "+std::to_string(game.strategy().home_health)+"  TIME "+std::to_string(game.strategy().ticks/20)+"  TARGET "+std::to_string(game.strategy().selected),8,196,frame,14,0);

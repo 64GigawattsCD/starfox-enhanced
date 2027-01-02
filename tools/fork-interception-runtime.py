@@ -11,6 +11,7 @@ import subprocess
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','assets','output'):parser.add_argument('--'+name,type=Path,required=True)
+    parser.add_argument('--scenario',type=Path,help='Compiled interception demo scenario; fixture controls require the demo threat schedule')
     args=parser.parse_args();exe=args.exe.resolve();assets=args.assets.resolve();output=args.output.resolve()
     if not exe.is_file() or not assets.is_file() or output.exists():parser.error('Existing executable/assets and fresh output directory required')
     output.mkdir(parents=True);env=os.environ.copy();env.update(SDL_AUDIO_DRIVER='dummy',SDL_AUDIODRIVER='dummy')
@@ -19,7 +20,7 @@ def main():
     def run(name,options):
         log=output/(name+'.log');saved=output/(name+'.sfe')
         with log.open('w') as stream:
-            result=subprocess.run([str(exe),'--interception',str(assets),'--hidden','--save',str(saved),*options],
+            result=subprocess.run([str(exe),'--interception',str(assets),'--hidden','--save',str(saved),*(['--scenario',str(args.scenario.resolve())] if args.scenario else []),*options],
                 cwd=exe.parent,env=env,stdout=stream,stderr=subprocess.STDOUT,timeout=180,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         text=log.read_text(errors='replace')
