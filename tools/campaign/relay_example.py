@@ -9,7 +9,7 @@ from interior import training_room
 from variation import generate
 from native import read_bundle
 from compile import encode
-from project import require
+from project import require,validate
 
 
 def extend_source(source):
@@ -50,6 +50,17 @@ def build(bundle,campaign_id='ex-sentry-relay',seed=0):
     return source,result,packed,report
 
 
+def write_output(output,source,project,packed,report):
+    output=Path(output)
+    require(not output.exists(),'output','choose a new directory')
+    validate(source);validate(project)
+    output.mkdir(parents=True,exist_ok=False)
+    for name,value in (('source',source),('project',project),('report',report)):
+        (output/(name+'.json')).write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8')
+    (output/'campaign.sfcp').write_bytes(packed)
+    return output/'project.json'
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle',type=Path);parser.add_argument('output',type=Path)
@@ -58,10 +69,7 @@ def main():
     try:
         require(not args.output.exists(),'output','choose a new directory')
         source,project,packed,report=build(args.bundle,args.id,args.seed)
-        args.output.mkdir(parents=True)
-        for name,value in (('source',source),('project',project),('report',report)):
-            (args.output/(name+'.json')).write_text(json.dumps(value,indent=2)+'\n')
-        (args.output/'campaign.sfcp').write_bytes(packed)
+        write_output(args.output,source,project,packed,report)
         print(f'Built {project["id"]}: {len(packed)} bytes; seed {args.seed}')
     except (OSError,ValueError) as error:parser.exit(1,str(error)+'\n')
 

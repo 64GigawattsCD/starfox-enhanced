@@ -183,6 +183,11 @@ class Editor:
         self.window.protocol('WM_DELETE_WINDOW', self.close)
         bar = ttk.Frame(window, padding=8)
         bar.pack(fill='x')
+        main_menu=tk.Menu(window)
+        recipes=tk.Menu(main_menu,tearoff=False)
+        recipes.add_command(label='Sentry Relay (2 players)',command=lambda:self.safe(self.create_relay))
+        main_menu.add_cascade(label='New campaign',menu=recipes)
+        window.configure(menu=main_menu)
         for title, action in [('Open project', self.open), ('Import EX map', self.import_map),
                               ('Save', self.save), ('Save as', lambda:self.save(True)),
                               ('Undo', self.undo), ('Redo', self.redo), ('Validate', self.check),
@@ -317,6 +322,33 @@ class Editor:
         self.populate()
         self.status.set(f'Imported {len(project["missions"][0]["records"])} records. '
                         f'{len(warnings)} opaque boundaries; native CPU branch discovery is partial. Save locally before compiling.')
+
+    def create_relay(self):
+        if not self.discard_ok():return
+        from tkinter import filedialog,simpledialog
+        from relay_example import build,write_output
+        from project import ident,require
+        bundle=filedialog.askopenfilename(title='Select your existing asset companion',
+                    filetypes=[('Asset companion','*.BIN')],parent=self.window)
+        if not bundle:return
+        campaign_id=simpledialog.askstring('Sentry Relay','Stable campaign ID (also the new folder name):',
+                    initialvalue='ex-sentry-relay',parent=self.window)
+        if campaign_id is None:return
+        ident(campaign_id,'id')
+        seed=simpledialog.askinteger('Sentry Relay','Generation seed:',initialvalue=0,
+                    minvalue=0,maxvalue=4294967295,parent=self.window)
+        if seed is None:return
+        parent=filedialog.askdirectory(title='Choose a parent folder for the new campaign',parent=self.window)
+        if not parent:return
+        output=Path(parent)/campaign_id
+        require(not output.exists(),'output','campaign folder already exists; choose a new ID or parent folder')
+        source,project,packed,report=build(Path(bundle),campaign_id,seed)
+        path=write_output(output,source,project,packed,report)
+        self.open_path(path)
+        self.resume.set(False);self.player_choice.configure(state='readonly')
+        self.status.set(f'Created Sentry Relay, seed {seed}: five visits with two players. '
+                        'Source, project, pack and review report saved together. Use Routes to edit or Preview to play.')
+        return path
 
     @staticmethod
     def encounter_fields(command):

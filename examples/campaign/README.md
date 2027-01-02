@@ -299,6 +299,17 @@ store the boss and apply the route to commit with undo. See
 
 ### Sentry Relay
 
+In the campaign editor, choose **New campaign → Sentry Relay (2 players)**.
+Select the existing local asset companion, enter a new campaign ID and seed,
+then choose a parent folder. The editor creates a new subfolder named after the
+ID, writes `source.json`, `project.json`, `report.json` and `campaign.sfcp`, and
+opens the generated project. Existing output folders are refused. Cancelled or
+failed creation keeps the current document. Unsaved edits use the editor's
+existing discard confirmation. To generate another seed, use a new campaign ID
+or a different parent folder; the saved source is retained for further variation.
+
+The equivalent command-line recipe is:
+
 ```powershell
 python tools/campaign/relay_example.py "E:/NativePorts/StarFoxSNES/game/Starfox-Assets.BIN" NEW_OUTPUT --id ex-sentry-relay --seed 0
 ```
