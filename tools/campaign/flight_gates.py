@@ -95,3 +95,24 @@ def bind_authored(plan, mission, project, image, symbols):
             'wait must exceed maximum source step to remain observable')
     return {'format_version': 1, **marker, 'maximum_step': plan['maximum_step'],
             'gates': [dict(g) for g in plan['gates']]}
+
+
+def validate_reference(plan, mission, programs):
+    """Check authoring references before a document edit is committed."""
+    validate(plan)
+    require(mission.get('kind', 'native') == 'native', 'flight gates', 'native mission required')
+    if 'origin_record' in plan:
+        matches=[r for r in mission['records'] if r['id']==plan['origin_record']]
+        require(len(matches)==1,'flight gates.origin','missing or ambiguous origin record')
+        from project import hexbytes
+        raw=hexbytes(matches[0]['source'],'flight gates.origin.source')
+        require(len(raw)==3 and raw[0]==18,'flight gates.origin','origin must be a wait-distance record')
+        wait=int.from_bytes(raw[1:],'little',signed=True)
+    else:
+        matches=[p for p in programs if p['id']==plan['origin_program'] and p['mission']==mission['id']]
+        require(len(matches)==1,'flight gates.origin','origin program must belong to this mission')
+        commands=[c for c in matches[0]['commands'] if c['id']==plan['origin_command'] and c['op']=='wait-distance']
+        require(len(commands)==1,'flight gates.origin','origin must name an explicit wait-distance command')
+        wait=commands[0]['distance']
+    require(wait>plan['maximum_step'],'flight gates.origin','wait must exceed maximum source step')
+    return plan

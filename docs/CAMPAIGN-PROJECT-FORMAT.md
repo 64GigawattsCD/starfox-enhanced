@@ -1105,3 +1105,12 @@ These records now drive the normal source-tick game session and participate in
 whole-game saves. They currently expose progress only: route selection, rescue
 conjunction, editor controls, visual arch geometry and HUD remain separate work.
 Existing installed v25 Android builds do not support this new pack version.
+
+Flight gate plans can now be edited through Routes -> Edit flight gates for an
+EX native mission. Choose an imported wait or an encounter's explicit wait,
+set the step bound, then add/update gate rows. Store gates keeps a route draft;
+Validate and apply commits it with undo. Bulk route JSON preserves omitted
+existing gate plans; use Remove all gates in the dedicated editor to remove one.
+Deleting a referenced origin program/command is rejected until the gate plan
+is updated or removed. Compilation still verifies actual native bytes and patch
+ownership against the user's local asset companion.

@@ -325,3 +325,29 @@ bytes and continued gameplay against an independent unresumed instance instead.
 No desktop rendering or Android update has been built for this milestone yet.
 Editor controls, rendered arches/HUD, full retry acceptance, rescue/boss/content
 work and physical playtests remain open.
+
+## Flight gate editor
+
+Routes now exposes **Edit flight gates** for EX native missions. The dialog
+selects either an imported wait record or an encounter and explicit wait
+command, edits the maximum source step, and provides a scrollable table of
+gate distance, X/Y and half apertures. Add/update validate integer bounds and
+unique increasing distances; remove-all is explicit. Unapplied row changes
+must be added or updated before switching rows or storing the plan. Cancel
+leaves the route draft unchanged.
+
+Store gates updates only the enclosing route draft. Validate and apply commits
+it with required capabilities as one undoable document edit. Saved/reopened
+projects retain the plan; mission renaming and bulk route editing preserve it.
+Bulk JSON route export now includes gate plans instead of dropping them.
+Project validation checks origin references, so deleting an encounter or wait
+that a mission still references is rejected transactionally.
+
+All 177 Python campaign tests pass (`flight-editor-tests.log`). Three hidden
+Tk gate workflows pass: imported-origin add/update/delete, pending/invalid edit
+handling, apply/reopen/remove/undo, cancel, authored wait selection and referenced
+program deletion protection. The six existing hidden boss/mission editor tests
+also pass. No visible windows, game audio or device launches were used.
+Rendered gate geometry, objective HUD, game preview acceptance, rescue tracking
+and route consequences remain outstanding; these editor controls do not claim
+completion of the whole level-tool roadmap.

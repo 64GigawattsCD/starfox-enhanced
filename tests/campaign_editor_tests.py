@@ -10,6 +10,30 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_flight_gates_preserve_rename_remove_save_and_undo(self):
+        import zlib
+        from campaign_flight_gates_tests import fixture as gate_fixture
+        from route_editor import RouteDraft
+        plan, marker, image=gate_fixture();p=fixture()
+        p['base'].update(size=len(image),crc32=zlib.crc32(image))
+        p['missions'][0]['records']=marker['records'];p['missions'][0]['records'][0]['fields']=[]
+        doc=Document(p);draft=RouteDraft(doc);draft.set_flight_gates('stage',plan)
+        plan['gates'][0]['x']=5;self.assertEqual(draft.mission('stage')['flight_gates']['gates'][0]['x'],0)
+        draft.apply();authored=copy.deepcopy(doc.project)
+        self.assertIn('native-flight-gates',doc.project['required_mechanics'])
+        doc.replace_routes('stage',[dict(id='stage',start_symbol='LEVEL1_1',exits={'clear':None})])
+        self.assertEqual(doc.project,authored)
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'gates.json';doc.save(path);self.assertEqual(load(path),authored)
+        draft=RouteDraft(doc);invalid=copy.deepcopy(plan);invalid['origin_record']='missing'
+        with self.assertRaises(ProjectError):draft.set_flight_gates('stage',invalid)
+        self.assertEqual(draft.missions,authored['missions'])
+        draft.update('stage','renamed','LEVEL1_1',{'clear':None});draft.apply()
+        self.assertIn('flight_gates',doc.project['missions'][0]);doc.undo();self.assertEqual(doc.project,authored)
+        draft=RouteDraft(doc);draft.set_flight_gates('stage',None);draft.apply()
+        self.assertNotIn('flight_gates',doc.project['missions'][0]);doc.undo();self.assertEqual(doc.project,authored)
+
+
     def test_player_briefing_preservation_removal_and_undo(self):
         from route_editor import RouteDraft
         doc=Document(fixture());draft=RouteDraft(doc)

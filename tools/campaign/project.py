@@ -237,6 +237,9 @@ def validate(project):
             require(program['id'] not in program_ids, 'map_programs', 'duplicate program ID')
             program_ids.add(program['id'])
             require(program['mission'] in ids, program['id'], 'unknown mission')
+    from flight_gates import validate_reference as validate_gate_reference
+    for mission in missions:
+        if 'flight_gates' in mission:validate_gate_reference(mission['flight_gates'],mission,map_programs)
     lines=project.get('dialogue',[])
     array(lines,'dialogue',256)
     if lines:

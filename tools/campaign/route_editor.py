@@ -20,6 +20,7 @@ def route_settings(project, missions):
     if any('interior' in m for m in missions) and 'arena-interior' not in mechanics:mechanics.append('arena-interior')
     if any('boss_program' in m for m in missions) and 'arena-boss-program' not in mechanics:mechanics.append('arena-boss-program')
     if any(m.get('lock_on',False) for m in missions) and 'arena-lock-on' not in mechanics:mechanics.append('arena-lock-on')
+    if any('flight_gates' in m for m in missions) and 'native-flight-gates' not in mechanics:mechanics.append('native-flight-gates')
     return {'required_mechanics':mechanics,'players':players}
 
 class RouteDraft:
@@ -82,6 +83,14 @@ class RouteDraft:
         mission=self.mission(mid)
         if text:mission['briefing']=text
         else:mission.pop('briefing',None)
+
+    def set_flight_gates(self, mid, plan):
+        mission=self.mission(mid)
+        require(self.document.project['base']['experience']=='ex' and mission.get('kind','native')=='native',mid,'flight gates require an EX native mission')
+        if plan is None:mission.pop('flight_gates',None);return
+        from flight_gates import validate_reference
+        validate_reference(plan,mission,self.encounters)
+        mission['flight_gates']=copy.deepcopy(plan)
 
     def set_terrain(self, mid, heights):
         mission=self.mission(mid)
@@ -178,6 +187,8 @@ class RouteEditor:
         self.brief=self.tk.Text(right,height=5,wrap='word',undo=True);self.brief.pack(fill='x')
         ttk.Label(right,text='Player briefing (library viewer; 320 ASCII characters, blank removes)').pack(anchor='w',pady=(8,0))
         self.briefing=self.tk.Text(right,height=4,wrap='word',undo=True);self.briefing.pack(fill='x')
+        self.gates_button=ttk.Button(right,text='Edit flight gates',command=lambda:editor.safe(self.edit_flight_gates))
+        self.gates_button.pack(fill='x',pady=6)
         self.terrain_button=ttk.Button(right,text='Edit terrain heights',command=lambda:editor.safe(self.edit_terrain))
         self.terrain_button.pack(fill='x',pady=6)
         self.interior_button=ttk.Button(right,text='Edit interior solids',command=lambda:editor.safe(self.edit_interior))
@@ -236,6 +247,7 @@ class RouteEditor:
         arena=mission.get('kind')=='arena-sentry'
         self.kind.set('Sentry arena · two players · clear exit only' if arena else 'Native mission')
         self.start_entry.configure(state='disabled' if arena else 'normal')
+        self.gates_button.configure(state='normal' if not arena and self.editor.doc.project['base']['experience']=='ex' else 'disabled')
         self.terrain_button.configure(state='normal' if arena else 'disabled')
         self.interior_button.configure(state='normal' if arena else 'disabled')
         self.boss_button.configure(state='normal' if arena else 'disabled')
@@ -249,6 +261,12 @@ class RouteEditor:
         self.render_exits();self.snapshot=self.state()
 
     def restore_grab(self):self.window.grab_set()
+
+    def edit_flight_gates(self):
+        if self.loaded is None:return
+        if self.dirty():self.store()
+        from gate_editor import GateEditor
+        return GateEditor(self)
 
     def edit_terrain(self):
         if self.loaded is None:return
