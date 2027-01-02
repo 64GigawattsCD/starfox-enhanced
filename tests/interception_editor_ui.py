@@ -9,7 +9,7 @@ import tkinter as tk
 import unittest
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/campaign'))
-from interception_editor import Editor
+from interception_editor import Editor,launch_preview
 from interception_project import example,encode
 from project import ProjectError
 
@@ -56,6 +56,34 @@ class ScenarioUiTests(unittest.TestCase):
         with self.assertRaises(ProjectError):e.open_path(path)
         self.assertEqual(e.doc.source,before);self.assertIsNone(e.path)
         e.add_mission();e.remove_mission();self.assertEqual(e.doc.source,before)
+
+    def test_preview_launch_isolated_and_no_overwrite(self):
+        exe=self.folder/'game.exe';bundle=self.folder/'owned.BIN';pack=self.folder/'draft.sfei'
+        for path in (exe,bundle,pack):path.write_bytes(b'fixture')
+        with patch('interception_editor.subprocess.Popen') as start,patch.dict(os.environ,{'STARFOX_TEST_INTERCEPTION_VERIFY':'1','STARFOX_CAPTURE_PATH':'unrelated.bmp'}):
+            process,outputs=launch_preview(exe,bundle,pack)
+            command=start.call_args.args[0];env=start.call_args.kwargs['env']
+            self.assertIn('--hidden',command);self.assertEqual(command[-2:],['--ticks','200'])
+            self.assertNotIn('--verify-demo',command);self.assertNotIn('--checkpoint',command)
+            self.assertNotIn('STARFOX_TEST_INTERCEPTION_VERIFY',env);self.assertNotIn('STARFOX_CAPTURE_PATH',env)
+            self.assertEqual(env['SDL_AUDIO_DRIVER'],'dummy')
+            with self.assertRaises(ProjectError):launch_preview(exe,bundle,pack)
+            self.assertEqual(start.call_count,1)
+        self.assertTrue(outputs['log'].is_file())
+        other=self.folder/'interactive.sfei';other.write_bytes(b'fixture')
+        with patch('interception_editor.subprocess.Popen') as start:
+            launch_preview(exe,bundle,other,False)
+            self.assertNotIn('--hidden',start.call_args.args[0]);self.assertNotIn('--ticks',start.call_args.args[0])
+
+    def test_preview_pending_cancel_and_active_guards(self):
+        e=self.editor;e.settings['title'][0].set('Unapplied')
+        with self.assertRaises(ProjectError):e.preview()
+        e.refresh()
+        with patch('tkinter.filedialog.askopenfilename',return_value=''),patch.object(e,'compile') as compile:
+            e.preview();compile.assert_not_called()
+        from unittest.mock import Mock
+        e.preview_process=Mock();e.preview_process.poll.return_value=None
+        with self.assertRaises(ProjectError):e.preview()
 
     def test_typed_terrain_store_invalid_and_undo(self):
         e=self.editor;before=copy.deepcopy(e.doc.source)

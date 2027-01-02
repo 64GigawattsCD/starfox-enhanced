@@ -2,12 +2,34 @@
 import argparse
 import copy
 import json
+import os
+import subprocess
 from pathlib import Path
 from interception_project import example,validate,encode,SHIP_CLASSES
 from project import require
 from arena_boss import pulse_sentry,patrol_sentry,shield_sentry
 
 PRESETS={'Default':None,'Pulse':pulse_sentry,'Patrol':patrol_sentry,'Shield':shield_sentry}
+
+def launch_preview(executable,bundle,pack,hidden=True):
+    executable,bundle,pack=(Path(p).resolve() for p in (executable,bundle,pack))
+    for path in (executable,bundle,pack):require(path.is_file(),'preview','missing input: '+str(path))
+    outputs={key:pack.with_suffix(suffix) for key,suffix in
+             [('log','.preview.log'),('capture','.preview.bmp'),('save','.preview.sfe')]}
+    for path in outputs.values():require(not path.exists(),'preview','choose a fresh pack path; output exists: '+str(path))
+    env=os.environ.copy()
+    for key in list(env):
+        if key.startswith(('STARFOX_TEST_','STARFOX_CAPTURE_')):del env[key]
+    env.update(SDL_AUDIO_DRIVER='dummy',SDL_AUDIODRIVER='dummy')
+    command=[str(executable),'--interception',str(bundle),'--scenario',str(pack),
+             '--save',str(outputs['save']),'--capture',str(outputs['capture'])]
+    if hidden:
+        command.extend(['--hidden','--ticks','200'])
+        for driver in ('HIDAPI','XINPUT','RAWINPUT','WGI','DINPUT','GAMEINPUT'):env['SDL_JOYSTICK_'+driver]='0'
+    with outputs['log'].open('x',encoding='utf-8') as log:
+        process=subprocess.Popen(command,cwd=executable.parent,env=env,stdout=log,stderr=subprocess.STDOUT,
+                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+    return process,outputs
 
 class Document:
     def __init__(self,source):
@@ -88,8 +110,11 @@ class Editor:
         self.window.title('Interception scenario editor');self.window.geometry('1000x740')
         self.window.protocol('WM_DELETE_WINDOW',self.close)
         bar=ttk.Frame(window,padding=6);bar.pack(fill='x')
-        for label,action in [('New',self.new),('Open',self.open),('Save',self.save),('Save as',lambda:self.save(True)),('Compile',self.compile),('Undo',self.undo),('Redo',self.redo),('Reset forms',self.reset_forms)]:
+        self.preview_process=None
+        for label,action in [('New',self.new),('Open',self.open),('Save',self.save),('Save as',lambda:self.save(True)),('Compile',self.compile),('Preview',self.preview),('Undo',self.undo),('Redo',self.redo),('Reset forms',self.reset_forms)]:
             ttk.Button(bar,text=label,command=lambda f=action:self.safe(f)).pack(side='left',padx=2)
+        self.preview_hidden=tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar,text='Hidden preview',variable=self.preview_hidden).pack(side='left')
         self.status=tk.StringVar();ttk.Label(window,textvariable=self.status,padding=6).pack(side='bottom',fill='x')
         notebook=ttk.Notebook(window);notebook.pack(fill='both',expand=True,padx=8,pady=8)
         settings=ttk.Frame(notebook,padding=10);threats=ttk.Frame(notebook,padding=10);missions=ttk.Frame(notebook,padding=10)
@@ -187,6 +212,26 @@ class Editor:
         image,symbols,manifest=read_bundle(Path(bundle),'ex');packed=encode(self.doc.source,image,manifest,symbols)
         with Path(output).open('xb') as stream:stream.write(packed)
         self.status.set('Compiled '+str(len(packed))+' bytes to '+output)
+        return Path(output),Path(bundle)
+    def preview(self):
+        from tkinter import filedialog
+        require(not self.pending,'preview','apply the edited form before previewing')
+        require(self.preview_process is None or self.preview_process.poll() is not None,'preview','a preview is already running')
+        executable=filedialog.askopenfilename(parent=self.window,title='Select source-built starfox_pc executable')
+        if not executable:return
+        require(Path(executable).is_file(),'preview','executable does not exist')
+        compiled=self.compile()
+        if not compiled:return
+        pack,bundle=compiled
+        self.preview_process,outputs=launch_preview(executable,bundle,pack,self.preview_hidden.get())
+        process=self.preview_process
+        self.status.set('Silent preview running. '+('Hidden: 10 seconds of simulation, no pilot input. ' if self.preview_hidden.get() else 'Use game controls; Escape exits. ')+'Log: '+str(outputs['log']))
+        def finished():
+            if self.preview_process is not process:return
+            code=process.poll()
+            if code is None:self.window.after(200,finished);return
+            self.status.set(('Preview finished. ' if code==0 else 'Preview failed (exit '+str(code)+'). ')+'Log: '+str(outputs['log']))
+        self.window.after(200,finished)
     def reset_forms(self):
         from tkinter import messagebox
         if not self.pending or messagebox.askokcancel('Unapplied forms','Discard unapplied form edits?',parent=self.window):self.refresh()

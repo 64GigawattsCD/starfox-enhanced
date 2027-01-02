@@ -230,6 +230,24 @@ operations; changing a selected row asks before discarding its unapplied values.
 Reset forms discards only unapplied values after confirmation. Opening invalid
 JSON leaves the current document intact.
 
+Preview compiles the applied document to a fresh pack and launches a selected
+source-built desktop executable with the existing asset companion. It is silent
+and hidden by default: 200 fixed ticks (10 simulated seconds), without scripted
+pilot input, provide a map/schedule smoke check. Uncheck Hidden preview for live
+keyboard/gamepad play; Escape ends that session. The launcher captures process
+output in `.preview.log`, a final image in `.preview.bmp` and a separate checkpoint
+in `.preview.sfe` beside the chosen pack. Existing outputs are refused. Preview
+does not change the source document or write the library's progression slot.
+The editor remains responsive, reports exit failure and prevents duplicate live
+previews. Closing the editor does not terminate an independently running game.
+
+Nine hidden editor tests cover the existing forms plus preview environment
+isolation, output protection, cancellation and unapplied/active-preview guards.
+`interception-editor-preview/receipt.json` records an actual editor launch of the
+mixed-class authored pack through tick 200, with identical compiler output and
+unchanged source. The resulting map capture was inspected. This neutral-input
+preview is a smoke check, not an automated scenario-playability verdict.
+
 Four asset-free document tests and seven hidden Tk workflow tests cover atomic
 edits, reference updates, undo/redo, custom/layout preservation, staged save and
 reopen, rejected edits and canceled selection changes, compiler parity and
