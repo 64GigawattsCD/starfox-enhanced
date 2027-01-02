@@ -23,8 +23,10 @@ the existing full fork roadmap, not a replacement for other campaign work.
   need an explicit result; they must not create a second core or free health.
 - Ejection is collision checked. A blocked socket reports the obstruction and
   keeps the pilot docked, rather than teleporting through a roof or wall.
-  The submarine needs a sealed core and limited underwater egress controls so
-  ejection is usable submerged; ordinary air-flight physics cannot apply there.
+  In Aquas and Zoness, submarine ejection transfers the core to the authored
+  upper Arwing route; ordinary air-flight physics cannot run underwater. A
+  sealed-core transition may bridge the water column, with collision-safe
+  authored ascent/arrival points rather than arbitrary relocation.
 - Both players may request the same body on the same source tick. A documented,
   stable arbitration rule assigns at most one occupant. Disconnect/reconnect,
   death, retry and a saved game must preserve ownership coherently.
@@ -77,3 +79,39 @@ ship/walker geometry and transform button belong to the earlier prototype.
 There is currently no persistent dockable body registry, tank or submarine
 adapter, socket/ejection behavior, or completed content for this requirement.
 This document records the expanded target; it is not an implementation claim.
+
+## Aquas and Zoness: upper and lower routes
+
+The owner explicitly wants both reimagined stages to support a lower submarine
+path and an upper Arwing path. Ejection from the submarine sends that pilot to
+the upper route. This supersedes the earlier assumption of freely controlling
+the ejected Arwing underwater; any submerged core movement is a bounded
+transition to flight, not a fourth full vehicle mode.
+
+- Author two playable spatial layers in each stage. The lower layer carries
+  submarine navigation, underwater encounters and objectives; the upper layer
+  carries air/surface navigation, encounters and objectives. Neither is merely
+  a fallback empty corridor or a separate campaign mission.
+- Bind submarine ejection to a safe ascent/transfer and upper-lane arrival for
+  the pilot's current progress segment. Preserve direction, health and ownership
+  intentionally; never return the player to a stale checkpoint or skip an
+  objective because their body changed. Manual and emergency ejection need a
+  defined valid destination throughout every playable lower-path segment.
+- Provide authored return opportunities: dock into an available submarine body
+  and enter the lower route through a valid descent transition. Spent, occupied
+  or destroyed bodies do not silently respawn for free.
+- P1 and P2 may occupy different layers simultaneously. Use independent views,
+  a common mission clock/progress contract, readable partner status and linked
+  objectives where appropriate. A player's ejection must not switch their
+  partner's layer or unload the partner's encounters.
+- Save body locations, occupancy, each pilot's layer and any pending transfer.
+  Retry, disconnect/reconnect, death and checkpoints must not duplicate bodies,
+  strand a pilot underwater or place an Arwing inside scenery.
+- Design boss access and exit progression for both layers, including when all
+  pilots have ejected and no usable submarine remains. Required underwater
+  objectives must have an authored recovery path; the stage cannot softlock.
+
+Validate both stages with two submarines, two Arwings and mixed-layer co-op;
+manual/emergency ejection at early/middle/boss segments; return docking; body
+loss; saved continuation mid-transfer; and all required objective/exit paths.
+These are stage-production requirements, not completed content or runtime code.

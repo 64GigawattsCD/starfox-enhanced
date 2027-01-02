@@ -186,6 +186,7 @@ acceptance remains pending.
 - [ ] Build SF64 Corneria in the SNES visual style with one boss and route branch.
   The [Corneria slice contract](SF64-CORNERIA-SLICE.md) now maps the rescue, seven-arch and two-boss requirements. A deterministic ordered flight-gate component passes targeted tests; native integration, content and full slice acceptance remain open.
 - [ ] Establish dockable tank and submarine body adapters with Arwing ejection, mixed co-op vehicles and matching stage content before committing the whole SF64 stage list.
+- [ ] Author both Aquas and Zoness with a lower submarine route and upper Arwing route; submarine ejection transfers that pilot upward. Support mixed-layer co-op, return docking, linked progression, safe transfers and recovery from losing all sub bodies.
 - [ ] Prototype strategic interception and time pressure as a separate SF2-inspired campaign mode.
   The [strategic interception foundation](STRATEGIC-INTERCEPTION-DESIGN.md) now
   has a tested deterministic shared-fleet simulation with timed threats, travel,
