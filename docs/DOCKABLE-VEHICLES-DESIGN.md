@@ -842,3 +842,36 @@ descent-tick destruction/return, saved continuation and every truncated save.
 This source component is not yet selected by a campaign pack or deployed to
 phone/TV; submarine controls, weapons, rendering and production stages remain
 open.
+
+
+### Submarine movement kernel
+
+`simulation/submarine_motion.hpp` adds one persistent hull's deterministic 20 Hz
+movement state: Q8 position, heading, pitch, forward/vertical speeds, boost energy
+and source tick. Controls provide throttle, yaw, independent ascend/dive, boost
+and brake. Disconnection applies neutral coast/buoyancy rather than stale input.
+
+Initial handling uses forward/reverse limits of 10/4 units per tick, boost 16,
+horizontal acceleration 0.25, neutral drag 0.125 and brake deceleration 2. Depth
+thrust reaches 6 units per tick with 0.25 acceleration; neutral ballast rises at
+0.5, while brake settles vertical speed to zero for depth holding. Heading turns
+512 angle units per tick. Forty boost ticks are available; holding an exhausted
+boost cannot alternate between recharge and boost every other tick. These are
+initial tuning values, pending playable handling review.
+
+A conservative 64/48/64-unit hull envelope stays entirely inside the authored
+water volume and uses swept scenery collision with sliding. Surface, seabed and
+side bounds cancel blocked velocity, as do scenery contacts; the submarine
+cannot simply cross the water surface into flight. Transient motion paths are
+available for later presentation interpolation. Saves bind water bounds and
+sorted scenery, validate all movement fields, and reject malformed/truncated or
+changed-layout data without mutating live state.
+
+`submarine-motion-tests.log` passes all 40 source suites. The new checks cover
+independent depth/heading, neutral buoyancy, depth holding, surface/seabed stops,
+a thin wall and overhead obstacle with full-hull clearance, boost exhaustion,
+disconnect, paused ticks, every-tick saved continuation and invalid-state
+rejection. This kernel is not yet joined to the persistent multi-body world or
+campaign host: other-body collision, moving recovery sockets, underwater weapons,
+rendering, editor packs, runtime cadence checks and phone/TV acceptance remain
+open. Original and existing ground simulation paths do not select it.
