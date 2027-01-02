@@ -1,4 +1,5 @@
 #include "starfox/input/buttons.hpp"
+#include "starfox/simulation/flight_gates.hpp"
 #include "starfox/input/coop_replay.hpp"
 #include "starfox/campaign/pack.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
@@ -22,7 +23,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--trace-flight] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--wireframe-repeat] [--laser-progression] [--laser-wing-repair-at TICK] [--pickup-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--p2-knockout-at TICK ...] [--p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--trace-flight] [--check-flight-gates-at TICK] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--wireframe-repeat] [--laser-progression] [--laser-wing-repair-at TICK] [--pickup-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--p2-knockout-at TICK ...] [--p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -54,6 +55,8 @@ int main(int argc, char** argv) try {
     bool bomb_p2_expect_removed{},bomb_p2_removed{},bomb_p2_slot_reused{};
     unsigned bomb_p2_knockouts{},bomb_p2_deaths{},bomb_p2_revivals{},bomb_p2_lives_before{};
     bool bomb_p2_dead_seen{},bomb_p2_revived{};
+    std::optional<unsigned long> gate_origin_tick;
+    std::optional<starfox::simulation::RailFlightGates> gate_probe;
     bool trace_flight = false;
     bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
     std::uint32_t previous_map_cursor{};
@@ -61,7 +64,17 @@ int main(int argc, char** argv) try {
     std::vector<TimedInput> timed_inputs;
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
-        if (option == "--trace-flight") trace_flight = true;
+        if(option=="--check-flight-gates-at" && index+1<argc) {
+            const std::string value=argv[++index];
+            if(value.empty() || value.find_first_not_of("0123456789")!=std::string::npos || gate_origin_tick)
+                throw std::runtime_error("Expected one positive source tick for gate origin");
+            gate_origin_tick=std::stoul(value);
+            if(!*gate_origin_tick || *gate_origin_tick>=max_ticks)throw std::runtime_error("Gate origin outside run");
+            std::vector<starfox::simulation::FlightGate> gates;
+            for(unsigned n=1;n<=7;++n)gates.push_back({500*n,0,0,1024,1024});
+            gate_probe.emplace(std::move(gates),512);
+        }
+        else if (option == "--trace-flight") trace_flight = true;
         else if (option == "--require-clear") require_clear = true;
         else if(option=="--laser-wing-repair-at" && index+1<argc) {
             const std::string value=argv[++index];
@@ -983,6 +996,17 @@ int main(int argc, char** argv) try {
             const bool active1 = game->objects().is_active(p1);
             const bool active2 = (byte("PLAYERTWOACTIVATED") & 1U)
                 && game->objects().is_active(p2);
+            if(gate_probe && ticks>=*gate_origin_tick && !gate_probe->gates().complete()) {
+                std::array<starfox::simulation::GatePilot,2> samples{};
+                const std::array handles{p1,p2};
+                for(unsigned index=0;index<2;++index) {
+                    const auto handle=handles[index];
+                    if(!game->objects().is_active(handle) || (index==1 && !active2))continue;
+                    const auto& ship=game->objects().at(handle);
+                    samples[index]={ship.world_x,ship.world_y,ship.health!=0,game->objects().generation(handle)};
+                }
+                gate_probe->advance(word("LASTPLAYZ"),samples);
+            }
             if(trace_flight) {
                 std::cout<<"flight,"<<ticks<<','<<game->scene_revision()<<','<<word("LASTPLAYZ");
                 for(const auto handle:std::array{p1,p2}) {
@@ -991,7 +1015,9 @@ int main(int argc, char** argv) try {
                     std::cout<<','<<handle<<','<<game->objects().generation(handle)<<','<<active
                         <<','<<ship.world_x<<','<<ship.world_y<<','<<ship.world_z<<','<<unsigned(ship.health);
                 }
-                std::cout<<','<<unsigned(byte("PLAYERTWOACTIVATED"))<<'\n';
+                std::cout<<','<<unsigned(byte("PLAYERTWOACTIVATED"))
+                    <<','<<unsigned(byte("PSHIPFLAGS"))<<','<<unsigned(byte("MAPMODE"))
+                    <<','<<unsigned(byte("PLAYERFLYMODE"))<<','<<game->map().cursor()<<'\n';
             }
             both_active_ticks += active1 && active2 && p1 != p2;
             if(authored_shape && authored_mission!=game->campaign_mission()) {
@@ -1212,6 +1238,15 @@ int main(int argc, char** argv) try {
                 || (authored_shape && !check.authored_state))) return 1;
         }
         if(require_clear && (!route_state_checked || !game->campaign_complete())) return 1;
+    }
+    if(gate_probe) {
+        const auto& progress=gate_probe->gates().state();
+        std::cerr<<"flight-gates origin="<<*gate_origin_tick<<" distance="<<progress.distance
+            <<" cleared="<<progress.cleared<<" failed="<<progress.failed<<" owners=";
+        for(unsigned n=0;n<7;++n)std::cerr<<unsigned(progress.cleared_by[n]);
+        std::cerr<<'\n';
+        if(!gate_probe->gates().complete())return 1;
+        for(unsigned n=0;n<7;++n)if(progress.cleared_by[n]!=3)return 1;
     }
     if (require_clear) return both_alive_ticks && independent_input_ticks
         && movement_ticks[0] && movement_ticks[1] && boss_defeated

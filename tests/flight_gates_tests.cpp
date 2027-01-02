@@ -39,6 +39,20 @@ int main() try {
     pilots[0].x=65537;rejects([&]{team.advance(800,pilots);});check(team.state()==before);
     rejects([]{OrderedFlightGates bad{{}};});rejects([]{OrderedFlightGates bad{{{100,0,0,0,10}}};});
     rejects([]{OrderedFlightGates bad{{{100,0,0,10,10},{100,0,0,10,10}}};});
+    pilots={{{0,0,true,1},{0,0,true,2}}};
+    RailFlightGates wrap{{{20,0,0,10,10}},100};wrap.advance(65530,pilots);wrap.advance(14,pilots);
+    check(wrap.gates().complete() && wrap.gates().state().cleared_by[0]==3);
+    wrap.advance(0,pilots);check(wrap.gates().complete());
+    RailFlightGates backward{{{20,0,0,10,10}},100};backward.advance(200,pilots);backward.advance(199,pilots);
+    backward.advance(220,pilots);check(backward.gates().state().failed && !backward.gates().complete());
+    RailFlightGates jump{{{20,0,0,10,10}},100};jump.advance(0,pilots);jump.advance(101,pilots);check(jump.gates().state().failed);
+    RailFlightGates boundary{{{100,0,0,10,10}},100};boundary.advance(0,pilots);boundary.advance(0,pilots);
+    auto rail_copy=boundary;boundary.advance(100,pilots);rail_copy.advance(100,pilots);
+    check(boundary.gates().complete() && boundary.gates().state()==rail_copy.gates().state());
+    rejects([]{RailFlightGates bad{{{20,0,0,10,10}},0};});
+    rejects([]{RailFlightGates bad{{{20,0,0,10,10}},32768};});
+    OrderedFlightGates failed_early{{{20,0,0,10,10}}};failed_early.fail();failed_early.advance(0,pilots);
+    failed_early.advance(20,pilots);check(failed_early.state().failed && !failed_early.complete());
     std::cout<<"Ordered flight gates: team ownership, rescue conjunction, swept edges, missed gates, discontinuity and state-copy continuation passed\n";
     return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

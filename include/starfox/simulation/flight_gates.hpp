@@ -38,6 +38,7 @@ public:
         }
     }
     const FlightGateProgress& state() const noexcept {return state_;}
+    void fail() noexcept {state_.failed=true;}
     bool complete() const noexcept {return state_.cleared==gates_.size() && !state_.failed;}
     bool alternate_route(bool ally_rescued) const noexcept {return ally_rescued && complete();}
     void advance(std::uint32_t distance,const std::array<GatePilot,2>& pilots) {
@@ -45,7 +46,7 @@ public:
         for(const auto& pilot:pilots)if(pilot.x< -65536 || pilot.x>65536 || pilot.y< -65536 || pilot.y>65536)
             throw std::invalid_argument("Flight gate pilot position exceeds bounds");
         if(!state_.initialized) {
-            state_.initialized=true;state_.failed=distance>=gates_.front().distance;
+            state_.initialized=true;state_.failed=state_.failed || distance>=gates_.front().distance;
         } else if(!state_.failed && distance>state_.distance) {
             while(state_.cleared<gates_.size() && gates_[state_.cleared].distance<=distance) {
                 const auto& gate=gates_[state_.cleared];std::uint8_t contributors{};
@@ -71,5 +72,33 @@ private:
     static constexpr std::uint32_t maximum_distance=1U<<24;
     std::vector<FlightGate> gates_;
     FlightGateProgress state_;
+};
+
+// Attach only at an explicit authored rail origin, never at scene creation or
+// the first control-enabled frame. Native launch sequences can rebase Z.
+class RailFlightGates {
+public:
+    explicit RailFlightGates(std::vector<FlightGate> gates,std::uint16_t maximum_step)
+        :gates_(std::move(gates)),maximum_step_(maximum_step) {
+        if(!maximum_step_ || maximum_step_>32767)throw std::invalid_argument("Invalid rail step bound");
+    }
+    const OrderedFlightGates& gates() const noexcept {return gates_;}
+    void advance(std::uint16_t native_z,const std::array<GatePilot,2>& pilots) {
+        if(gates_.state().failed || gates_.complete())return;
+        if(!gates_.state().initialized) {
+            gates_.advance(0,pilots);previous_z_=native_z;return;
+        }
+        // Unsigned subtraction supports 16-bit wrap. Backward motion appears
+        // above 32767 and cannot become a large forward crossing.
+        const auto delta=static_cast<std::uint16_t>(native_z-previous_z_);
+        if(delta>maximum_step_ || gates_.state().distance>(1U<<24)-delta) {
+            gates_.fail();return;
+        }
+        gates_.advance(gates_.state().distance+delta,pilots);
+        previous_z_=native_z;
+    }
+private:
+    OrderedFlightGates gates_;
+    std::uint16_t maximum_step_,previous_z_{};
 };
 }

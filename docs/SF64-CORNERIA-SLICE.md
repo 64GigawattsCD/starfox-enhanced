@@ -68,7 +68,8 @@ pack or Android update is claimed here.
 The headless EX checker now accepts `--trace-flight`. Each `flight` CSV row
 contains source tick, scene revision, unsigned native LASTPLAYZ, then each
 pilot's handle, full 64-bit allocation generation, allocation-active flag,
-world X/Y/Z and health, followed by PLAYERTWOACTIVATED. Allocation-active is
+world X/Y/Z and health, followed by PLAYERTWOACTIVATED, PSHIPFLAGS, MAPMODE, PLAYERFLYMODE
+and the native map cursor. Allocation-active is
 not a claim that a ship is alive or under player control. The observation
 reads existing state and never changes the game.
 
@@ -92,3 +93,35 @@ of narrowing it to 32 bits. The targeted suite also verifies that generations
 1 and 2^32+1 cannot earn a swept crossing together. This closes a component
 identity bug without claiming that allocation generation detects every native
 teleport. No gate records are activated in the runtime yet.
+
+## Rail adapter and native diagnostic
+
+`RailFlightGates` starts at the first sample supplied by its owner, which must
+be an explicit authored rail origin. It unwraps native 16-bit Z, accepts zero
+movement, and permanently fails an unfinished attempt on backward motion,
+an excessive source step or exhausted bounded distance. Its configured step
+limit must be 1..32767. Completed objectives remain latched across later
+scene changes. The default game does not instantiate this adapter.
+
+The checker option `--check-flight-gates-at TICK` is a diagnostic with an
+explicit fixture tick, seven gates spaced 500 units apart, 1024-unit half
+apertures and a 512-unit maximum step. It samples native LASTPLAYZ and live
+pilot X/Y, health, activation and full allocation generation. LEVEL1_1 origin
+313 passes at 60 FPS and 120 FPS with stalls: distance 3501, seven clears,
+contributors `3333333`. Origin 179 deliberately fails at the launch reset:
+distance 441, zero clears, failed. All three game checksums remain
+`dee91569b60d4268`; the observer does not affect gameplay. Receipts are
+`flight-adapter-60.log`, `flight-adapter-120.log` and
+`flight-adapter-launch-negative.log` under the local validation root.
+
+The expanded component suite covers forward wrap, zero movement, bounded
+steps, backward reset, irreversible failure, completion latching and copied
+adapter continuation. This does not prove serialized saves.
+
+Control flags are not an origin marker: PSHIPFLAGS clears at tick 179, returns
+to disabled at 186 and clears again at 313. No production code hardcodes these
+ticks. Remaining native binding work includes an authored marker, sampling
+positions at the same native phase as consumed map distance, and per-pilot
+depth offsets (P2 can be ahead of P1). The current diagnostic evaluates lateral
+openings at a shared rail plane; it is not proof of either ship physically
+passing visible arch geometry. Pack/editor/save integration is still open.
