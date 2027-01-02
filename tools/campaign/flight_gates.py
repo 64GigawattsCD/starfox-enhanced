@@ -66,4 +66,4 @@ def bind(plan, mission, image, *, patches=(), owned_spans=()):
         expected = int.from_bytes(source[offset:offset + width], 'little', signed=field['signed']) * field['scale']
         require(field['value'] == expected, 'flight gates.origin', 'origin field was edited')
     return {'format_version': 1, 'origin_cursor': ((end // 0x8000) << 16) | 0x8000 | (end % 0x8000),
-            'maximum_step': plan['maximum_step'], 'gates': [dict(g) for g in plan['gates']]}
+            'origin_wait': wait, 'maximum_step': plan['maximum_step'], 'gates': [dict(g) for g in plan['gates']]}

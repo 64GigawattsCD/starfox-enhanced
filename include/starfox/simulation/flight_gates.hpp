@@ -184,4 +184,42 @@ private:
     OrderedFlightGates gates_;
     std::uint16_t maximum_step_,previous_z_{};
 };
+
+// One instance belongs to one mission attempt. The owner replaces it on retry
+// or mission transition; revisiting the marker never resets collected gates.
+class AuthoredFlightGates {
+public:
+    AuthoredFlightGates(std::uint32_t origin_cursor,std::uint16_t origin_wait,
+        std::vector<FlightGate> gates,std::uint16_t maximum_step)
+        :origin_cursor_(origin_cursor),origin_wait_(origin_wait),rail_(std::move(gates),maximum_step) {
+        if(origin_cursor_>0xffffff || (origin_cursor_&0xffff)<0x8003
+            || origin_wait_>32767 || origin_wait_<=maximum_step)
+            throw std::invalid_argument("Invalid authored flight gate origin");
+    }
+    bool active() const noexcept {return rail_.gates().state().initialized;}
+    const OrderedFlightGates& gates() const noexcept {return rail_.gates();}
+    void observe(std::uint32_t cursor,std::int16_t countdown,std::uint16_t native_z,
+        const std::array<GatePilot,2>& pilots) {
+        if(!active() && (cursor!=origin_cursor_ || countdown<0 || countdown>origin_wait_))return;
+        rail_.advance(native_z,pilots);
+    }
+    std::vector<std::uint8_t> save_state() const {
+        state::Writer out;out(std::uint32_t{1},origin_cursor_,origin_wait_,rail_.save_state());return out.bytes();
+    }
+    void load_state(std::span<const std::uint8_t> bytes) {
+        if(bytes.size()>4096)throw std::runtime_error("Oversized authored flight gate state");
+        state::Reader in{bytes};std::uint32_t version{},cursor{};std::uint16_t wait{};std::vector<std::uint8_t> nested;
+        in(version,cursor,wait,nested);in.finish();
+        if(version!=1 || cursor!=origin_cursor_ || wait!=origin_wait_)
+            throw std::runtime_error("Authored flight gate origin changed");
+        auto restored=rail_;restored.load_state(nested);
+        if(!restored.gates().state().initialized && restored.gates().state().failed)
+            throw std::runtime_error("Invalid pending authored gate failure");
+        rail_=std::move(restored);
+    }
+private:
+    std::uint32_t origin_cursor_;
+    std::uint16_t origin_wait_;
+    RailFlightGates rail_;
+};
 }

@@ -670,6 +670,8 @@ if(STARFOX_BUILD_TOOLS)
     add_executable(starfox_stage_trace src/app/stage_trace.cpp)
     target_link_libraries(starfox_stage_trace PRIVATE starfox_core)
 
+    add_executable(starfox_flight_gate_origin_check tools/check_flight_gate_origin.cpp)
+    target_link_libraries(starfox_flight_gate_origin_check PRIVATE starfox_core)
     add_executable(starfox_ex_coop_check tools/check_ex_coop.cpp)
     target_link_libraries(starfox_ex_coop_check PRIVATE starfox_core)
     add_executable(starfox_campaign_arena_check tools/check_campaign_arena.cpp)

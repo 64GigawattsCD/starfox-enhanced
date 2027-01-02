@@ -22,6 +22,7 @@ class FlightGatePlanTests(unittest.TestCase):
         result = bind(p, m, image)
         self.assertEqual(result['origin_cursor'], 0x8003)
         self.assertEqual(result['maximum_step'], 512)
+        self.assertEqual(result['origin_wait'], 1024)
         result['gates'][0]['x'] = 1
         self.assertEqual((p, m), before)
 

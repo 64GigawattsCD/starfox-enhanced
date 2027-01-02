@@ -120,6 +120,34 @@ int main() try {
     corrupt=rail_bytes;corrupt.push_back(0);rejects_state(rail_loaded,corrupt);
     RailFlightGates failed_loaded{{{20,0,0,10,10}},100};failed_loaded.load_state(backward.save_state());
     failed_loaded.advance(300,pilots);check(failed_loaded.gates().state().failed);
+    // Authored cursors activate without a source-tick fixture or control flags.
+    const auto authored=[] {return AuthoredFlightGates{0x018003,1000,{{100,0,0,10,10}},100};};
+    auto waiting=authored();const auto waiting_bytes=waiting.save_state();
+    pilots={{{0,0,true,1},{0,0,true,2}}};
+    waiting.observe(0x018004,900,5000,pilots);
+    waiting.observe(0x018003,-1,5000,pilots);
+    waiting.observe(0x018003,1001,5000,pilots);
+    check(!waiting.active() && waiting.save_state()==waiting_bytes);
+    auto pending_origin=authored();pending_origin.load_state(waiting_bytes);
+    pending_origin.observe(0x018003,900,65500,pilots);check(pending_origin.active());
+    pending_origin.observe(0x018004,500,14,pilots);check(pending_origin.gates().state().distance==50);
+    const auto active_bytes=pending_origin.save_state();auto loaded_origin=authored();loaded_origin.load_state(active_bytes);
+    // Returning to the same marker continues the existing attempt.
+    pending_origin.observe(0x018003,900,64,pilots);loaded_origin.observe(0x018003,900,64,pilots);
+    check(loaded_origin.gates().complete() && loaded_origin.save_state()==pending_origin.save_state());
+    loaded_origin.observe(0x018003,1000,0,pilots);check(loaded_origin.gates().complete());
+    auto failed_origin=authored();failed_origin.observe(0x018003,0,200,pilots);
+    failed_origin.observe(0x018004,0,199,pilots);auto restored_failure=authored();
+    restored_failure.load_state(failed_origin.save_state());restored_failure.observe(0x018003,900,300,pilots);
+    check(restored_failure.gates().state().failed);
+    AuthoredFlightGates moved_origin{0x018004,1000,{{100,0,0,10,10}},100};rejects_state(moved_origin,active_bytes);
+    AuthoredFlightGates changed_wait{0x018003,1001,{{100,0,0,10,10}},100};rejects_state(changed_wait,active_bytes);
+    for(std::size_t size=0;size<active_bytes.size();++size)
+        rejects_state(loaded_origin,std::vector<std::uint8_t>(active_bytes.begin(),active_bytes.begin()+size));
+    corrupt=active_bytes;corrupt.push_back(0);rejects_state(loaded_origin,corrupt);
+    rejects([]{AuthoredFlightGates bad{0x018002,1000,{{100,0,0,10,10}},100};});
+    rejects([]{AuthoredFlightGates bad{0x1008003,1000,{{100,0,0,10,10}},100};});
+    rejects([]{AuthoredFlightGates bad{0x018003,100,{{100,0,0,10,10}},100};});
     std::cout<<"Ordered flight gates: team ownership, rescue conjunction, swept edges, missed gates, discontinuity and state-copy continuation passed\n";
     return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

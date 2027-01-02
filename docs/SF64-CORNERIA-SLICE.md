@@ -216,3 +216,31 @@ pack extension. Existing project validation rejects unknown fields, avoiding a
 pack that advertises gates but silently omits them. Remaining work is to carry
 the descriptor through the pack format, runtime activation and GameSimulation
 save schema together, then expose it in the editor and author visible arches.
+
+## Authored activation lifecycle
+
+`AuthoredFlightGates` wraps the rail adapter with the bound origin cursor and
+wait duration. It remains pending until the map interpreter reports that exact
+cursor with a countdown in the declared wait window. Once active, cursor
+changes and repeated visits to the same marker cannot restart the attempt.
+The enclosing mission owner must create a fresh instance for a new attempt.
+Pending, active, failed and completed states use transactional byte restoration;
+changed origins or wait durations are rejected. The Python binder now includes
+`origin_wait` in its descriptor.
+
+The targeted C++ suite covers unrelated/invalid cursor observations, activation,
+revisited markers, pending/active/failed restoration, coordinate wrap and
+truncated checkpoints. The five Python origin-binding test groups also pass.
+The new headless `starfox_flight_gate_origin_check` target executes a synthetic
+opcode-18 wait through the real MapVm, observes cursor `018203`, clears seven
+gates, and compares 21 subsequent MapVm and gate checkpoints after restoration.
+`flight-activation-native.log` records the pass. This uses synthetic map bytes
+and supplied pilot samples, with no ROM companion, renderer, audio or device.
+It verifies map-interpreter integration, not native EX player handling.
+
+A separate read-only 1600-tick LEVEL1_1 survey did not observe an eligible
+unchanged wait marker after the launch boundary. That is not a proof that no
+marker exists elsewhere. New authored approaches should be able to emit their
+own marker; the current imported-record binder is only one origin source.
+Normal campaign packs, GameSimulation ownership/retry/save wiring and editor
+support remain unfinished. No production gate activation is claimed yet.
