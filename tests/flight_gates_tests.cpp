@@ -19,6 +19,8 @@ int main() try {
     pilots[0].x=0;pilots[1].x=0;miss.advance(700,pilots);check(miss.state().failed && !miss.alternate_route(true));
     OrderedFlightGates sweep{{{50,0,0,1,1}}};pilots[0]={-100,0,true,1};pilots[1].active=false;sweep.advance(0,pilots);pilots[0].x=100;sweep.advance(100,pilots);check(sweep.complete());
     OrderedFlightGates respawn{{{50,0,0,10,10}}};pilots[0]={0,0,true,1};respawn.advance(0,pilots);pilots[0].incarnation=2;respawn.advance(100,pilots);check(respawn.state().failed);
+    OrderedFlightGates reused{{{50,0,0,10,10}}};pilots[0]={0,0,true,1};reused.advance(0,pilots);
+    pilots[0].incarnation=(std::uint64_t{1}<<32)+1;reused.advance(100,pilots);check(reused.state().failed);
     for(int x:{-11,-10,10,11}) {
         OrderedFlightGates edge{{{50,0,0,10,10}}};pilots[0]={x,0,true,1};edge.advance(0,pilots);edge.advance(100,pilots);check(edge.complete()==(x>=-10 && x<=10));
     }

@@ -14,7 +14,7 @@ struct FlightGate {
 struct GatePilot {
     std::int32_t x{},y{};
     bool active{};
-    std::uint32_t incarnation{}; // Change on respawn or a discontinuous relocation.
+    std::uint64_t incarnation{}; // Change on respawn or a discontinuous relocation.
     bool operator==(const GatePilot&) const=default;
 };
 struct FlightGateProgress {

@@ -62,3 +62,33 @@ rescue tracking, authored pack/editor records, gate geometry, HUD feedback and
 serialized checkpoint integration remain necessary. Copying the C++ object in
 a unit test is not proof of save-file restoration. No new playable Corneria
 pack or Android update is claimed here.
+
+## Native coordinate binding investigation
+
+The headless EX checker now accepts `--trace-flight`. Each `flight` CSV row
+contains source tick, scene revision, unsigned native LASTPLAYZ, then each
+pilot's handle, full 64-bit allocation generation, allocation-active flag,
+world X/Y/Z and health, followed by PLAYERTWOACTIVATED. Allocation-active is
+not a claim that a ship is alive or under player control. The observation
+reads existing state and never changes the game.
+
+`flight-native-binding-receipt.json` records 400 identical source samples at
+60 FPS and 120 FPS with rendering stalls. An otherwise identical run without
+the observer produces the same final summary and state `dee91569b60d4268`.
+These are native LEVEL1_1 launch/early-flight observations, not a stage clear
+or a playable arch objective. All runs were headless and silent.
+
+The trace rejects a tempting but incorrect binding: at tick 186 LASTPLAYZ
+moves backward by 12,922 units while scene revision and P1 allocation generation
+both remain 1. P2 first activates at this boundary. The launch sequence also
+contains small backwards movements. Therefore unwrapping LASTPLAYZ from scene
+creation and treating every difference as forward flight would invent gate
+crossings. The production adapter must identify a stable rail-gameplay boundary
+and explicitly handle native coordinate rebasing, loss of control and retries;
+scene revision or allocation generation alone is insufficient.
+
+GatePilot now preserves the native pool's complete 64-bit generation instead
+of narrowing it to 32 bits. The targeted suite also verifies that generations
+1 and 2^32+1 cannot earn a swept crossing together. This closes a component
+identity bug without claiming that allocation generation detects every native
+teleport. No gate records are activated in the runtime yet.

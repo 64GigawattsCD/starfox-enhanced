@@ -22,7 +22,7 @@
 // companion in memory; creates no ROM, audio device, window or save file.
 int main(int argc, char** argv) try {
     if (argc < 2) {
-        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--wireframe-repeat] [--laser-progression] [--laser-wing-repair-at TICK] [--pickup-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--p2-knockout-at TICK ...] [--p2-removed] [--input-at TICK:PLAYER:MASK]\n";
+        std::cerr << "usage: starfox_ex_coop_check ASSETS.BIN [map] [ticks] [fps] [--record PATH | --replay PATH] [--campaign PACK] [--require-clear] [--pause-check] [--stalls] [--trace-map] [--trace-flight] [--observe-path-boss SHAPE | --observe-boss-components LEFT_SHAPE,RIGHT_SHAPE] [--component-groups 1..32] [--bomb-pickup-player 1|2 | --upgrade-pickup laser|wireframe --pickup-player 1|2] [--pickup-after-wireframe] [--check-pickup-identity] [--check-wireframe-shields] [--wireframe-repeat] [--laser-progression] [--laser-wing-repair-at TICK] [--pickup-outcome collect|capped|miss|absent] [--bomb-alternate-ship] [--p2-knockout-at TICK ...] [--p2-removed] [--input-at TICK:PLAYER:MASK]\n";
         return 2;
     }
     std::ifstream file(argv[1], std::ios::binary);
@@ -54,13 +54,15 @@ int main(int argc, char** argv) try {
     bool bomb_p2_expect_removed{},bomb_p2_removed{},bomb_p2_slot_reused{};
     unsigned bomb_p2_knockouts{},bomb_p2_deaths{},bomb_p2_revivals{},bomb_p2_lives_before{};
     bool bomb_p2_dead_seen{},bomb_p2_revived{};
+    bool trace_flight = false;
     bool require_clear = false, pause_check = false, schedule_stalls = false, trace_map = false;
     std::uint32_t previous_map_cursor{};
     struct TimedInput {unsigned long tick;unsigned player,buttons;};
     std::vector<TimedInput> timed_inputs;
     for (int index = 5; index < argc; ++index) {
         const std::string option = argv[index];
-        if (option == "--require-clear") require_clear = true;
+        if (option == "--trace-flight") trace_flight = true;
+        else if (option == "--require-clear") require_clear = true;
         else if(option=="--laser-wing-repair-at" && index+1<argc) {
             const std::string value=argv[++index];
             if(laser_wing_fault_tick || value.empty() || value.find_first_not_of("0123456789")!=std::string::npos)
@@ -981,6 +983,16 @@ int main(int argc, char** argv) try {
             const bool active1 = game->objects().is_active(p1);
             const bool active2 = (byte("PLAYERTWOACTIVATED") & 1U)
                 && game->objects().is_active(p2);
+            if(trace_flight) {
+                std::cout<<"flight,"<<ticks<<','<<game->scene_revision()<<','<<word("LASTPLAYZ");
+                for(const auto handle:std::array{p1,p2}) {
+                    const bool active=game->objects().is_active(handle);
+                    const auto ship=active?game->objects().at(handle):starfox::simulation::GameObject{};
+                    std::cout<<','<<handle<<','<<game->objects().generation(handle)<<','<<active
+                        <<','<<ship.world_x<<','<<ship.world_y<<','<<ship.world_z<<','<<unsigned(ship.health);
+                }
+                std::cout<<','<<unsigned(byte("PLAYERTWOACTIVATED"))<<'\n';
+            }
             both_active_ticks += active1 && active2 && p1 != p2;
             if(authored_shape && authored_mission!=game->campaign_mission()) {
                 authored_mission=game->campaign_mission();
