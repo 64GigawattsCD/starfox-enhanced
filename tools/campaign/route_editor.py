@@ -217,6 +217,8 @@ class RouteEditor:
         self.exit_values={name:self.tk.StringVar(value=ENDING if target is None else target) for name,target in mission['exits'].items()}
         self.render_exits();self.snapshot=self.state()
 
+    def restore_grab(self):self.window.grab_set()
+
     def edit_terrain(self):
         if self.loaded is None:return
         if self.dirty():self.store()
@@ -226,7 +228,7 @@ class RouteEditor:
         dialog=self.tk.Toplevel(self.window);dialog.title('Arena terrain heights');dialog.geometry('780x500')
         dialog.transient(self.window)
         ttk.Label(dialog,text='World-unit elevations: 0–512. Columns are X; rows are Z, from -4096 to +4096. '
-                  'Spacing is 1024 units. Applying the route adds the terrain capability. '
+                  'Spacing is 1024 units. Heights are validated before storing. '
                   'These heights affect movement, shots, the sentry and respawns.',wraplength=750,padding=10).pack(fill='x')
         grid=ttk.Frame(dialog,padding=10);grid.pack(fill='both',expand=True)
         values=[self.tk.StringVar(value=str(h)) for h in mission.get('terrain',[0]*81)]
@@ -242,14 +244,14 @@ class RouteEditor:
             try:heights=None if flat else [int(v.get()) for v in values]
             except ValueError:raise ProjectError('Every terrain height must be a whole number.')
             self.draft.set_terrain(self.loaded,heights)
-            dialog.destroy();self.window.grab_set()
-            self.message.set('Terrain stored in route draft. Validate and apply to commit it with undo.')
+            dialog.destroy();self.restore_grab()
+            self.message.set(getattr(self,'encounter_stored_message','Terrain stored in route draft. Validate and apply to commit with undo.'))
         bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
         ttk.Button(bar,text='Hills preset',command=lambda:fill(True)).pack(side='left')
         ttk.Button(bar,text='Zero heights',command=lambda:fill(False)).pack(side='left')
         ttk.Button(bar,text='Use flat arena',command=lambda:self.editor.safe(lambda:store(True))).pack(side='left')
         ttk.Button(bar,text='Store heights',command=lambda:self.editor.safe(store)).pack(side='right')
-        def cancel():dialog.destroy();self.window.grab_set()
+        def cancel():dialog.destroy();self.restore_grab()
         ttk.Button(bar,text='Cancel',command=cancel).pack(side='right')
         dialog.protocol('WM_DELETE_WINDOW',cancel);dialog.grab_set()
         return dialog,values,store
@@ -266,7 +268,7 @@ class RouteEditor:
         dialog.transient(self.window)
         ttk.Label(dialog,text='Up to 32 solid boxes, with unique IDs from 1 to 65535. Bounds are world units '
                   'from -8192 to 8192; negative Y is upward. Boxes block pilots, shots and cameras. '
-                  'Keep both entry lanes, respawns and the sentry clear. Store this layout, then apply the route.',
+                  'Keep both entry lanes, respawns and the sentry clear. '+getattr(self,'encounter_commit_hint','Store this layout, then apply the route.'),
                   wraplength=760,padding=10).pack(fill='x')
         columns=('id','minX','minY','minZ','maxX','maxY','maxZ')
         table=ttk.Treeview(dialog,columns=columns,show='headings',selectmode='browse',height=13)
@@ -305,26 +307,15 @@ class RouteEditor:
             if selected:replace([item for item in solids if item['id']!=int(selected[0])])
         def store():
             self.draft.set_interior(self.loaded,solids or None)
-            dialog.destroy();self.window.grab_set()
-            self.message.set('Interior stored in route draft. Validate and apply to commit it with undo.')
-        def edit_parts():
-            if not phases:raise ProjectError('Add boss phases before editing weak points.')
-            from boss_editor import edit_weak_points
-            return edit_weak_points(self,dialog,weak_points,phases,lambda candidate:weak_points.__setitem__(slice(None),candidate))
-        def pulse_preset():
-            replace(pulse_sentry());weak_points.clear();moving.set(False)
-        def default_preset():
-            replace([]);weak_points.clear();moving.set(False)
-        def shield_preset():
-            replace(pulse_sentry());weak_points[:]=shield_sentry()['weak_points'];moving.set(False)
-        dialog.edit_weak_points=edit_parts
+            dialog.destroy();self.restore_grab()
+            self.message.set(getattr(self,'encounter_stored_message','Interior stored in route draft. Validate and apply to commit it with undo.'))
         bar=ttk.Frame(dialog,padding=10);bar.pack(fill='x')
         for title,action in [('Add',upsert),('Update selected',lambda:upsert(True)),('Delete selected',remove),
                              ('Training room',lambda:replace(training_room())),('Clear',lambda:replace([]))]:
             ttk.Button(bar,text=title,command=lambda fn=action:self.editor.safe(fn)).pack(side='left',padx=2)
         bottom=ttk.Frame(dialog,padding=10);bottom.pack(fill='x')
         ttk.Button(bottom,text='Store layout',command=lambda:self.editor.safe(store)).pack(side='right')
-        def cancel():dialog.destroy();self.window.grab_set()
+        def cancel():dialog.destroy();self.restore_grab()
         ttk.Button(bottom,text='Cancel',command=cancel).pack(side='right')
         dialog.protocol('WM_DELETE_WINDOW',cancel);refresh();dialog.grab_set()
         return dialog,values,table,upsert,remove,replace,store
@@ -346,7 +337,7 @@ class RouteEditor:
                   'IDs must be unique (1–65535). Windup/recovery: 1–120 simulation ticks; speed: 1–128 world units/tick. '
                   'Shots: 1, 3 or 5; horizontal target spacing: 0 for one shot, 1–512 world units for fans. '
                   'Recovery only shields the core during windup. Empty uses the default sentry. '
-                  'Store phases, then apply the route to commit with undo.',wraplength=860,padding=10).pack(fill='x')
+                  ''+getattr(self,'encounter_commit_hint','Store phases, then apply the route to commit with undo.'),wraplength=860,padding=10).pack(fill='x')
         motion=ttk.Frame(dialog,padding=10);motion.pack(fill='x')
         moving=self.tk.BooleanVar(value=bool(patrol))
         extent=self.tk.StringVar(value=str(patrol.get('extent',96)))
@@ -402,8 +393,8 @@ class RouteEditor:
                 if not isinstance(program,dict):program=dict(phases=phases)
                 program['weak_points']=copy.deepcopy(weak_points)
             self.draft.set_boss_program(self.loaded,program)
-            dialog.destroy();self.window.grab_set()
-            self.message.set('Boss phases stored in route draft. Validate and apply to commit with undo.')
+            dialog.destroy();self.restore_grab()
+            self.message.set(getattr(self,'encounter_stored_message','Boss phases stored in route draft. Validate and apply to commit with undo.'))
         def edit_parts():
             if not phases:raise ProjectError('Add boss phases before editing weak points.')
             from boss_editor import edit_weak_points
@@ -421,7 +412,7 @@ class RouteEditor:
             ttk.Button(bar,text=title,command=lambda fn=action:self.editor.safe(fn)).pack(side='left',padx=2)
         bottom=ttk.Frame(dialog,padding=10);bottom.pack(fill='x')
         ttk.Button(bottom,text='Store phases',command=lambda:self.editor.safe(store)).pack(side='right')
-        def cancel():dialog.destroy();self.window.grab_set()
+        def cancel():dialog.destroy();self.restore_grab()
         ttk.Button(bottom,text='Cancel',command=cancel).pack(side='right')
         dialog.protocol('WM_DELETE_WINDOW',cancel);refresh();dialog.grab_set()
         return dialog,values,shield,table,upsert,remove,replace,store

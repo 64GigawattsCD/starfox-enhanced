@@ -15,6 +15,10 @@ from project import ProjectError
 
 class ScenarioUiTests(unittest.TestCase):
     def setUp(self):
+        original=tk.Toplevel
+        class HiddenWindow(original):
+            def __init__(self,*args,**kwargs):super().__init__(*args,**kwargs);self.withdraw()
+        patcher=patch.object(tk,'Toplevel',HiddenWindow);patcher.start();self.addCleanup(patcher.stop)
         self.root=tk.Tk();self.root.withdraw();self.addCleanup(self.root.destroy)
         self.editor=Editor(self.root);self.root.update_idletasks();self.root.update()
         self.temp=tempfile.TemporaryDirectory(dir=os.environ.get('SFE_TEST_SCRATCH'));self.addCleanup(self.temp.cleanup);self.folder=Path(self.temp.name)
@@ -51,5 +55,35 @@ class ScenarioUiTests(unittest.TestCase):
         with self.assertRaises(ProjectError):e.open_path(path)
         self.assertEqual(e.doc.source,before);self.assertIsNone(e.path)
         e.add_mission();e.remove_mission();self.assertEqual(e.doc.source,before)
+
+    def test_typed_terrain_store_invalid_and_undo(self):
+        e=self.editor;before=copy.deepcopy(e.doc.source)
+        dialog,values,store=e.edit_encounter('terrain');self.assertEqual(dialog.state(),'withdrawn')
+        values[0].set('513')
+        with self.assertRaises(ProjectError):store()
+        self.assertEqual(e.doc.source,before)
+        values[0].set('16');store()
+        self.assertEqual(e.doc.source['missions'][0]['terrain'][0],16)
+        self.assertIsNone(self.root.grab_current());e.undo();self.assertEqual(e.doc.source,before)
+    def test_typed_interior_store_and_cancel(self):
+        from interior import training_room
+        e=self.editor;before=copy.deepcopy(e.doc.source)
+        dialog,values,table,upsert,remove,replace,store=e.edit_encounter('interior')
+        self.assertEqual(dialog.state(),'withdrawn');replace(training_room());store()
+        self.assertEqual(e.doc.source['missions'][0]['interior'],training_room());self.assertIsNone(self.root.grab_current())
+        e.undo();self.assertEqual(e.doc.source,before)
+        dialog,values,table,upsert,remove,replace,store=e.edit_encounter('interior');replace(training_room());dialog.destroy()
+        self.assertEqual(e.doc.source,before)
+    def test_typed_boss_patrol_and_weak_points(self):
+        from arena_boss import pulse_sentry
+        e=self.editor;before=copy.deepcopy(e.doc.source)
+        dialog,values,shield,table,upsert,remove,replace,store=e.edit_encounter('boss')
+        self.assertEqual(dialog.state(),'withdrawn');replace(pulse_sentry())
+        moving,extent,period=dialog.patrol_controls;moving.set(True);extent.set('48');period.set('120')
+        part_dialog,fields,parts,add,delete,store_parts=dialog.edit_weak_points()
+        self.assertEqual(part_dialog.state(),'withdrawn');add();fields[0].set('12');fields[3].set('56');add();store_parts();store()
+        program=e.doc.source['missions'][0]['boss_program']
+        self.assertEqual(program['patrol'],dict(extent=48,period=120));self.assertEqual(len(program['weak_points']),2)
+        self.assertIsNone(self.root.grab_current());e.undo();self.assertEqual(e.doc.source,before)
 
 if __name__=='__main__':unittest.main()

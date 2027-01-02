@@ -56,6 +56,30 @@ def preset_name(mission):
     return 'Custom'
 
 
+class EncounterDialogHost:
+    """Adapt shared typed arena forms to atomic scenario document edits."""
+    encounter_commit_hint='Store commits this encounter change with Undo support.'
+    encounter_stored_message='Encounter updated. Undo restores the previous definition.'
+    def __init__(self,editor,identity):
+        import tkinter as tk
+        self.tk=tk;self.editor=editor;self.window=editor.window;self.loaded=identity
+        self.message=editor.status;self.draft=self
+    def dirty(self):return False
+    def restore_grab(self):pass
+    def mission(self,identity):
+        mission=next(m for m in self.editor.doc.source['missions'] if m['id']==identity)
+        return dict(copy.deepcopy(mission),kind='arena-sentry')
+    def change(self,identity,key,value):
+        def action(source):
+            mission=next(m for m in source['missions'] if m['id']==identity)
+            if value is None:mission.pop(key,None)
+            else:mission[key]=copy.deepcopy(value)
+        self.editor.doc.edit(action);self.editor.refresh()
+    def set_terrain(self,identity,heights):self.change(identity,'terrain',heights)
+    def set_interior(self,identity,solids):self.change(identity,'interior',solids)
+    def set_boss_program(self,identity,program):self.change(identity,'boss_program',program)
+
+
 class Editor:
     def __init__(self,window,path=None):
         import tkinter as tk
@@ -86,7 +110,8 @@ class Editor:
         self.mission_list.pack(fill='x');self.mission_list.bind('<<TreeviewSelect>>',self.choose_mission)
         self.mission_fields=self.form(missions,['id','preset'],{'preset':list(PRESETS)+['Custom']})
         self.buttons(missions,[('Apply all form edits',self.apply_mission),('Add encounter',self.add_mission),('Remove encounter',self.remove_mission)])
-        ttk.Label(missions,text='Renaming updates every threat reference. Preset changes preserve terrain and interiors.\nCustom preserves an imported boss program. Terrain, interiors and custom programs are retained; edit those in source for now.').pack(anchor='w',pady=10)
+        self.buttons(missions,[('Terrain',lambda:self.edit_encounter('terrain')),('Interior',lambda:self.edit_encounter('interior')),('Boss phases and weak points',lambda:self.edit_encounter('boss'))])
+        ttk.Label(missions,text='Renaming updates every threat reference. Preset changes preserve terrain and interiors.\nCustom preserves the current authored boss program. Typed forms edit terrain, interior solids, phases, patrol and weak points.').pack(anchor='w',pady=10)
         self.window.bind('<Control-s>',lambda e:self.safe(self.save))
         if path:self.open_path(path)
         else:self.refresh()
@@ -228,6 +253,13 @@ class Editor:
         require(not self.pending,'edit','apply or reset forms first')
         selected=self.mission_list.selection()
         if selected:self.doc.edit(lambda s:s.update(missions=[m for m in s['missions'] if m['id']!=selected[0]]));self.refresh()
+    def edit_encounter(self,kind):
+        from route_editor import RouteEditor
+        require(not self.pending,'encounter','apply or reset forms first')
+        selected=self.mission_list.selection()
+        if not selected:return
+        host=EncounterDialogHost(self,selected[0])
+        return {'terrain':RouteEditor.edit_terrain,'interior':RouteEditor.edit_interior,'boss':RouteEditor.edit_boss}[kind](host)
     def draw_map(self):
         self.map.delete('all');source=self.doc.source;points=[source['home'],source['fleet_start']]+[t['start'] for t in source['threats']]
         low=[min(p[a] for p in points) for a in (0,1)];high=[max(p[a] for p in points) for a in (0,1)]

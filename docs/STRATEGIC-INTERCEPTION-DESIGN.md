@@ -214,18 +214,25 @@ Renaming an encounter updates its threat references. Referenced encounters and
 the final threat cannot be removed. Undo/redo retains up to 64 edits.
 
 Default, Pulse, Patrol and Shield encounters are selectable. Imported custom
-programs, terrain and interiors are retained; this first editor does not provide
-geometry or custom-program controls. Save stages UTF-8 JSON beside its target
+programs, terrain and interiors are retained. Terrain opens the existing 9x9
+height grid; Interior edits bounded collision boxes and offers the training-room
+preset; Boss phases and weak points edits phase attacks, patrol movement and
+shield parts. These shared typed forms validate the complete scenario before
+storing, commit one undoable change, and leave it untouched on Cancel or invalid
+input. Saving stages UTF-8 JSON beside its target
 before replacement, and Compile uses an existing local asset companion to write
 a fresh `.sfei` path. Unapplied forms block save/compile and destructive list
 operations; changing a selected row asks before discarding its unapplied values.
 Reset forms discards only unapplied values after confirmation. Opening invalid
 JSON leaves the current document intact.
 
-Four asset-free document tests and four hidden Tk workflow tests cover atomic
+Four asset-free document tests and seven hidden Tk workflow tests cover atomic
 edits, reference updates, undo/redo, custom/layout preservation, staged save and
 reopen, rejected edits and canceled selection changes, compiler parity and
-existing-output protection. The source-only baseline now registers 25 suites.
+existing-output protection. Additional hidden checks cover typed terrain range
+errors, training-room store/cancel, patrol plus two weak points, undo and release
+of dialog input capture. The existing three boss-editor workflows still pass,
+as do all 158 Python tests. The source-only baseline registers 25 suites.
 
 ## Campaign library and automatic checkpoints
 
@@ -259,7 +266,7 @@ build is recorded in `interception-library-build.log`.
 
 ## Remaining integration
 
-1. Extend the scenario editor with terrain, interior and custom-program controls.
+1. Add encounter preview and measured scenario balancing to the authoring workflow.
 2. Extend the shared-clock session to native-stage encounters; authored arena
    transitions, results and home loss are integrated.
 3. Extend menu-level checkpoint coverage to travel, retreat, victory and home-loss
