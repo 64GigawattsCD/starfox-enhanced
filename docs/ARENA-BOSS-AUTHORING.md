@@ -122,6 +122,40 @@ on C:. This supersedes the former cleanup-policy blocker.
 
 Human handling and complete campaign playtests remain explicit roadmap gates.
 
+## Replay-based difficulty measurements
+
+`tools/fork-boss-benchmark.py --exe GAME --assets LOCAL_BUNDLE --controls ARENA_INPUTS --output NEW_DIRECTORY`
+runs all four built-in boss presets with the same movement fixture. Each gets
+original two-player firing, P1-only firing (P2 still moves), and a no-fire control.
+Windows stay hidden, audio is silent, and no screenshots are generated. Runtime
+recording supplies the exact preset replay identity; the benchmark preserves the
+chosen controls, records executable/input hashes, and retains logs and receipts.
+An uncleared fight is reported as uncleared, not assigned a fictitious clear time.
+Results include final health, damage dealt, downs and respawns. Final health must
+not be interpreted as cumulative damage received, particularly after respawning.
+
+The first 360-tick comparison uses the existing `arena-shields-final/fight.inputs`
+fixture. `boss-benchmark-2/receipt.json` contains all 12 successful runs, with no
+downs or respawns. Simulation runs at 20 Hz, with 60 FPS presentation.
+
+| Preset | Both firing: clear tick | P1-only: clear tick | Both firing: final P1/P2 health |
+|---|---:|---:|---|
+| Default | 84 | 132 | 88 / 88 |
+| Pulse | 180 | 296 | 76 / 64 |
+| Patrol | 192 | 356 | 76 / 64 |
+| Shields | 180 | Uncleared at 360 | 76 / 64 |
+
+P1-only shield firing destroyed one 40-HP part but left the core at 360 HP.
+This fixture does not steer P1 to the second part, so the result demonstrates
+the fixture's dependence on both pilots, not impossibility with one pilot.
+No-fire controls caused no boss damage and no clears. Default's no-fire pilots
+finished at 4/4 HP, versus 52/52 for the three programmed presets: even this small
+sample shows that clear time and survival pressure are different measurements.
+Shield and pulse clear times coincide with both pilots firing despite different
+authored costs. Keep costs as explicit author estimates; do not automatically
+rank or relabel difficulty from this single movement fixture. Broader movement,
+aiming, controller and human-playtest coverage remains required.
+
 ## Seeded boss choices and authored budgets
 
 Project `boss_pools` records bind explicit arena mission IDs to at least two
