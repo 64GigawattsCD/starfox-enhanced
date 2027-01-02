@@ -33,6 +33,14 @@ class InterceptionProjectTests(unittest.TestCase):
             with self.subTest(mutation=mutate):
                 source=example();mutate(source)
                 with self.assertRaises(ProjectError):validate(source)
+    def test_ship_classes_and_legacy_encoding(self):
+        source=example();legacy=encode(source,b'fixture',42)
+        source['ship_classes']=['balanced','balanced'];self.assertEqual(encode(source,b'fixture',42),legacy)
+        source['ship_classes']=['interceptor','sentinel'];packed=encode(source,b'fixture',42)
+        self.assertEqual(packed[:10],b'SFEINT02'+bytes([1,2]));self.assertEqual(packed[10:],legacy[8:])
+        for invalid in ([],['balanced'],['sentinel']*3,['unknown','balanced'],[True,'balanced']):
+            source['ship_classes']=invalid
+            with self.assertRaises(ProjectError):validate(source)
     def test_maximum_threat_count(self):
         source=example();source['threats']=[dict(id=i+1,mission='guard',start=[4096,-4096],launch_tick=1000000,speed=64,damage=1000) for i in range(64)]
         self.assertEqual(encode(source,b'fixture',1)[30],64)

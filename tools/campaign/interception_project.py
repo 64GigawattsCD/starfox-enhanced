@@ -12,13 +12,19 @@ from compile import encode as encode_campaign
 from native import read_bundle
 
 
+SHIP_CLASSES=('balanced','interceptor','sentinel')
+
 def point(value,path):
     array(value,path,2);require(len(value)==2,path,'expected XY coordinates')
     for coordinate in value:integer(coordinate,-4096,4096,path)
 
 
 def validate(source):
-    obj(source,'format_version id title revision home fleet_start home_health fleet_speed contact_radius threats missions','interception')
+    require(type(source) is dict,'interception','expected object')
+    obj(source,'format_version id title revision home fleet_start home_health fleet_speed contact_radius threats missions'+(' ship_classes' if 'ship_classes' in source else ''),'interception')
+    if 'ship_classes' in source:
+        classes=source['ship_classes'];array(classes,'ship_classes',2)
+        require(len(classes)==2 and all(type(ship) is str and ship in SHIP_CLASSES for ship in classes),'ship_classes','select two known ship classes')
     require(source['format_version']==1 and type(source['format_version']) is int,'format_version','expected 1')
     ident(source['id'],'id');integer(source['revision'],1,2147483647,'revision')
     require(type(source['title']) is str and 1<=len(source['title'])<=128 and '\0' not in source['title'],'title','expected 1..128 characters without NUL')
@@ -62,7 +68,9 @@ def encode(source,image,manifest,symbols=None):
         required_mechanics=mechanics,players=[2],entry=missions[0]['id'],missions=missions)
     validate_campaign(project);pack=encode_campaign(project,image,manifest,symbols)
     indices={mission['id']:i+1 for i,mission in enumerate(missions)}
-    output=bytearray(b'SFEINT01')
+    classes=tuple(SHIP_CLASSES.index(ship) for ship in source.get('ship_classes',['balanced','balanced']))
+    output=bytearray(b'SFEINT02' if any(classes) else b'SFEINT01')
+    if any(classes):output.extend(classes)
     output.extend(struct.pack('<4i3HB',*source['home'],*source['fleet_start'],source['home_health'],source['fleet_speed'],source['contact_radius'],len(source['threats'])))
     for threat in sorted(source['threats'],key=lambda t:t['id']):
         output.extend(struct.pack('<HH2iIHH',threat['id'],indices[threat['mission']],*threat['start'],threat['launch_tick'],threat['speed'],threat['damage']))

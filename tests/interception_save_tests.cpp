@@ -19,11 +19,12 @@ void check_interception_save(const InterceptionSessionState& state) {
     check(encode_interception_save(decode_interception_save(bytes,manifest),manifest)==bytes,"interception encoding not canonical");
     for(std::size_t size=0;size<bytes.size();++size)rejects([&]{decode_interception_save(std::span{bytes}.first(size),manifest);});
     rejects([&]{decode_interception_save(bytes,manifest+1);});
-    auto bad=bytes;bad[8]=2;rejects([&]{decode_interception_save(bad,manifest);});
-    bad=bytes;bad[12]=2;rejects([&]{decode_interception_save(bad,manifest);});
+    const unsigned shift=bytes[8]==2?2:0;
+    auto bad=bytes;bad[8]=255;rejects([&]{decode_interception_save(bad,manifest);});
+    bad=bytes;bad[12]=255;rejects([&]{decode_interception_save(bad,manifest);});
     bad=bytes;bad.back()^=1;rejects([&]{decode_interception_save(bad,manifest);});
-    bad=bytes;bad[46]=65;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
-    const auto mission_count=47+20*state.strategy.definition.threats.size();
+    bad=bytes;bad[46+shift]=65;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
+    const auto mission_count=47+shift+20*state.strategy.definition.threats.size();
     bad=bytes;bad[mission_count]=0;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
     bad=bytes;for(unsigned i=0;i<4;++i)bad[mission_count+3+i]=255;reseal(bad);
     rejects([&]{decode_interception_save(bad,manifest);});
@@ -31,6 +32,10 @@ void check_interception_save(const InterceptionSessionState& state) {
     for(unsigned i=0;i<4;++i)bad[20+i]=static_cast<std::uint8_t>(length>>(i*8));reseal(bad);
     rejects([&]{decode_interception_save(bad,manifest);});
     bad.resize(interception_save_limit+1);rejects([&]{decode_interception_save(bad,manifest);});
+    if(shift) {
+        bad=bytes;bad[24]=255;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
+        bad=bytes;bad[24]=bad[25]=0;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
+    }
     auto invalid=state;invalid.strategy.home_health=65535;rejects([&]{encode_interception_save(invalid,manifest);});
     invalid=state;invalid.missions[0].id=0;rejects([&]{encode_interception_save(invalid,manifest);});
 }

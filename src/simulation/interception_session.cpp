@@ -14,7 +14,7 @@ InterceptionSession::InterceptionSession(InterceptionDefinition definition,std::
     for(const auto& entry:missions_) {
         require(entry.id>previous,"duplicate/zero interception mission ID");previous=entry.id;
         // Validate every authored encounter before accepting the scenario.
-        const ArenaCombat checked(entry.terrain,entry.interior,entry.program);
+        const ArenaCombat checked(entry.terrain,entry.interior,entry.program,strategy().definition.ships);
     }
     for(const auto& threat:strategy().definition.threats)static_cast<void>(mission(threat.id));
 }
@@ -32,7 +32,7 @@ std::optional<InterceptionEvent> InterceptionSession::tick(const std::array<AllR
     const bool entered=strategy().engaged && !arena_;
     if(entered) {
         const auto& entry=mission(strategy().engaged);
-        arena_.emplace(entry.terrain,entry.interior,entry.program);
+        arena_.emplace(entry.terrain,entry.interior,entry.program,strategy().definition.ships);
     }
     auto event=[&](InterceptionOutcome outcome) {
         InterceptionEvent result;result.outcome=outcome;result.threat=strategy().engaged;
@@ -64,7 +64,7 @@ void InterceptionSession::restore(const InterceptionSessionState& state) {
     require(bool(state.arena)==bool(state.strategy.engaged),"strategy and arena ownership disagree");
     std::optional<ArenaCombat> arena;
     if(state.arena) {
-        for(const auto& pilot:state.arena->flight.pilots)require(pilot.ship==ArenaShip::balanced,"interception scenario does not declare ship classes");
+        for(unsigned p=0;p<2;++p)require(state.arena->flight.pilots[p].ship==state.strategy.definition.ships[p],"interception checkpoint changed ship classes");
         const auto& entry=mission(state.strategy.engaged);
         require(state.arena->flight.terrain==entry.terrain && state.arena->flight.interior==entry.interior
             && state.arena->boss_program==entry.program,"checkpoint changed authored encounter layout/program");

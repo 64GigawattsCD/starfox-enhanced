@@ -171,13 +171,16 @@ Format version 1 has `id`, `title`, `revision`, `home`, `fleet_start`,
 `home_health`, `fleet_speed`, `contact_radius`, `threats` and `missions`.
 Coordinates are integer XY in -4096..4096; speed is 1..64 units per fixed tick,
 health/damage 1..1000, contact radius 1..128, launch ticks 0..1000000.
+Optional `ship_classes` selects two lowercase Balanced/Interceptor/Sentinel
+profile names (see [ship classes](ARENA-SHIP-CLASSES.md)); omitted means Balanced.
 Each of 1..64 threats has a unique numeric `id`, a `mission` string reference,
 `start`, `launch_tick`, `speed` and `damage`. Each of 1..64 encounters has a
 unique string `id` and optional `terrain`, `interior`, `boss_program`, using
 existing arena authoring definitions. Unknown fields, invalid geometry, broken
 references and duplicate IDs fail compilation. Outputs must use fresh paths.
 
-The `SFEINT01` envelope stores the strategic definition and a checked SFECPK
+The `SFEINT01` envelope (or `SFEINT02` with non-default fleet classes) stores the
+strategic definition and a checked SFECPK
 encounter bank, bounded to 1 MiB. Threats and encounter IDs are sorted for stable
 encoding. The bank's canonical storage route is not executed by strategy.
 Only two-player EX arena encounters are accepted; native patches and dialogue
@@ -207,7 +210,8 @@ example's threat schedule and bosses, not a general scenario solver.
 Run `python tools/campaign/interception_editor.py [scenario.json]`, or choose
 **New campaign > Interception scenario (2 players)** in the existing campaign
 editor. It opens independently so the current native campaign is preserved.
-Scenario settings, a threat schedule, encounter presets and a map preview are
+Scenario settings including both fleet classes, a threat schedule, encounter
+presets and a map preview are
 available without assets. Apply all form edits commits their combined changes
 atomically; invalid edits preserve the document and remain available to correct.
 Renaming an encounter updates its threat references. Referenced encounters and

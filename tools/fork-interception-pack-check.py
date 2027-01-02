@@ -12,22 +12,25 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','assets','scenario','output'):parser.add_argument('--'+name,type=Path,required=True)
     args=parser.parse_args();args.output.mkdir(exist_ok=False)
-    source=args.scenario.read_bytes();inner=35+source[30]*20
+    source=args.scenario.read_bytes();shift=2 if source[7]==ord('2') else 0;inner=35+shift+source[30+shift]*20
     cases={}
     for end in (0,7,8,24,30,31,50,inner-4,inner-1,len(source)-1):cases['truncated-'+str(end)]=source[:end]
     def change(name,offset,fmt,value):
         data=bytearray(source);struct.pack_into(fmt,data,offset,value)
         if offset>=inner:struct.pack_into('<I',data,len(data)-4,zlib.crc32(data[inner:-4]))
         cases[name]=data
-    change('bad-version',7,'B',ord('2'))
-    change('no-threats',30,'B',0);change('too-many-threats',30,'B',65)
-    change('unknown-encounter',33,'H',65535)
-    change('duplicate-threat',51,'H',1)
-    change('invalid-speed',47,'H',0)
-    change('invalid-home',8,'i',4097)
+    change('bad-version',7,'B',ord('9'))
+    change('no-threats',30+shift,'B',0);change('too-many-threats',30+shift,'B',65)
+    change('unknown-encounter',33+shift,'H',65535)
+    change('duplicate-threat',51+shift,'H',1)
+    change('invalid-speed',47+shift,'H',0)
+    change('invalid-home',8+shift,'i',4097)
     change('wrong-manifest',inner+8,'I',0)
     change('wrong-base',inner+12,'I',0)
     change('single-player',inner+28,'I',1)
+    if shift:
+        change('unknown-ship',8,'B',255)
+        data=bytearray(source);data[8:10]=bytes([0,0]);cases['redundant-class-version']=data
     cases['trailing-byte']=source+b'\0'
     receipt=dict(passed=False,cases=[])
     try:

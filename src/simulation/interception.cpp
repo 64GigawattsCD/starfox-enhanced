@@ -18,6 +18,7 @@ StrategyPoint advance(StrategyPoint from,StrategyPoint to,unsigned speed) {
 bool resolved(ThreatStatus status) {return status==ThreatStatus::destroyed || status==ThreatStatus::impacted;}
 }
 Interception::Interception(InterceptionDefinition definition) {
+    for(const auto ship:definition.ships)static_cast<void>(handling(ship));
     require(bounded(definition.home) && bounded(definition.fleet_start),"strategy positions out of bounds");
     require(definition.home_health>=1 && definition.home_health<=1000,"invalid home health");
     require(definition.fleet_speed>=1 && definition.fleet_speed<=64,"invalid fleet speed");

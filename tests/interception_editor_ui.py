@@ -23,11 +23,12 @@ class ScenarioUiTests(unittest.TestCase):
         self.editor=Editor(self.root);self.root.update_idletasks();self.root.update()
         self.temp=tempfile.TemporaryDirectory(dir=os.environ.get('SFE_TEST_SCRATCH'));self.addCleanup(self.temp.cleanup);self.folder=Path(self.temp.name)
     def test_combined_forms_atomic_save_and_reopen(self):
-        e=self.editor;e.settings['title'][0].set('Edited patrol');e.threat_fields['damage'][0].set('25')
+        e=self.editor;e.settings['title'][0].set('Edited patrol');e.settings['p1_ship'][0].set('interceptor');e.settings['p2_ship'][0].set('sentinel');e.threat_fields['damage'][0].set('25')
         e.mission_fields['id'][0].set('escort');e.mission_fields['preset'][0].set('Pulse')
         self.assertTrue(e.pending)
         with self.assertRaises(ProjectError):e.save()
         e.apply_all();self.root.update();self.assertFalse(e.pending)
+        self.assertEqual(e.doc.source['ship_classes'],['interceptor','sentinel'])
         self.assertEqual(e.doc.source['threats'][0]['damage'],25)
         self.assertEqual(e.doc.source['threats'][0]['mission'],'escort')
         e.path=self.folder/'scenario.json';e.save();saved=copy.deepcopy(e.doc.source)

@@ -22,9 +22,11 @@ Select with `--arena ASSETS.BIN --p1-ship interceptor --p2-ship sentinel`, optio
 with `--boss`, terrain, interiors or a programmed sentry. Non-default class names
 appear beside each pilot's boost gauge. Saved sessions own their choices; class
 options cannot be combined with `--load`. Arena retry retains both choices.
-Campaign-library selection, authored mission class choices and touch menus are
-separate integration work. Current interception scenarios still require Balanced
-pilots, including restored checkpoints, until classes are declared by that format.
+Authored interception scenarios can also declare the two fleet classes, selected
+in their editor and retained by library launches and Continue. Native linear
+campaign class selection and touch menus remain separate integration work. Shared
+strategic travel still uses the scenario's fleet speed; classes affect each pilot's
+encounter movement.
 
 ## Persistence and replay contract
 
@@ -77,3 +79,33 @@ version 8 as though every payload contained vehicle fields, mislabeling a valid
 flight-only takeoff save. The reader now follows the embedded layout version;
 all eight already-completed runtime outputs were revalidated without repeating
 those runs. This was a test-reader error, not a takeoff failure.
+
+## Authored fleet ownership
+
+Interception JSON accepts optional `ship_classes`, a pair of lowercase class
+names in P1/P2 order. Omitted or all-Balanced choices retain `SFEINT01`; non-default
+choices use `SFEINT02`, with two class-ID bytes immediately after the magic and
+before the existing strategic data. The encounter bank remains unchanged.
+The graphical Scenario tab exposes both choices and commits them with the other
+form edits. Invalid names/counts are rejected before saving or compiling.
+
+Classes belong to the strategic definition, so every intercepted encounter uses
+the same pair. Combined checkpoint version/rules 2 prefixes those IDs to the
+existing payload; Balanced retains version/rules 1 byte-for-byte. Active combat
+uses the arena version-8 codec, while encounter-bank definitions stay canonical
+and independent of the fleet choice. Restore rejects changed fleet definitions
+or active pilots whose classes disagree with that definition before changing
+live state. Redundant all-Balanced version-2 packs/checkpoints are rejected.
+
+The full desktop build and all 25 baseline suites pass. Hidden editor output
+matches CLI compilation (474 bytes). `fleet-classes/runtime/receipt.json` records
+two boss clears with Interceptor/Sentinel at tick 600, home health 70 and state
+`5c3f9f6948ec2462`; 30/60/120 FPS and fresh-process midfight continuation produce
+the same final save. The inspected encounter capture shows each pilot's class.
+`fleet-classes/rejection/receipt.json` rejects 23 malformed packs, including
+unknown and redundant class declarations. Library New Game and Continue match
+direct launch, and changed-definition Continue preserves the existing save.
+Original/EX menu startup checks pass. `fleet-classes/legacy/receipt.json` confirms
+the old Balanced scenario still produces its byte-identical historical save.
+These checks are desktop software-window coverage, not mobile or human balance
+acceptance.

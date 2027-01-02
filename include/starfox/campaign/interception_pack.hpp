@@ -10,15 +10,20 @@ struct InterceptionPack {
 };
 inline InterceptionPack decode_interception_pack(std::span<const std::uint8_t> bytes) {
     const auto require=[](bool okay){if(!okay)throw std::invalid_argument("Invalid interception scenario pack");};
-    constexpr std::string_view magic="SFEINT01";
-    require(bytes.size()>=35 && bytes.size()<=1024*1024 && std::equal(magic.begin(),magic.end(),bytes.begin()));
+    constexpr std::string_view magic="SFEINT0";
+    require(bytes.size()>=35 && bytes.size()<=1024*1024 && std::equal(magic.begin(),magic.end(),bytes.begin()) && (bytes[7]=='1' || bytes[7]=='2'));
     std::size_t offset=8;
     const auto word=[&](unsigned count) {
         require(count<=bytes.size()-offset);std::uint32_t result=0;
         for(unsigned i=0;i<count;++i)result|=std::uint32_t(bytes[offset++])<<(8*i);return result;
     };
     const auto point=[&](){return simulation::StrategyPoint{std::bit_cast<std::int32_t>(word(4)),std::bit_cast<std::int32_t>(word(4))};};
-    InterceptionPack result;auto& d=result.strategy;d.home=point();d.fleet_start=point();
+    InterceptionPack result;auto& d=result.strategy;
+    if(bytes[7]=='2') {
+        for(auto& ship:d.ships){ship=static_cast<simulation::ArenaShip>(word(1));static_cast<void>(simulation::handling(ship));}
+        require(d.ships!=simulation::ArenaShips{});
+    }
+    d.home=point();d.fleet_start=point();
     d.home_health=static_cast<std::uint16_t>(word(2));d.fleet_speed=static_cast<std::uint16_t>(word(2));d.contact_radius=static_cast<std::uint16_t>(word(2));
     const auto count=word(1);require(count>=1 && count<=64);
     for(unsigned i=0;i<count;++i) {

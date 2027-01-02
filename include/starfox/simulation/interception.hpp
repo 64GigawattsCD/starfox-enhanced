@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <vector>
+#include "starfox/simulation/arena_ship.hpp"
 
 namespace starfox::simulation {
 using StrategyPoint=std::array<std::int32_t,2>;
@@ -16,6 +17,7 @@ struct InterceptionDefinition {
     StrategyPoint home{},fleet_start{};
     std::uint16_t home_health{100},fleet_speed{8},contact_radius{16};
     std::vector<InterceptionThreat> threats;
+    ArenaShips ships{};
     bool operator==(const InterceptionDefinition&) const = default;
 };
 enum class ThreatStatus : std::uint8_t { dormant,approaching,engaged,destroyed,impacted };

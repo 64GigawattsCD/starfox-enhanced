@@ -3,7 +3,7 @@ import argparse
 import copy
 import json
 from pathlib import Path
-from interception_project import example,validate,encode
+from interception_project import example,validate,encode,SHIP_CLASSES
 from project import require
 from arena_boss import pulse_sentry,patrol_sentry,shield_sentry
 
@@ -94,7 +94,7 @@ class Editor:
         notebook=ttk.Notebook(window);notebook.pack(fill='both',expand=True,padx=8,pady=8)
         settings=ttk.Frame(notebook,padding=10);threats=ttk.Frame(notebook,padding=10);missions=ttk.Frame(notebook,padding=10)
         for frame,label in [(settings,'Scenario'),(threats,'Threat schedule'),(missions,'Encounters')]:notebook.add(frame,text=label)
-        self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius'])
+        self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius','p1_ship','p2_ship'],{'p1_ship':SHIP_CLASSES,'p2_ship':SHIP_CLASSES})
         ttk.Button(settings,text='Apply all form edits',command=lambda:self.safe(self.apply_settings)).pack(anchor='w',pady=8)
         ttk.Label(settings,text='Two players share one fleet. Launch times are fixed ticks (20 per second).\nOther threats keep moving during a boss fight. Home health reaching zero ends the scenario.').pack(anchor='w')
         self.map=tk.Canvas(settings,width=380,height=220,background='#101a27',highlightthickness=0);self.map.pack(side='right',fill='both',expand=True)
@@ -197,6 +197,7 @@ class Editor:
     def refresh(self):
         source=self.doc.source;self.baselines={};self.loaded_ids={}
         values={key:source[key] for key in ('id','title','revision','home_health','fleet_speed','contact_radius')}
+        classes=source.get('ship_classes',['balanced','balanced']);values.update(p1_ship=classes[0],p2_ship=classes[1])
         values.update(home_x=source['home'][0],home_y=source['home'][1],fleet_x=source['fleet_start'][0],fleet_y=source['fleet_start'][1]);self.fill(self.settings,values);self.baselines['settings']=self.values(self.settings)
         old=self.threat_list.selection();self.threat_list.delete(*self.threat_list.get_children())
         for t in source['threats']:self.threat_list.insert('', 'end',iid=str(t['id']),text=t['id'],values=(t['mission'],t['launch_tick'],t['speed'],t['damage']))
@@ -222,11 +223,14 @@ class Editor:
         v=self.values(self.settings);updated={key:v[key] for key in ('id','title')}
         updated.update({key:int(v[key]) for key in ('revision','home_health','fleet_speed','contact_radius')})
         updated.update(home=[int(v['home_x']),int(v['home_y'])],fleet_start=[int(v['fleet_x']),int(v['fleet_y'])])
+        classes=[v['p1_ship'],v['p2_ship']]
         t=self.values(self.threat_fields);threat={k:int(t[k]) for k in ('id','launch_tick','speed','damage')}
         threat.update(mission=t['mission'],start=[int(t['x']),int(t['y'])])
         m=self.values(self.mission_fields);old_threat=int(self.threat_list.selection()[0]);old_mission=self.mission_list.selection()[0]
         def action(source):
             source.update(updated)
+            if classes==['balanced','balanced']:source.pop('ship_classes',None)
+            else:source['ship_classes']=classes
             source['threats'][next(i for i,t in enumerate(source['threats']) if t['id']==old_threat)]=threat
             mission=next(m for m in source['missions'] if m['id']==old_mission);mission['id']=m['id']
             if m['preset']!='Custom':

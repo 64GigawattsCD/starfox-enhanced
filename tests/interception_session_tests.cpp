@@ -116,6 +116,25 @@ int main() try {
     corrupt=snapshot;corrupt.arena.reset();rejects([&]{resumed.restore(corrupt);});
     corrupt=snapshot;corrupt.arena->boss_program=pulse_sentry_program();rejects([&]{resumed.restore(corrupt);});
     auto missing=missions;missing.pop_back();rejects([&]{InterceptionSession bad(definition,missing);});
+
+    auto mixed_definition=definition;mixed_definition.ships={ArenaShip::interceptor,ArenaShip::sentinel};
+    InterceptionSession mixed(mixed_definition,missions);
+    auto mixed_bytes=encode_interception_save(mixed.snapshot(),1234);
+    check(mixed_bytes[8]==2 && decode_interception_save(mixed_bytes,1234)==mixed.snapshot(),"fleet classes missing from initial save");
+    mixed.tick({}, {},trig);check(mixed.select(1),"mixed fleet selection failed");
+    while(!mixed.arena())mixed.tick({}, {},trig);
+    for(unsigned p=0;p<2;++p)check(mixed.arena()->state().flight.pilots[p].ship==mixed_definition.ships[p],"contact changed fleet classes");
+    for(unsigned i=0;i<20;++i)mixed.tick(controls(mixed),{true,true},trig);
+    check_interception_save(mixed.snapshot());
+    mixed_bytes=encode_interception_save(mixed.snapshot(),1234);
+    InterceptionSession mixed_copy(mixed_definition,missions);mixed_copy.restore(decode_interception_save(mixed_bytes,1234));
+    for(unsigned i=0;i<80;++i){const auto input=controls(mixed);mixed.tick(input,{true,true},trig);mixed_copy.tick(input,{true,true},trig);}
+    check(mixed.snapshot()==mixed_copy.snapshot(),"mixed fleet saved continuation diverged");
+    const auto preserved=mixed_copy.snapshot();auto foreign=decode_interception_save(mixed_bytes,1234);
+    foreign.arena->flight.pilots[0].ship=ArenaShip::balanced;
+    rejects([&]{mixed_copy.restore(foreign);});check(mixed_copy.snapshot()==preserved,"rejected class restore changed live session");
+    rejects([&]{game.restore(decode_interception_save(mixed_bytes,1234));});
+    mixed_definition.ships[0]=static_cast<ArenaShip>(255);rejects([&]{InterceptionSession invalid(mixed_definition,missions);});
     std::cout<<"interception session checks passed: two co-op boss clears, concurrent home damage, natural team defeat, simultaneous contact/loss, pause and complete snapshot continuation\n";
     return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
