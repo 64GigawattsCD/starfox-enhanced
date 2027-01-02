@@ -875,3 +875,35 @@ rejection. This kernel is not yet joined to the persistent multi-body world or
 campaign host: other-body collision, moving recovery sockets, underwater weapons,
 rendering, editor packs, runtime cadence checks and phone/TV acceptance remain
 open. Original and existing ground simulation paths do not select it.
+
+
+### Shared submarine fleet
+
+`simulation/submarine_fleet.hpp` joins persistent hull motion to the submarine
+ownership/layer adapter. Stable body IDs select the correct occupying pilot's
+controls. Empty bodies, wrecks and bodies reserved by sealed transfers remain
+parked, retain position/orientation/boost state, and clear stale movement speed.
+Only a live lower-layer occupant can drive a hull. Both pilots can independently
+steer and change depth in the same source tick.
+
+Full-hull sweeps against every other body operate in Q8 coordinates, including
+fractional body centers. Bodies resolve in stable ID order; the nearest contact
+along each scenery-resolved motion segment stops the moving hull. Wrecks remain
+solid. Scenery motion retains its existing sliding behavior; hull-to-hull
+contacts conservatively stop rather than implementing pushing or sliding.
+Duplicate/overlapping spawns and mismatched ownership layouts are rejected.
+
+Fleet saves bind sorted body definitions/spawns and each hull's water/scenery
+layout, preserve per-body clocks and reject overlapping or inconsistent restores
+atomically. `submarine-fleet-tests.log` passes all 41 source suites;
+`submarine-fleet-independent-tests.log` additionally exercises P2-only driving
+and simultaneous opposite steering/depth. Coverage includes parked/sealed bodies,
+wreck collision, core death leaving a parked hull, pause, authoring order,
+every-tick continuation and every truncated fleet save.
+
+Moving docking sockets/recovery paths are still required to connect this fleet
+to a playable stage. The campaign host must also compose fleet and lifecycle
+checkpoints, synchronize core poses with their hulls, handle upper-layer flight,
+add underwater weapons and rendering, and provide authored objectives/recovery
+coverage. These source tests do not establish full Aquas/Zoness, renderer or
+Android acceptance.

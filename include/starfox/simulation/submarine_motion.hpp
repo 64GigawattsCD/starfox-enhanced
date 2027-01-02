@@ -38,9 +38,12 @@ public:
     }
     const SubmarineMotionState& state() const noexcept {return state_;}
     const ArenaMotion& motion() const noexcept {return motion_;}
-    void tick(SubmarineControls input,const TrigTables& trig,bool paused=false) {
+    void tick(SubmarineControls input,const TrigTables& trig,bool paused=false,bool parked=false) {
         if(paused)return;
         if(state_.ticks==UINT64_MAX)throw std::overflow_error("submarine tick overflow");
+        if(parked) {
+            state_.speed=state_.vertical_speed=0;++state_.ticks;motion_={};return;
+        }
         if(!input.connected)input={};
         auto next=state_;
         const int throttle=std::clamp<int>(input.throttle,-1,1),turn=std::clamp<int>(input.yaw,-1,1),depth=std::clamp<int>(input.depth,-1,1);
