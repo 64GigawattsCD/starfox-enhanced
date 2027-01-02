@@ -448,3 +448,51 @@ seated-core capture was inspected. Campaign arena geometry is still software in
 either backend. This closes the new-preset visual alignment and actual-flight
 redock slice; articulated limbs, broader layout/terrain playability, production
 stages, tank/submarine routes and mobile/human acceptance remain open.
+
+
+## Tank source-controller foundation
+
+`include/starfox/simulation/dockable_tank.hpp` adds a tank-specific source-tick
+controller over the existing persistent body registry and swept world adapter.
+It is not selected by the combat host or campaign packs yet. The new controller
+accepts tank bodies only; it does not silently reuse walker handling or change
+existing mech saves.
+
+Tank controls separate throttle, hull steering, turret azimuth and gun elevation.
+The hull accelerates by one world unit/tick toward 16 forward or 8 reverse;
+boost raises the forward target to 24 and consumes a bounded reserve. Releasing
+throttle coasts toward zero by half a unit/tick; braking slows by four. Steering
+supports pivot turns, with a lower rate at speed. Turret heading is independent
+and persists in world space while the hull turns. Gun pitch is bounded from
+-45 to +22.5 degrees. Separate left/right track phases use resolved movement
+and pivot rotation; a blocked forward proposal cannot spin the tracks forward.
+These are first tuning values, not accepted final vehicle balance.
+
+The tank uses an upright central socket/egress and a square conservative
+horizontal collision envelope. Future tank meshes must fit its rotation envelope;
+this is not oriented-box collision. Ground support covers the complete footprint,
+including terrain grid peaks inside it, rather than only the center. The chassis
+stays level at the highest support point and rejects climbs/drops over eight
+world units in a source tick. Chassis pitch/roll, suspension and continuous
+terrain-following presentation remain for the host integration.
+
+Docking/ejection, ownership arbitration, persistent body/core damage and swept
+solid collision use DockableWorld. Disconnect stops movement; reconnect-held
+Transform cannot eject. Manual/emergency exits remain collision checked, parked
+bodies retain turret state and damage, and a wreck cannot replenish a core.
+The separate version-1 tank save has a type marker and binds the body layout,
+terrain, bounds, drive state, track phases and input edges; failed restore is
+atomic. All truncated prefixes and mismatched layouts reject.
+
+`tests/dockable_tank_tests.cpp` covers two independent tanks, pivot/aim separation,
+inertia/brake/reverse/boost, pause cadence, encoded saved continuation, occupied
+and parked state, redock without healing, death/respawn, wall blocking, raised
+interior terrain vertices, steep-ramp limits and a roof-blocked emergency exit.
+`tank-controls-targeted.log` passes; `tank-controls-tests.log` passes all 35
+baseline suites. No desktop gameplay or phone/TV tank deployment is claimed.
+
+Next integration must preserve one shared world/ownership registry for mixed
+mech/tank/core play, connect turret aim to combat/cameras and real device controls,
+add original tank art and typed campaign layout support, then clear an appropriate
+authored tank stage and boss. Separate worlds per vehicle type would not satisfy
+cross-type collision, damage, ownership or the user's mixed-vehicle co-op goal.
