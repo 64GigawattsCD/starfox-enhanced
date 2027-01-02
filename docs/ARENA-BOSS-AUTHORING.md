@@ -376,3 +376,36 @@ branch input recording and is superseded by `probe-verified.log`.
 This adds shield parts to the shared boss templates. Part-specific attacks,
 more varied body models, measured difficulty calibration, broader seed coverage
 and complete-campaign human acceptance remain open.
+
+## Whole-route boss budgets
+
+The variation generator accepts optional `boss_route_budget` (integer 1–256000)
+with `boss_choices: true`. CLI authors can add `--boss-choices --boss-route-budget 10`;
+the variation editor exposes **Boss cost per route**, blank by default. Review
+shows the selected route range and cap, and changing it invalidates the saved
+review. The setting is recorded in generator metadata version 8. Omitting it
+retains the existing version and seed output.
+
+Selection runs after optional route construction/permutation. It starts with the
+cheapest cost for every target across every pool. Before each seeded choice it
+reserves that complete assignment, filters alternatives against both the pool
+budget and the maximum declared route cost, then commits the selected cost.
+Mutually exclusive branches are alternatives, not a sum of all installed bosses.
+Every arena mission must have a pool; a positive-cost repeatable boss route is
+rejected as unbounded. An impossible cheapest assignment is rejected before any
+output is written. No bosses are omitted or retried to satisfy the cap.
+
+These remain authored estimates: native combat is unpriced, declared fallback
+exits are included, and neither measured difficulty nor player reachability is
+certified. Cost caps complement playtests rather than replacing them.
+
+Validation: all 165 campaign tests pass in `route-budget-all-tests.log`, including
+branch-versus-total costs, cross-pool reservation, constructed routes, order and
+seed reproducibility, source preservation, unpriced/repeatable encounters and
+invalid/impossible caps. `route-budget-editor.log` passes the hidden editor
+review/save/stale-review/invalid-entry workflow. `route-budget-relay-receipt.json`
+records two compiled Sentry Relay examples: cap 9 selects route cost 9; cap 10
+selects cost 10 and produces the byte-identical previously runtime-verified seed-0
+pack (SHA-256 `04c7713008e7ef14741f3105ca3cd9844c45c4c63207232a04092c645c9a4fda`).
+The cap-9 pack is compile-validated, not newly gameplay-accepted. No Android
+rebuild is needed for this offline authoring change.

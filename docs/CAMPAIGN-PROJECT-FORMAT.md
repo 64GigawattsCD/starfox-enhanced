@@ -1011,3 +1011,13 @@ directory and --interior --id ex-interior-route to generate the original two-doo
 room after the native example stage. The room preset uses flat terrain; the
 hills and room preset flags are mutually exclusive. Hand-authored valid
 terrain/interior combinations remain supported.
+
+Optional whole-route boss limits are available in the variation editor's **Boss
+cost per route** field and CLI `--boss-route-budget N` together with
+`--boss-choices`. Blank/omitted preserves existing output. Metadata version 8
+records `boss_route_budget`; generation evaluates the final route graph and
+reserves the cheapest remaining boss assignments across pools. Every arena needs
+a priced pool; repeatable bosses and impossible caps are rejected. The review
+includes the cap alongside route minimum/maximum. These are authored boss-cost
+bounds, not measured difficulty or a price for native combat. See
+[selection rules and evidence](ARENA-BOSS-AUTHORING.md#whole-route-boss-budgets).

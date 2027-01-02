@@ -39,6 +39,7 @@ class VariationEditor:
         self.enemies=tk.BooleanVar(value=False)
         self.supplies=tk.BooleanVar(value=False)
         self.bosses=tk.BooleanVar(value=False)
+        self.route_budget=tk.StringVar(value='')
         self.layers=tk.StringVar(value='')
         for row,(label,variable) in enumerate([('New campaign ID',self.campaign_id),('Seed (0–4294967295)',self.seed),
                 ('Placement radius (0–512; 0 disables)',self.radius),('Path wait variation % (0–50; 0 disables)',self.wait)]):
@@ -54,6 +55,8 @@ class VariationEditor:
         ttk.Label(form,text='Example: opening / left,right / finale. Use every mission ID once.').grid(row=8,columnspan=2,sticky='w')
         ttk.Checkbutton(form,text='Choose bosses within authored cost limits',variable=self.bosses,
                         state='normal' if editor.doc.project.get('boss_pools') else 'disabled').grid(row=9,columnspan=2,sticky='w',pady=5)
+        ttk.Label(form,text='Boss cost per route (blank disables cap)').grid(row=10,column=0,sticky='w',pady=3)
+        ttk.Entry(form,textvariable=self.route_budget,width=40).grid(row=10,column=1,sticky='ew',padx=12)
         self.message=tk.StringVar(value='Review the changes, then save a separate copy. The open project remains unchanged.')
         ttk.Label(self.window,textvariable=self.message,wraplength=810,padding=12).pack(fill='x')
         area=ttk.Frame(self.window,padding=(12,0));area.pack(fill='both',expand=True)
@@ -68,7 +71,7 @@ class VariationEditor:
         self.save_button=ttk.Button(bottom,text='Save variation copy',state='disabled',command=lambda:editor.safe(self.save))
         self.save_button.pack(side='right')
         ttk.Button(bottom,text='Close',command=self.window.destroy).pack(side='right',padx=10)
-        for variable in (self.campaign_id,self.seed,self.radius,self.wait,self.routes,self.enemies,self.supplies,self.layers,self.bosses):
+        for variable in (self.campaign_id,self.seed,self.radius,self.wait,self.routes,self.enemies,self.supplies,self.layers,self.bosses,self.route_budget):
             variable.trace_add('write',self.changed)
 
     def settings(self):
@@ -78,6 +81,9 @@ class VariationEditor:
         if self.enemies.get():options['enemy_choices']=True
         if self.supplies.get():options['supply_choices']=True
         if self.bosses.get():options['boss_choices']=True
+        if self.route_budget.get().strip():
+            try:options['boss_route_budget']=int(self.route_budget.get())
+            except ValueError:raise ValueError('Boss route budget must be a whole number')
         if self.layers.get().strip():
             options['campaign_layers']=[[mid.strip() for mid in layer.split(',')] for layer in self.layers.get().split('/')]
         return self.campaign_id.get(),seed,options
@@ -117,6 +123,7 @@ class VariationEditor:
         if 'boss_route_costs' in report:
             route=report['boss_route_costs']
             upper='unbounded (repeatable boss)' if route['unbounded'] else str(route['maximum'])
+            if 'budget' in route:upper+=' / '+str(route['budget'])+' cap'
             self.changes.insert('','end',text='Selected bosses per declared route',
                                 values=('route cost',str(route['minimum']),upper))
             self.changes.insert('','end',text='Route cost scope',values=('estimate','','Other combat unpriced; includes fallback exits'))

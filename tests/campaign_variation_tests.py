@@ -79,6 +79,46 @@ class VariationTests(unittest.TestCase):
         p['boss_pools']=[sentry_pool(['left','right'],budget)]
         return p
 
+    def test_route_budget_counts_branches_not_all_assignments(self):
+        p=self.boss_source(6);options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True,boss_route_budget=3)
+        before=copy.deepcopy(p);seen_both=False
+        for seed in range(24):
+            result,report=generate(p,'route-capped',seed,options)
+            self.assertEqual(result['generation']['version'],8)
+            self.assertLessEqual(report['boss_route_costs']['maximum'],3)
+            self.assertEqual(report['boss_route_costs']['budget'],3)
+            seen_both |= sum(c['cost'] for c in report['boss_selections'])==6
+            self.assertEqual((result,report),generate(p,'route-capped',seed,options))
+        self.assertTrue(seen_both);self.assertEqual(p,before)
+
+    def test_route_budget_reserves_across_pools_and_after_construction(self):
+        p=self.boss_source(6)
+        from boss_pools import sentry_pool
+        p['boss_pools']=[sentry_pool(['left'],3),sentry_pool(['right'],3)]
+        p['boss_pools'][1]['id']='second'
+        options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True,
+                     boss_route_budget=4,campaign_layers=[['opening'],['left'],['right']])
+        options['campaign_layers'][0]=[p['entry']]
+        for seed in range(24):
+            result,report=generate(p,'serial-capped',seed,options)
+            self.assertLessEqual(sum(c['cost'] for c in report['boss_selections']),4)
+            self.assertEqual(report['boss_route_costs']['maximum'],sum(c['cost'] for c in report['boss_selections']))
+            q=copy.deepcopy(p);q['missions'].reverse();q['boss_pools'].reverse()
+            for pool in q['boss_pools']:pool['variants'].reverse()
+            self.assertEqual(report['boss_selections'],generate(q,'serial-capped',seed,options)[1]['boss_selections'])
+        options['boss_route_budget']=1
+        with self.assertRaisesRegex(ProjectError,'cheapest'):generate(p,'impossible',0,options)
+
+    def test_route_budget_rejects_unpriced_repeated_and_invalid_costs(self):
+        p=self.boss_source(6);options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True,boss_route_budget=3)
+        q=copy.deepcopy(p);q['boss_pools'][0]['targets']=['left']
+        with self.assertRaisesRegex(ProjectError,'every arena'):generate(q,'unpriced',0,options)
+        q=copy.deepcopy(p);q['missions'][1]['exits']['clear']=p['entry']
+        with self.assertRaisesRegex(ProjectError,'repeatable'):generate(q,'repeat',0,options)
+        for value in (0,-1,True,3.5,256001):
+            with self.assertRaises(ProjectError):generate(p,'bad-budget',0,options|dict(boss_route_budget=value))
+        with self.assertRaisesRegex(ProjectError,'enable boss choices'):generate(p,'disabled',0,options|dict(boss_choices=False))
+
     def test_boss_seed_budget_reproducibility_and_source_isolation(self):
         from arena_boss import pulse_sentry
         p=self.boss_source();before=copy.deepcopy(p);seen=set()

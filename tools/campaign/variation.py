@@ -14,13 +14,16 @@ def validate_options(options, version=1):
     obj(options,'placement_radius wait_percent route_exits'+(' enemy_choices' if version>=2 else '')
         +(' supply_choices' if version>=4 else '')
         +(' campaign_layers' if version==6 or (version>=7 and 'campaign_layers' in options) else '')
-        +(' boss_choices' if version>=7 else ''),'generation.options')
+        +(' boss_choices' if version>=7 else '')+(' boss_route_budget' if version>=8 else ''),'generation.options')
     integer(options['placement_radius'],0,512,'generation.options.placement_radius')
     integer(options['wait_percent'],0,50,'generation.options.wait_percent')
     require(type(options['route_exits']) is bool,'generation.options.route_exits','expected boolean')
     if version>=2:require(type(options['enemy_choices']) is bool,'generation.options.enemy_choices','expected boolean')
     if version>=4:require(type(options['supply_choices']) is bool,'generation.options.supply_choices','expected boolean')
     if version>=7:require(type(options['boss_choices']) is bool,'generation.options.boss_choices','expected boolean')
+    if version>=8:
+        integer(options['boss_route_budget'],1,256000,'generation.options.boss_route_budget')
+        require(options['boss_choices'],'generation.options.boss_route_budget','enable boss choices for a route budget')
     if version>=6 and 'campaign_layers' in options:
         from campaign_routes import validate_layers
         validate_layers(options['campaign_layers'])
@@ -29,7 +32,7 @@ def validate_options(options, version=1):
 def validate_metadata(metadata):
     obj(metadata,'generator version seed source_sha256 options','generation')
     require(metadata['generator']==GENERATOR,'generation.generator','unsupported generator')
-    integer(metadata['version'],1,7,'generation.version')
+    integer(metadata['version'],1,8,'generation.version')
     integer(metadata['seed'],0,2**32-1,'generation.seed')
     digest=metadata['source_sha256']
     require(type(digest) is str and len(digest)==64 and all(c in '0123456789abcdef' for c in digest),
@@ -58,11 +61,12 @@ def generate(source, campaign_id, seed, options):
     require(campaign_id!=source['id'],'id','use a distinct generated campaign ID to isolate saves')
     require('generation' not in source,'generation','start from the original authoring project, not an existing variation')
     options=copy.deepcopy(options)
+    if 'boss_route_budget' in options:options.setdefault('boss_choices',False)
     if 'campaign_layers' in options or 'boss_choices' in options:options.setdefault('supply_choices',False)
     if 'supply_choices' in options:options.setdefault('enemy_choices',False)
     budgeted=options.get('enemy_choices') is True and any('max_cost' in p for p in source.get('enemy_pools',[]))
     extended_supplies=options.get('supply_choices') is True and any('kinds' in p for p in source.get('supply_pools',[]))
-    metadata={'generator':GENERATOR,'version':7 if 'boss_choices' in options else 6 if 'campaign_layers' in options else 5 if extended_supplies else 4 if 'supply_choices' in options else 3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
+    metadata={'generator':GENERATOR,'version':8 if 'boss_route_budget' in options else 7 if 'boss_choices' in options else 6 if 'campaign_layers' in options else 5 if extended_supplies else 4 if 'supply_choices' in options else 3 if budgeted else 2 if 'enemy_choices' in options else VERSION,'seed':seed,
               'source_sha256':source_digest(source),'options':copy.deepcopy(options)}
     validate_metadata(metadata)
     require(any(options.values()),'generation.options','enable at least one variation option')
@@ -75,7 +79,7 @@ def generate(source, campaign_id, seed, options):
             container[field]=value
             changes.append({'target':where,'field':field,'before':old,'after':value})
     boss_selections=[];boss_budgets=[]
-    if options.get('boss_choices',False):
+    if options.get('boss_choices',False) and 'boss_route_budget' not in options:
         from boss_pools import select
         boss_selections,boss_budgets=select(result,seed,draw,changes)
     selections=[];budgets=[]
@@ -164,6 +168,9 @@ def generate(source, campaign_id, seed, options):
                 targets[index],targets[other]=targets[other],targets[index]
             for name,target in zip(names,targets):
                 change(mission['exits'],name,target,['missions',mission['id'],'exits'])
+    if 'boss_route_budget' in options:
+        from boss_pools import select
+        boss_selections,boss_budgets=select(result,seed,draw,changes,options['boss_route_budget'])
     validate(result)
     changes.sort(key=lambda c:(c['target'],c['field']))
     report={'generation':metadata,'campaign':campaign_id,'changes':changes,
@@ -175,6 +182,7 @@ def generate(source, campaign_id, seed, options):
         report['boss_selections']=boss_selections;report['boss_budgets']=boss_budgets
         from route_costs import boss_route_costs
         report['boss_route_costs']=boss_route_costs(result,boss_selections)
+        if 'boss_route_budget' in options:report['boss_route_costs']['budget']=options['boss_route_budget']
     if options.get('supply_choices',False):
         report['supply_selections']=supply_selections;report['supply_budgets']=supply_budgets
     return result,report
@@ -200,6 +208,7 @@ def main():
     parser.add_argument('--enemy-choices',action='store_true')
     parser.add_argument('--supply-choices',action='store_true')
     parser.add_argument('--boss-choices',action='store_true',help='Choose arena bosses within authored cost limits')
+    parser.add_argument('--boss-route-budget',type=int,help='Maximum authored boss cost on every declared route; requires boss choices')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory; existing work is never overwritten')
@@ -210,6 +219,7 @@ def main():
         if args.enemy_choices:options['enemy_choices']=True
         if args.supply_choices:options['supply_choices']=True
         if args.boss_choices:options['boss_choices']=True
+        if args.boss_route_budget is not None:options['boss_route_budget']=args.boss_route_budget
         result,report=generate(load(args.source),args.id,args.seed,options)
         write_output(args.output,result,report)
         print(f"Generated {args.id}: {len(report['changes'])} edits; seed {args.seed}")
