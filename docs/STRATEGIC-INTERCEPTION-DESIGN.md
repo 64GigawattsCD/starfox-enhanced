@@ -54,9 +54,9 @@ events. Snapshots own the exact mission table, strategic state and active combat
 state together; restored events are not replayed. Restore validates layout,
 program and engagement ownership before replacing live state. A missing arena,
 changed mission bank or already-terminal arena cannot masquerade as an active
-encounter checkpoint. This remains a simulation integration, not a graphical
-native-stage encounter adapter. The desktop prototype above now hosts this arena
-session, while authored campaign-pack routing remains pending.
+encounter checkpoint. This adapter hosts arena encounters; native-stage support
+remains pending. The desktop prototype above now hosts this session, while
+authored campaign-pack routing remains pending.
 
 ## Shared strategic rules
 
