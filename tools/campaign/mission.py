@@ -100,7 +100,7 @@ def validate(program):
             program['id'],'authored bosses must complete their objective before native continuation')
     return program
 
-def assemble(program, project, image, symbols):
+def assemble(program, project, image, symbols, *, wait_markers=None):
     validate(program)
     def symbol(name, predicate=lambda v:True):
         values={v for v in symbols.get(name,[]) if predicate(v)}
@@ -126,6 +126,7 @@ def assemble(program, project, image, symbols):
     shapes={int.from_bytes(image[shapes_at+i*2:shapes_at+i*2+2],'little') for i in range(256)}
     strategies={int.from_bytes(image[strategies_at+i*4:strategies_at+i*4+3],'little') for i in range(256)}
     code=bytearray()
+    compiled_waits={}
     component_pack=any('boss_component' in p for p in project.get('programs',[]))
     def emit(value,width=1,signed=False):
         integer(value,-(1<<(width*8-1)) if signed else 0,(1<<(width*8-int(signed)))-1,'native operand')
@@ -210,6 +211,10 @@ def assemble(program, project, image, symbols):
             continue
         if command['op']=='wait-distance':
             emit(18);emit(command['distance'],2)
+            following=start+len(code)
+            compiled_waits[command['id']]={
+                'origin_cursor': ((following//0x8000)<<16)|0x8000|(following%0x8000),
+                'origin_wait': command['distance']}
             continue
         shape=symbol(command['shape'],lambda v:0<=v<=65535)
         require(shape in shapes,command['id'],'shape is not in the supported native map table')
@@ -254,6 +259,9 @@ def assemble(program, project, image, symbols):
     if program['commands'][-1]['op']!='finish-branch':
         emit(46);emit(((end//0x8000)<<16)|(end%0x8000),3)
     require(len(code)<=end-start,program['id'],f'encounter needs {len(code)} bytes; available prefix is {end-start}')
+    if wait_markers is not None:
+        # Publish metadata only after every command and allocation check passed.
+        wait_markers.update(compiled_waits)
     return start,bytes(code)
 
 def patches(program,project,image,symbols):

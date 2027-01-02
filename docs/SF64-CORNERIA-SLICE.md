@@ -244,3 +244,27 @@ marker exists elsewhere. New authored approaches should be able to emit their
 own marker; the current imported-record binder is only one origin source.
 Normal campaign packs, GameSimulation ownership/retry/save wiring and editor
 support remain unfinished. No production gate activation is claimed yet.
+
+## Origins emitted by authored encounters
+
+A descriptor may now use `origin_program` and `origin_command` instead of
+`origin_record`. The named program must belong to the same native mission,
+and the command must be an explicit `wait-distance` longer than the maximum
+source step. Spawn delays and internal polling waits are not implicitly valid
+origins. `bind_authored` obtains the cursor from the encounter assembler itself;
+it does not duplicate instruction sizes or infer an address from gameplay time.
+Inserting earlier commands automatically relocates the marker.
+
+The assembler's optional `wait_markers` output does not alter emitted bytes.
+It publishes metadata only after successful assembly and slot-size validation,
+so an error cannot leave a partially populated marker table. Normal full-pack
+ownership checks still apply to these programs. The imported unchanged-record
+binding remains available as the other mutually exclusive origin form.
+
+All 175 Python campaign tests pass in `flight-authored-origin-tests.log`.
+`flight-authored-origin-binding.json` verifies the real local relay's two
+3000-unit radio-spacing waits at CPU cursors `068c44` and `0682bb`. Recompiling
+the relay still produces SHA-256
+`c915d11a19e3ed04de6c89de7664cb69cd7998338329046fc150936308891328`.
+This proves binding and byte compatibility, not active gate gameplay. The gate
+descriptors still need a pack representation and normal GameSimulation wiring.

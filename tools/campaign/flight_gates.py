@@ -7,9 +7,12 @@ from project import obj, array, ident, integer, require
 
 
 def validate(plan):
-    obj(plan, 'format_version origin_record maximum_step gates', 'flight gates')
+    require(type(plan) is dict, 'flight gates', 'expected object')
+    origins = 'origin_record' if 'origin_record' in plan else 'origin_program origin_command'
+    obj(plan, 'format_version maximum_step gates ' + origins, 'flight gates')
     integer(plan['format_version'], 1, 1, 'flight gates.version')
-    ident(plan['origin_record'], 'flight gates.origin_record')
+    for key in origins.split():
+        ident(plan[key], 'flight gates.' + key)
     integer(plan['maximum_step'], 1, 32767, 'flight gates.maximum_step')
     array(plan['gates'], 'flight gates.gates', 64)
     require(plan['gates'], 'flight gates', 'expected at least one gate')
@@ -34,6 +37,7 @@ def bind(plan, mission, image, *, patches=(), owned_spans=()):
     The resulting descriptor is for the upcoming runtime/pack adapter.
     """
     validate(plan)
+    require('origin_record' in plan, 'flight gates.origin', 'use bind_authored for a program origin')
     require(mission.get('kind', 'native') == 'native', 'flight gates', 'native mission required')
     matches = [r for r in mission['records'] if r['id'] == plan['origin_record']]
     require(len(matches) == 1, 'flight gates.origin', 'missing or ambiguous origin record')
@@ -67,3 +71,27 @@ def bind(plan, mission, image, *, patches=(), owned_spans=()):
         require(field['value'] == expected, 'flight gates.origin', 'origin field was edited')
     return {'format_version': 1, 'origin_cursor': ((end // 0x8000) << 16) | 0x8000 | (end % 0x8000),
             'origin_wait': wait, 'maximum_step': plan['maximum_step'], 'gates': [dict(g) for g in plan['gates']]}
+
+
+def bind_authored(plan, mission, project, image, symbols):
+    """Resolve a named wait from the same assembler that emits its instructions.
+
+    Full pack compilation must still perform its ordinary patch ownership checks.
+    No native address supplied by a user is trusted or inferred from a source tick.
+    """
+    validate(plan)
+    require('origin_program' in plan, 'flight gates.origin', 'expected program origin')
+    require(mission.get('kind', 'native') == 'native', 'flight gates', 'native mission required')
+    matches = [p for p in project.get('map_programs', []) if p['id'] == plan['origin_program']]
+    require(len(matches) == 1, 'flight gates.origin', 'missing or ambiguous origin program')
+    program = matches[0]
+    require(program['mission'] == mission['id'], 'flight gates.origin', 'origin belongs to another mission')
+    from mission import assemble
+    markers = {}
+    assemble(program, project, image, symbols, wait_markers=markers)
+    require(plan['origin_command'] in markers, 'flight gates.origin', 'origin must name an explicit wait-distance command')
+    marker = markers[plan['origin_command']]
+    require(marker['origin_wait'] > plan['maximum_step'], 'flight gates.origin',
+            'wait must exceed maximum source step to remain observable')
+    return {'format_version': 1, **marker, 'maximum_step': plan['maximum_step'],
+            'gates': [dict(g) for g in plan['gates']]}

@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'campaign'))
-from flight_gates import bind, validate
+from flight_gates import bind, bind_authored, validate
 from project import ProjectError
 
 
@@ -61,5 +61,52 @@ class FlightGatePlanTests(unittest.TestCase):
         m['records'][0].update(id='record-007ffd', offset=0x7ffd)
         p['origin_record'] = 'record-007ffd'
         with self.assertRaises(ProjectError): bind(p, m, bytes(0x7ffd) + image)
+
+class AuthoredGateOriginTests(unittest.TestCase):
+    def fixture(self):
+        from campaign_mission_tests import example, IMAGE, SYMBOLS, PROJECT
+        p, _, _ = fixture();p.pop('origin_record')
+        p.update(origin_program='encounter', origin_command='arches-begin')
+        program = example()
+        program['commands'].append({'id': 'arches-begin', 'op': 'wait-distance', 'distance': 1024})
+        project = copy.deepcopy(PROJECT);project['map_programs'] = [program]
+        return p, project['missions'][0], project, IMAGE, SYMBOLS
+
+    def test_compiler_metadata_matches_instruction_and_legacy_bytes(self):
+        import mission
+        p, m, project, image, symbols = self.fixture();program = project['map_programs'][0]
+        before = copy.deepcopy((p, project));markers = {}
+        start, code = mission.assemble(program, project, image, symbols, wait_markers=markers)
+        self.assertEqual((start, code), mission.assemble(program, project, image, symbols))
+        bound = bind_authored(p, m, project, image, symbols)
+        at = ((bound['origin_cursor'] >> 16) * 0x8000) + (bound['origin_cursor'] & 0x7fff) - start
+        self.assertEqual(code[at-3:at], bytes.fromhex('120004'))
+        self.assertEqual(bound['origin_wait'], 1024)
+        self.assertEqual(markers['arches-begin']['origin_cursor'], bound['origin_cursor'])
+        self.assertEqual((p, project), before)
+        # Inserting earlier emitted instructions relocates the bound cursor.
+        program['commands'].insert(0, {'id': 'approach', 'op': 'wait-distance', 'distance': 600})
+        self.assertEqual(bind_authored(p, m, project, image, symbols)['origin_cursor'], bound['origin_cursor'] + 3)
+
+    def test_invalid_program_origins(self):
+        for mutation in [lambda p, m, project: p.update(origin_program='missing'),
+                         lambda p, m, project: p.update(origin_command='enemy'),
+                         lambda p, m, project: p.update(maximum_step=1024),
+                         lambda p, m, project: m.update(kind='arena-sentry'),
+                         lambda p, m, project: project['map_programs'][0].update(mission='elsewhere'),
+                         lambda p, m, project: project['map_programs'].append(copy.deepcopy(project['map_programs'][0]))]:
+            p, m, project, image, symbols = self.fixture();mutation(p, m, project)
+            with self.assertRaises(ProjectError): bind_authored(p, m, project, image, symbols)
+        p, m, project, image, symbols = self.fixture();p['origin_record'] = 'record-000000'
+        with self.assertRaises(ProjectError): validate(p)
+
+    def test_failed_assembly_does_not_publish_partial_markers(self):
+        import mission
+        p, m, project, image, symbols = self.fixture();program = project['map_programs'][0]
+        program['commands'].insert(0, {'id': 'early', 'op': 'wait-distance', 'distance': 600})
+        program['commands'][1]['shape'] = 'MISSING'
+        markers = {'existing': {'origin_cursor': 123}}
+        with self.assertRaises(ProjectError): mission.assemble(program, project, image, symbols, wait_markers=markers)
+        self.assertEqual(markers, {'existing': {'origin_cursor': 123}})
 
 if __name__ == '__main__': unittest.main()
