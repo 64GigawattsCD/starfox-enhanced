@@ -37,19 +37,15 @@ checks do not link a new APK or prove device save/load behavior.
 2. Direct finger navigation is implemented in the shared library (see below).
    Physical Android ergonomics remain part of the device acceptance batch.
 3. Owned touch/controller selection is implemented for strategic play (below).
-4. Enable Android's ordinary library entry only after writable storage, import
-   and navigation are connected. Keep Original/EX selection available, and retain
-   separate built-in versus authored campaign progress.
-   Seed new campaign settings from the device's existing preferences without
-   overwriting campaign settings or copying gameplay checkpoints. Otherwise the
-   generic touch-on default would undo the TV's controller-only preference.
+4. Android library entry and preference preservation are implemented in source
+   (below). Validate the packaged runtime before claiming device acceptance.
 5. Batch silent device checks when the phone is available and the TV is idle:
    import, new game, checkpoint continuation, switching campaigns, returning to
    Original and preserved settings. Test a native stage plus boss and strategic
    combat with both pilots. Record device-specific physical-control limits.
 
-The current desktop-only library guard remains in place. Direct debug campaign
-launch support is a development path, not completion of the normal mobile UI.
+Installed build 23 retains the old desktop-only library guard. The current source
+enables Android library entry; a new packaged/device acceptance batch is pending.
 
 ## Shared touch navigation
 
@@ -103,7 +99,7 @@ across the latter two cases. Their status captures were inspected. The original
 `campaign-import-runtime` failure exposed the corrected short-read handling.
 
 These tests inject a local picker selection; they do not prove native Android
-document-provider behavior. Normal Android library entry and speech-sidecar
+document-provider behavior. Android device acceptance and speech-sidecar
 import remain incomplete. Installed build 23 is unchanged.
 
 ## Strategic input ownership
@@ -127,5 +123,42 @@ it establishes ownership forwarding and preservation, not a new mid-fight test.
 The menu captures were inspected. The earlier `campaign-ownership-runtime`
 receipt used an invalid test end tick and is superseded by the final batch.
 
-Physical touch/controller ergonomics and normal Android library entry remain
+Physical touch/controller ergonomics and Android device acceptance remain
 pending; installed Android build 23 predates these changes.
+
+## Android library entry and existing data
+
+Android now uses its writable app root for `campaigns/packs` and exposes the
+library through the existing setup CAMPAIGN (A) action and confirmation flow.
+Once packs are installed, normal startup offers the library as on desktop.
+Original and EX remain available without importing a pack.
+
+The two Android built-in entries retain the existing app-root settings, bindings,
+layouts, SRAM and manual-save location. Their new library automatic checkpoints
+use `builtin-original-checkpoint.sfe` and `builtin-ex-checkpoint.sfe` separately.
+Authored native and strategic campaigns retain their ID/revision directories and
+existing checkpoint filenames. Desktop storage behavior is unchanged.
+
+New authored campaign directories receive missing `pregame.cfg`, input bindings,
+HUD layout and touch layout from the device root, using atomic file transactions.
+Existing campaign files are never replaced. No SRAM or gameplay checkpoints are
+seeded. Returning to a built-in entry uses its existing root directly. This keeps
+the TV's touch-off preference and other device settings while allowing campaigns
+to retain their own later changes.
+
+`mobile-preferences-verified-tests.log` records the full runtime-input suite with
+real preference serialization/deserialization: exact bytes, touch off, 30 FPS,
+layouts/bindings, existing campaign overrides, separate campaigns, no copied
+gameplay state, root containment and no leftover transaction files. Earlier
+`mobile-preferences-tests.log` and `mobile-preferences-final-tests.log` used
+incomplete/text-mode fixtures and are superseded. The path/checkpoint policy
+tests pass in `android-library-policy-final-tests.log`.
+
+The final full desktop build passes (`android-library-final-build.log`). NDK r27d
+also compiles the full application source and shared library UI with the Android
+branch enabled for ARM64 and ARMv7 (`android/android-library-arm64.log` and
+`android/android-library-armv7.log`). These are compile checks, not a new APK or
+device runtime result.
+
+Android window lifecycle, native document-provider selection and on-device
+settings/save behavior still require the next device acceptance batch.

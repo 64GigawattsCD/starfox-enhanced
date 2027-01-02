@@ -26,11 +26,24 @@ struct CampaignCatalog {
     std::string notice;
     std::filesystem::path data_root;
 };
+inline std::filesystem::path builtin_campaign_data_directory(const std::filesystem::path& root,bool ex,bool shared_mobile_storage) {
+    return shared_mobile_storage?root:root/"campaigns"/(ex?"builtin-ex":"builtin-original");
+}
+inline constexpr bool shared_builtin_campaign_storage=
+#if defined(__ANDROID__)
+    true;
+#else
+    false;
+#endif
+inline const char* campaign_checkpoint_filename(bool strategic,bool builtin,bool ex,bool shared=shared_builtin_campaign_storage) {
+    return strategic?"interception-checkpoint.sfe":builtin && shared?
+        (ex?"builtin-ex-checkpoint.sfe":"builtin-original-checkpoint.sfe"):"campaign-checkpoint.sfe";
+}
 inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const std::filesystem::path& data_root) {
     CampaignCatalog result;
     result.data_root=data_root;
-    result.entries.push_back({"Original",{}, {},data_root/"campaigns"/"builtin-original",{},false,false,1});
-    result.entries.push_back({"Star Fox EX",{}, {},data_root/"campaigns"/"builtin-ex",{},true,false,3});
+    result.entries.push_back({"Original",{}, {},builtin_campaign_data_directory(data_root,false,shared_builtin_campaign_storage),{},false,false,1});
+    result.entries.push_back({"Star Fox EX",{}, {},builtin_campaign_data_directory(data_root,true,shared_builtin_campaign_storage),{},true,false,3});
     std::error_code ec;
     if(std::filesystem::exists(library,ec)) {
         std::vector<std::filesystem::path> paths;
@@ -67,7 +80,7 @@ inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const
     } else if(ec) result.notice="Cannot read the campaign folder: "+ec.message();
     for(auto& entry:result.entries) {
         ec.clear();entry.checkpoint=entry.error.empty() && (!entry.pack || entry.pack->route)
-            && std::filesystem::is_regular_file(entry.data_directory/(entry.interception?"interception-checkpoint.sfe":"campaign-checkpoint.sfe"),ec);
+            && std::filesystem::is_regular_file(entry.data_directory/campaign_checkpoint_filename(entry.interception,!entry.pack,entry.ex),ec);
     }
     return result;
 }

@@ -2,6 +2,7 @@
 #include "starfox/app/runtime_input.hpp"
 #include "starfox/render/global_enhancement_options.hpp"
 #include "starfox/app/atomic_file.hpp"
+#include "starfox/app/mobile_preferences.hpp"
 #include "starfox/app/android_renderer_window.hpp"
 #include "starfox/app/presentation_capture.hpp"
 #include "starfox/app/gpu_launch_guard.hpp"
@@ -44,6 +45,7 @@ void require(bool condition, const char* message) {
 } // namespace
 
 #include "atomic_file_checks.inc"
+#include "mobile_preferences_checks.inc"
 #include "android_renderer_window_checks.inc"
 
 int main(int argc, char** argv) {
@@ -65,6 +67,7 @@ int main(int argc, char** argv) {
         return !starfox::app::save_pregame_settings(path, settings);
     }
     check_atomic_files();
+    check_mobile_preferences();
     check_android_renderer_window();
     {
         using starfox::app::player_buttons;

@@ -43,6 +43,12 @@ int main() try {
     struct Cleanup {std::filesystem::path root;~Cleanup(){std::error_code ec;std::filesystem::remove_all(root,ec);}} cleanup{root};
     auto empty=app::scan_campaigns(root/"missing",root/"data");check(empty.entries.size()==2);
     check(empty.entries[0].data_directory!=empty.entries[1].data_directory);
+    check(app::builtin_campaign_data_directory(root,false,true)==root && app::builtin_campaign_data_directory(root,true,true)==root);
+    check(app::builtin_campaign_data_directory(root,false,false)!=app::builtin_campaign_data_directory(root,true,false));
+    check(std::string(app::campaign_checkpoint_filename(false,true,false,true))=="builtin-original-checkpoint.sfe");
+    check(std::string(app::campaign_checkpoint_filename(false,true,true,true))=="builtin-ex-checkpoint.sfe");
+    check(std::string(app::campaign_checkpoint_filename(false,false,true,true))=="campaign-checkpoint.sfe");
+    check(std::string(app::campaign_checkpoint_filename(true,false,true,true))=="interception-checkpoint.sfe");
     check(empty.entries[0].allows(1) && !empty.entries[0].allows(2) && empty.entries[1].allows(2));
     const auto packs=root/std::filesystem::path{u8"campagnes-é"};std::filesystem::create_directories(packs/"nested");
     fixture(packs/"a.sfcp","alpha",1,2);fixture(packs/"b.SFCP","beta",2,1,false);

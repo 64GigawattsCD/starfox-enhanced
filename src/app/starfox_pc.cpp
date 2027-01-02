@@ -47,6 +47,7 @@ extern "C" void StarfoxPS5_HideSplashScreen(void);
 #include "starfox/input/coop_replay.hpp"
 #include "starfox/campaign/pack.hpp"
 #include "starfox/app/campaign_library_ui.hpp"
+#include "starfox/app/mobile_preferences.hpp"
 #include "starfox/input/input_latch.hpp"
 #include "starfox/render/framebuffer.hpp"
 #include "starfox/render/camera_world.hpp"
@@ -8090,15 +8091,22 @@ int main(int argc, char** argv) {
             if(const auto* directory=std::getenv("STARFOX_TEST_DATA_DIRECTORY"))
                 data_directory=std::filesystem::path{directory};
         const auto campaign_data_root=data_directory;
-#if (defined(_WIN32) && !defined(STARFOX_UWP)) || (defined(__linux__) && !defined(__ANDROID__))
+#if (defined(_WIN32) && !defined(STARFOX_UWP)) || defined(__linux__)
         const bool campaign_library_available=launch_args.empty();
+#if defined(__ANDROID__)
+        const auto library_folder=campaign_library.value_or(campaign_data_root/"campaigns"/"packs");
+#else
         const auto library_folder=campaign_library.value_or(executable_directory/"campaigns"/"packs");
+#endif
         if(!campaign_pack && launch_args.empty()) {
             auto catalog=starfox::app::scan_campaigns(library_folder,campaign_data_root);
             if(campaign_menu_requested || (!std::getenv("STARFOX_TEST_FRAMES") && catalog.entries.size()>2)) {
                 auto selection=starfox::app::show_campaign_library(std::move(catalog),library_folder,reopen_library);
                 if(!selection) return 0;
                 if(!selection->interception.empty()) {
+#if defined(__ANDROID__)
+                    starfox::app::seed_mobile_campaign_preferences(campaign_data_root,selection->data_directory);
+#endif
                     const auto* external=std::getenv("STARFOX_ASSET_BUNDLE");
                     const auto companion=external && *external?std::filesystem::u8path(external):writable_runtime_directory(executable_directory)/"Starfox-Assets.BIN";
                     return starfox::app::run_interception_library(companion,selection->interception,selection->data_directory,selection->resume,selection->touch_players);
@@ -8119,7 +8127,7 @@ int main(int argc, char** argv) {
         }
 #else
         constexpr bool campaign_library_available=false;
-        if(campaign_menu_requested) throw std::runtime_error("Campaign library storage is currently supported on Windows and Linux desktop builds");
+        if(campaign_menu_requested) throw std::runtime_error("Campaign library storage is supported on Windows, Linux and Android builds");
 #endif
         if(speech_cache_path && !campaign_pack)throw std::runtime_error("A speech cache requires an authored campaign");
         if(campaign_pack) {
@@ -8128,6 +8136,9 @@ int main(int argc, char** argv) {
             std::cerr<<"campaign id="<<campaign_pack->id<<" revision="<<campaign_pack->revision
                 <<" data="<<data_directory.string()<<'\n';
         }
+#if defined(__ANDROID__)
+        starfox::app::seed_mobile_campaign_preferences(campaign_data_root,data_directory);
+#endif
         starfox::app::set_portable_data_directory(data_directory);
         if (std::getenv("STARFOX_TEST_FRAMES") == nullptr && !campaign_pack && !library_experience) {
             starfox::app::migrate_legacy_user_data();
@@ -10325,7 +10336,7 @@ int main(int argc, char** argv) {
             ex_mouse_input = {}; launch_wipe_reveal_frames = 0;
             suppress_state_input = true;
         };
-        const auto campaign_checkpoint_path=data_directory / "campaign-checkpoint.sfe";
+        const auto campaign_checkpoint_path=data_directory / starfox::app::campaign_checkpoint_filename(false,library_experience.has_value() && !campaign_pack,library_experience.value_or(false));
         if(resume_campaign) {
             load_runtime_state(campaign_checkpoint_path);
             resume_campaign=false;
