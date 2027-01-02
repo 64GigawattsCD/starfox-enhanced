@@ -30,7 +30,7 @@ class ArenaCombat {
 public:
     static constexpr std::array<std::int32_t,3> boss_position{0,-256*256,0};
     explicit ArenaCombat(ArenaTerrain terrain = {}, ArenaInterior interior = {},
-        std::optional<ArenaBossProgram> program = std::nullopt);
+        std::optional<ArenaBossProgram> program = std::nullopt,ArenaShips ships = {});
     static std::array<std::int32_t,3> sentry_position(const ArenaTerrain& terrain) noexcept;
     void tick(const std::array<AllRangeControls,2>& controls,
               const std::array<bool,2>& firing, const TrigTables& trig, bool paused=false);

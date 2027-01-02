@@ -16,6 +16,7 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--boss', action='store_true', help='Exercise owned fire, sentry damage and clear')
     parser.add_argument('--gpu', action='store_true', help='Use GPU model geometry with readback composition')
+    parser.add_argument('--ship-classes',action='store_true',help='Use Interceptor P1 and Sentinel P2')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file():
@@ -30,6 +31,7 @@ def main():
     manifest = struct.unpack_from('<I', header, 8)[0]
     replay = output / 'flight.inputs'
     identity = 'ALL_RANGE_BOSS_V1' if args.boss else 'ALL_RANGE_V1'
+    if args.ship_classes:identity+='_SHIPS_V1_1_2'
     rows = [f'SFE_COOP_INPUT_V1 {identity} {manifest}']
     for tick in range(120):
         p1 = (256 if tick < 90 else 512) | (64 if tick < 16 else 0)
@@ -58,7 +60,7 @@ def main():
         started = time.monotonic()
         with (output / f'{name}.log').open('w') as log:
             completed = subprocess.run([str(exe), '--arena', str(assets), '--hidden',
-                *(['--boss'] if args.boss else []), *(['--gpu'] if args.gpu else []), *options],
+                *(['--p1-ship','interceptor','--p2-ship','sentinel'] if args.ship_classes else []), *(['--boss'] if args.boss else []), *(['--gpu'] if args.gpu else []), *options],
                 cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT,
                 timeout=180, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         text = (output / f'{name}.log').read_text(errors='replace')
@@ -103,6 +105,10 @@ def main():
         restored = run('record-replay', ['--replay', str(recording), '--fps', '120'])
         if neutral['checksum'] != restored['checksum'] or restored['ticks'] != 12:
             raise RuntimeError('Recorded controls did not reproduce flight state')
+        if args.ship_classes:
+            mismatch=output/'class-mismatch.inputs'
+            mismatch.write_text(recording.read_text().replace('_SHIPS_V1_1_2',''),encoding='ascii')
+            run('class-mismatch',['--replay',str(mismatch)],success=False)
         wrong = output / 'wrong.inputs'
         wrong.write_text('SFE_COOP_INPUT_V1 LEVEL1_1 0\n0 0 0\n', encoding='ascii')
         run('wrong-replay', ['--ticks', '1', '--replay', str(wrong)], success=False)

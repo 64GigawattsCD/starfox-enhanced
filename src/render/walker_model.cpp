@@ -8,7 +8,8 @@ namespace starfox::render {
 assets::Shape walker_model(const simulation::AllRangePilot& pilot,
     std::uint64_t ticks,const simulation::TrigTables& trig,unsigned player,int turn) {
     if(player>1) throw std::invalid_argument("walker model player out of range");
-    if(turn< -1024 || turn>1024)throw std::invalid_argument("walker turn step out of range");
+    const auto turn_limit=simulation::handling(pilot.ship).walker_yaw;
+    if(turn< -turn_limit || turn>turn_limit)throw std::invalid_argument("walker turn step out of range");
     assets::Shape shape;
     shape.colour_words={0xc00e,static_cast<std::uint16_t>(player?0xc009:0xc003)};
     const auto box=[&](int x,int y,int z,int w,int h,int d,unsigned colour) {

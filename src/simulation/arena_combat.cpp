@@ -81,7 +81,7 @@ Point aim(const Point& origin,const Point& target,int speed) {
 std::array<std::int32_t,3> ArenaCombat::sentry_position(const ArenaTerrain& terrain) noexcept {
     auto point=boss_position;point[1]+=terrain.surface_y(point[0],point[2]);return point;
 }
-ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program) :flight_(2,{},terrain) {
+ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program,ArenaShips ships) :flight_(2,{},terrain,{},ships) {
     if(program) {program->validate();state_.boss_health=program->phases.front().health;state_.boss_delay=0;state_.boss_program=std::move(program);}
     if(state_.boss_program)for(unsigned i=0;i<state_.boss_program->weak_points.size();++i)
         state_.weak_point_health[i]=state_.boss_program->weak_points[i].health;
@@ -205,7 +205,8 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
         if(state_.invulnerability[p]) --state_.invulnerability[p];
         if(state_.fire_delay[p]) --state_.fire_delay[p];
         if(state_.respawn[p] && --state_.respawn[p]==0) {
-            auto& pilot=state_.flight.pilots[p];pilot=AllRangePilot{};
+            auto& pilot=state_.flight.pilots[p];const auto ship=pilot.ship;pilot=AllRangePilot{};
+            pilot.ship=ship;pilot.speed=handling(ship).cruise*unit;
             pilot.position={p?192*unit:-192*unit,-256*unit,-1400*unit};
             pilot.position[1]+=state_.flight.terrain.surface_y(pilot.position[0],pilot.position[2]);
             state_.health[p]=100;state_.invulnerability[p]=10;

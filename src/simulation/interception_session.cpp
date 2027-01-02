@@ -64,6 +64,7 @@ void InterceptionSession::restore(const InterceptionSessionState& state) {
     require(bool(state.arena)==bool(state.strategy.engaged),"strategy and arena ownership disagree");
     std::optional<ArenaCombat> arena;
     if(state.arena) {
+        for(const auto& pilot:state.arena->flight.pilots)require(pilot.ship==ArenaShip::balanced,"interception scenario does not declare ship classes");
         const auto& entry=mission(state.strategy.engaged);
         require(state.arena->flight.terrain==entry.terrain && state.arena->flight.interior==entry.interior
             && state.arena->boss_program==entry.program,"checkpoint changed authored encounter layout/program");

@@ -45,7 +45,7 @@ bool continuous_vehicle_change(const simulation::AllRangePilot& a,
     if(!(begin_landing || begin_takeoff || finish_landing || finish_takeoff))return false;
     if((begin_landing || begin_takeoff) && (!b.transform_held || a.transform_held))return false;
     if(a.position[0]!=b.position[0] || a.position[2]!=b.position[2] || a.yaw!=b.yaw
-        || b.pitch || b.bank || b.speed!=(finish_takeoff?12*256:0))return false;
+        || b.pitch || b.bank || b.speed!=(finish_takeoff?simulation::handling(b.ship).minimum*256:0))return false;
     const auto target=terrain.surface_y(a.position[0],a.position[2])
         +(begin_landing || finish_landing?-24:-128)*256;
     const auto expected=a.position[1]+std::clamp(target-a.position[1],-16*256,16*256);
@@ -72,10 +72,10 @@ void ArenaPresentation::observe(const simulation::AllRangeState& flight,
     walker_turn_=held_turn;
     if(adjacent)for(unsigned p=0;p<2;++p) {
         const auto& a=current_->pilots[p];const auto& b=flight.pilots[p];
-        if(!a.active || !b.active || a.vehicle!=simulation::ArenaVehicle::walker
+        if(!a.active || !b.active || a.ship!=b.ship || a.vehicle!=simulation::ArenaVehicle::walker
             || b.vehicle!=simulation::ArenaVehicle::walker || b.speed || a.position!=b.position)continue;
         int turn=static_cast<std::uint16_t>(b.yaw-a.yaw);if(turn>=32768)turn-=65536;
-        if(turn==1024 || turn==-1024)walker_turn_[p]=turn;
+        if(std::abs(turn)==simulation::handling(b.ship).walker_yaw)walker_turn_[p]=turn;
     }
     motions_={};
     if(adjacent && motions && !flight.interior.solids.empty())for(unsigned p=0;p<2;++p) {
@@ -111,7 +111,7 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
     }
     for(unsigned p=0;p<2;++p) {
         const auto& a=previous_->pilots[p];const auto& b=current_->pilots[p];
-        if(!a.active || !b.active || (a.vehicle!=b.vehicle
+        if(!a.active || !b.active || a.ship!=b.ship || (a.vehicle!=b.vehicle
             && !continuous_vehicle_change(a,b,current_->terrain)))continue;
         bool teleport=false;
         for(unsigned axis=0;axis<3;++axis)teleport|=std::abs(std::int64_t{b.position[axis]}-a.position[axis])>128*256;

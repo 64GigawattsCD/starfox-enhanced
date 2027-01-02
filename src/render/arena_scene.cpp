@@ -134,7 +134,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":
                 mode==simulation::ArenaVehicle::landing?"LANDING":"TAKEOFF";
             text_.draw_ascii("P"+std::to_string(p+1)+"  "+label,4,4,view,14,0);
-            text_.draw_ascii("BOOST "+std::to_string(flight.pilots[p].boost_energy),4,17,view,14,0);
+            text_.draw_ascii("BOOST "+std::to_string(flight.pilots[p].boost_energy)+(flight.pilots[p].ship==simulation::ArenaShip::balanced?std::string{}:" "+std::string(simulation::handling(flight.pilots[p].ship).name)),4,17,view,14,0);
             if(combat) {
                 text_.draw_ascii("HP "+std::to_string((*combat).health[p])+"  LIVES "+std::to_string((*combat).reserves[p]),4,30,view,14,0);
                 text_.draw_ascii("SENTRY "+std::to_string((*combat).boss_health),4,43,view,14,0);

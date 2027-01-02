@@ -524,3 +524,12 @@ deterministic patrols also support moving collisions, interpolation and editor
 controls. Independent damageable shield parts now gate the core, with typed
 authoring and save ownership. More varied body geometry, part-specific weapons
 and broader encounter balance remain open.
+
+
+## Independent ship handling classes
+
+The standalone arena now accepts `--p1-ship` and `--p2-ship`, each choosing
+Balanced, Interceptor or Sentinel (lowercase CLI values). Balanced preserves the
+existing movement/save/replay behavior. Interceptor favors flight speed/turning;
+Sentinel favors walker movement. Respawn, retry, recording and versioned saves
+retain each choice. See [class rules, validation and remaining campaign gates](ARENA-SHIP-CLASSES.md).

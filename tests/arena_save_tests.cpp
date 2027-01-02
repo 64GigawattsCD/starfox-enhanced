@@ -289,6 +289,23 @@ int main() try {
     const auto program_bytes=encode_arena_save(maximum_program.state(),manifest);
     check(program_bytes.size()==4343 && std::get<ArenaCombatState>(decode_arena_save(program_bytes,manifest,true))==maximum_program.state(),"maximum program/interior save failed");
 
+
+    const ArenaShips classes{ArenaShip::interceptor,ArenaShip::sentinel};
+    AllRangeFlight varied_flight{2,{}, {},{},classes};
+    auto class_flight_bytes=encode_arena_save(varied_flight.state(),manifest);
+    check(class_flight_bytes[8]==8 && std::get<AllRangeState>(decode_arena_save(class_flight_bytes,manifest,false))==varied_flight.state(),"ship flight save failed");
+    for(unsigned offset:{24U,25U,26U}){auto bad=class_flight_bytes;bad[offset]=255;reseal(bad);rejects([&]{decode_arena_save(bad,manifest,false);});}
+    for(unsigned layout=0;layout<4;++layout) {
+        ArenaCombat varied({}, {},layout==0?std::nullopt:std::optional{layout==1?pulse_sentry_program():layout==2?patrol_sentry_program():shield_sentry_program()},classes);
+        auto dead=varied.state();dead.health[0]=0;dead.flight.pilots[0].active=false;dead.damage_received[0]=100;dead.reserves[0]=1;dead.respawn[0]=1;varied.restore(dead);
+        const auto bytes=encode_arena_save(varied.state(),manifest);
+        check(bytes[8]==8,"ship combat did not use version 8");
+        ArenaCombat continued;continued.restore(std::get<ArenaCombatState>(decode_arena_save(bytes,manifest,true)));
+        for(unsigned tick=0;tick<40;++tick){varied.tick({}, {},trig);continued.tick({}, {},trig);}
+        check(varied.state()==continued.state(),"ship combat continuation diverged");
+        check(varied.state().flight.pilots[0].ship==classes[0] && varied.state().flight.pilots[1].ship==classes[1],"respawn changed ship class");
+        check(varied.state().health[0]>0,"ship fixture did not respawn");
+    }
     std::cout<<"arena save checks passed: bounded codec, identity, corruption, signed fields, combat/respawn continuation\n";
     return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}

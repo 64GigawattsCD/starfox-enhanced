@@ -27,6 +27,7 @@
 namespace starfox::app {
 namespace {
 struct Options {
+    simulation::ArenaShips ships{};bool ships_selected{};
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
     bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, shield_sentry{}, sample_capture{};
@@ -42,7 +43,7 @@ Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
         "[--boss --require-clear] [--pulse-sentry | --patrol-sentry | --shield-sentry] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
-        "[--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
+        "[--p1-ship balanced|interceptor|sentinel --p2-ship balanced|interceptor|sentinel] [--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
         const std::string_view option=argv[index];
@@ -68,6 +69,10 @@ Options parse(int argc,char** argv) {
             else if (option=="--record") options.record=value;
             else if (option=="--capture") options.capture=value;
             else if (option=="--capture-alpha") {options.capture_alpha=number(value,0,1000);options.sample_capture=true;}
+            else if(option=="--p1-ship" || option=="--p2-ship") {
+                const auto ship=value=="balanced"?simulation::ArenaShip::balanced:value=="interceptor"?simulation::ArenaShip::interceptor:value=="sentinel"?simulation::ArenaShip::sentinel:static_cast<simulation::ArenaShip>(255);
+                static_cast<void>(simulation::handling(ship));options.ships[option=="--p1-ship"?0:1]=ship;options.ships_selected=true;
+            }
             else if (option=="--save") options.save=value;
             else if (option=="--load") options.load=value;
             else if (option=="--lifecycle-captures") options.lifecycle_captures=value;
@@ -75,6 +80,7 @@ Options parse(int argc,char** argv) {
             else throw std::invalid_argument("unknown arena option: "+std::string(option));
         }
     }
+    if(options.ships_selected && !options.load.empty())throw std::invalid_argument("saved arena sessions own both ship classes");
     if (!options.replay.empty() && !options.record.empty())
         throw std::invalid_argument("arena replay and recording are mutually exclusive");
     if(!options.load.empty() && (!options.record.empty() || options.retry_on_clear))
@@ -154,6 +160,7 @@ std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation
     std::uint64_t hash=14695981039346656037ULL;
     const auto word=[&](std::uint64_t value) {for(unsigned b=0;b<8;++b) {hash^=(value>>(b*8))&255;hash*=1099511628211ULL;}};
     word(state.ticks);
+    if(state.pilots[0].ship!=simulation::ArenaShip::balanced || state.pilots[1].ship!=simulation::ArenaShip::balanced) {word(0x53484950);for(const auto& p:state.pilots)word(static_cast<unsigned>(p.ship));}
     for(const auto& pilot:state.pilots) {
         for(auto coordinate:pilot.position) word(static_cast<std::uint32_t>(coordinate));
         word(pilot.yaw);word(static_cast<std::uint16_t>(pilot.pitch));word(static_cast<std::uint16_t>(pilot.bank));
@@ -230,10 +237,10 @@ int run_all_range_desktop(int argc,char** argv) try {
         terrain.elevations[z*9+x]=static_cast<std::uint16_t>((4-std::abs(static_cast<int>(x)-4))*48
             +(4-std::abs(static_cast<int>(z)-4))*64);
     }
-    simulation::AllRangeFlight flight{2,{},terrain};
+    simulation::AllRangeFlight flight{2,{},terrain,{},options.ships};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
     simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{},
-        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt};
+        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt,options.ships};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
@@ -248,8 +255,10 @@ int run_all_range_desktop(int argc,char** argv) try {
             throw std::invalid_argument("arena end tick must follow loaded tick");
         std::cout<<"arena_loaded tick="<<current().ticks<<'\n';
     }
-    const std::string replay_identity=options.boss && combat.state().boss_program
+    std::string replay_identity=options.boss && combat.state().boss_program
         ?simulation::arena_boss_replay_identity(*combat.state().boss_program):options.boss?"ALL_RANGE_BOSS_V1":"ALL_RANGE_V1";
+    if(current().pilots[0].ship!=simulation::ArenaShip::balanced || current().pilots[1].ship!=simulation::ArenaShip::balanced)
+        replay_identity+="_SHIPS_V1_"+std::to_string(static_cast<unsigned>(current().pilots[0].ship))+"_"+std::to_string(static_cast<unsigned>(current().pilots[1].ship));
     input::CoopReplay replay;
     if(!options.replay.empty()) {
         replay=input::load_coop_replay(options.replay,replay_identity,manifest);
@@ -329,7 +338,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             else paused=!paused;
         }
         if(retry_requested) {
-            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program};clock.reset();paused=false;
+            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program,{combat.state().flight.pilots[0].ship,combat.state().flight.pilots[1].ship}};clock.reset();paused=false;
             downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }

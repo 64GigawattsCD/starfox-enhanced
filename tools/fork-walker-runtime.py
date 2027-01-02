@@ -15,6 +15,7 @@ def main():
         parser.add_argument('--' + key, type=Path, required=True)
     parser.add_argument('--motion', action='store_true', help='Exercise moving articulated walkers instead of the stationary boss clear')
     parser.add_argument('--terrain', action='store_true', help='Fight above the terrain-hills preset')
+    parser.add_argument('--ship-classes',action='store_true',help='Use Interceptor P1 and Sentinel P2')
     args = parser.parse_args()
     exe, assets, output = (getattr(args, k).resolve() for k in ('exe', 'assets', 'output'))
     if not exe.is_file() or not assets.is_file() or output.exists():
@@ -22,7 +23,8 @@ def main():
     output.mkdir(parents=True)
     with assets.open('rb') as source:
         manifest = struct.unpack_from('<I', source.read(12), 8)[0]
-    rows = [f'SFE_COOP_INPUT_V1 ALL_RANGE_BOSS_V1 {manifest}']
+    identity='ALL_RANGE_BOSS_V1'+('_SHIPS_V1_1_2' if args.ship_classes else '')
+    rows = [f'SFE_COOP_INPUT_V1 {identity} {manifest}']
     ending = 122 if args.motion else 120
     for tick in range(ending):
         # Both land, then independently aim at different elevations and fire.
@@ -52,7 +54,7 @@ def main():
         with (output / (name + '.log')).open('w') as log:
             result = subprocess.run([str(exe), '--arena', str(assets), '--boss', '--hidden',
                 '--replay', str(recording), '--ticks', str(ticks), '--capture', str(capture),
-                '--save', str(save), *(['--terrain-hills'] if args.terrain and '--load' not in extra else []), *(['--require-clear'] if ticks == ending and not args.motion else []), *extra],
+                '--save', str(save), *(['--p1-ship','interceptor','--p2-ship','sentinel'] if args.ship_classes and '--load' not in extra else []), *(['--terrain-hills'] if args.terrain and '--load' not in extra else []), *(['--require-clear'] if ticks == ending and not args.motion else []), *extra],
                 cwd=exe.parent, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         text = (output / (name + '.log')).read_text(errors='replace')
@@ -61,7 +63,10 @@ def main():
             raise RuntimeError(f'{name} failed: {text[-2000:]}')
         data = save.read_bytes()
         version = struct.unpack_from('<H', data, 8)[0]
-        vehicles = [data[80], data[82]] if version >= 2 else [0, 0]
+        offset=3 if version==8 else 0
+        layout=data[24] if version==8 else version
+        if args.ship_classes and (version!=8 or data[25:27]!=bytes([1,2])):raise RuntimeError('Ship class identity was not saved')
+        vehicles = [data[80+offset], data[82+offset]] if layout >= 2 else [0, 0]
         receipt = dict(case=name, ticks=ticks, state=match[2], vehicles=vehicles,
                        capture=hashlib.sha256(capture.read_bytes()).hexdigest(),
                        save=hashlib.sha256(data).hexdigest())

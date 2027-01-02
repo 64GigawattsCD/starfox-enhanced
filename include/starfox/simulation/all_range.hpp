@@ -3,6 +3,7 @@
 #include "starfox/simulation/math.hpp"
 #include "starfox/simulation/arena_terrain.hpp"
 #include "starfox/simulation/arena_interior.hpp"
+#include "starfox/simulation/arena_ship.hpp"
 
 #include <array>
 #include <cstdint>
@@ -32,6 +33,7 @@ struct AllRangePilot {
     bool active{true};
     ArenaVehicle vehicle{ArenaVehicle::flight};
     bool transform_held{};
+    ArenaShip ship{ArenaShip::balanced};
     bool operator==(const AllRangePilot&) const = default;
 };
 
@@ -50,7 +52,7 @@ struct AllRangeBounds {
 
 class AllRangeFlight {
 public:
-    explicit AllRangeFlight(unsigned players = 2, AllRangeBounds bounds = {}, ArenaTerrain terrain = {},ArenaInterior interior = {});
+    explicit AllRangeFlight(unsigned players = 2, AllRangeBounds bounds = {}, ArenaTerrain terrain = {},ArenaInterior interior = {},ArenaShips ships = {});
     void tick(const std::array<AllRangeControls, 2>& controls,
               const TrigTables& trig, bool paused = false);
     [[nodiscard]] const AllRangeState& state() const noexcept { return state_; }

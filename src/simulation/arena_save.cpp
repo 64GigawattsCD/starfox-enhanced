@@ -71,6 +71,7 @@ std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::ui
     Writer payload;
     const auto* combat=std::get_if<ArenaCombatState>(&state);
     const auto& flight=combat?combat->flight:std::get<AllRangeState>(state);
+    const bool ships=std::any_of(flight.pilots.begin(),flight.pilots.end(),[](const auto& p){return p.ship!=ArenaShip::balanced;});
     const bool program=combat && combat->boss_program.has_value();
     const bool parts=program && !combat->boss_program->weak_points.empty();
     const bool patrol=program && combat->boss_program->patrol.has_value();
@@ -135,7 +136,8 @@ std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::ui
     }
     Writer out;out.bytes.assign(magic.begin(),magic.end());
     const unsigned version=parts?7:patrol?6:program?5:interior?4:terrain?3:vehicles?2:1;
-    out.word(version,2);out.word(combat?1:0,2);out.word(version,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
+    out.word(ships?8:version,2);out.word(combat?1:0,2);out.word(ships?8:version,4);out.word(manifest,4);out.word(payload.bytes.size()+(ships?3:0),4);
+    if(ships){out.word(version,1);for(const auto& pilot:flight.pilots)out.word(static_cast<unsigned>(pilot.ship),1);}
     out.bytes.insert(out.bytes.end(),payload.bytes.begin(),payload.bytes.end());
     out.word(checksum(out.bytes),8);
     if(out.bytes.size()>arena_save_limit) throw std::length_error("arena save exceeds bound");
@@ -145,15 +147,21 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
     if(bytes.size()<32 || bytes.size()>arena_save_limit || !std::equal(magic.begin(),magic.end(),bytes.begin()))
         throw std::invalid_argument("invalid arena save header or size");
     Reader header{bytes,8};
-    const auto version=header.word(2);
-    if((version<1 || version>7 || (version>=5 && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
+    auto version=header.word(2);
+    if((version<1 || version>8 || (version>=5 && version<=7 && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
         throw std::invalid_argument("arena save version, mode, rules or content mismatch");
     const auto length=header.word(4);
     if(length!=bytes.size()-32) throw std::invalid_argument("arena save length mismatch");
     Reader trailer{bytes.last(8)};
     if(trailer.word(8)!=checksum(bytes.first(bytes.size()-8))) throw std::invalid_argument("arena save checksum mismatch");
     Reader in{bytes.subspan(24,static_cast<std::size_t>(length))};
+    ArenaShips ships{};
+    if(version==8) {
+        version=in.word(1);for(auto& ship:ships){ship=static_cast<ArenaShip>(in.word(1));static_cast<void>(handling(ship));}
+        if(version<1 || version>7 || (version>=5 && !boss) || ships==ArenaShips{})throw std::invalid_argument("invalid arena ship save layout");
+    }
     auto flight=read_flight(in);
+    for(unsigned p=0;p<2;++p)flight.pilots[p].ship=ships[p];
     if(version>=2) for(auto& pilot:flight.pilots) {
         pilot.vehicle=static_cast<ArenaVehicle>(in.word(1));pilot.transform_held=in.flag();
     }

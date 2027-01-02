@@ -323,11 +323,11 @@ void interior_motion(const TrigTables& trig) {
         }
     }
 }
-void cadence(const TrigTables& trig) {
-    AllRangeFlight reference;
+void cadence(const TrigTables& trig,ArenaShips ships={}) {
+    AllRangeFlight reference{2,{}, {},{},ships};
     for (unsigned tick = 0; tick < 400; ++tick) reference.tick(replay(tick), trig);
     for (unsigned fps : {30, 60, 120, 240, 480}) {
-        AllRangeFlight flight;
+        AllRangeFlight flight{2,{}, {},{},ships};
         starfox::timing::FixedStepClock clock;
         std::int64_t previous = 0;
         for (unsigned frame = 1; frame <= fps * 20; ++frame) {
@@ -339,7 +339,7 @@ void cadence(const TrigTables& trig) {
         }
         require(flight.state() == reference.state(), "presentation FPS changed flight state");
     }
-    AllRangeFlight stalled;
+    AllRangeFlight stalled{2,{}, {},{},ships};
     starfox::timing::FixedStepClock clock;
     for (unsigned frame = 0; frame < 100; ++frame) {
         const auto batch = clock.advance(std::chrono::milliseconds{200});
@@ -348,6 +348,28 @@ void cadence(const TrigTables& trig) {
     }
     require(stalled.state() == reference.state(), "batched catch-up changed flight state");
 }
+void ship_classes(const TrigTables& trig) {
+    const ArenaShips ships{ArenaShip::interceptor,ArenaShip::sentinel};
+    AllRangeFlight flight{2,{}, {},{},ships};
+    require(flight.state().pilots[0].speed==30*256 && flight.state().pilots[1].speed==20*256,"class cruise speeds missing");
+    std::array<AllRangeControls,2> input{};for(auto& p:input){p.yaw=1;p.boost=true;}
+    flight.tick(input,trig);
+    require(flight.state().pilots[0].yaw==640 && flight.state().pilots[1].yaw==384,"class turns not independent");
+    require(flight.state().pilots[0].boost_energy==37 && flight.state().pilots[1].boost_energy==38,"class boost costs missing");
+    const auto before=flight.state();auto invalid=before;invalid.pilots[1].ship=static_cast<ArenaShip>(3);
+    rejects([&]{flight.restore(invalid);});require(flight.state()==before,"invalid class changed live state");
+    invalid=before;invalid.pilots[1].speed=40*256;rejects([&]{flight.restore(invalid);});
+    auto walkers=before;for(auto& p:walkers.pilots){p.vehicle=ArenaVehicle::walker;p.position[1]=-24*256;p.speed=0;p.pitch=0;p.bank=0;p.yaw=0;}
+    flight.restore(walkers);input={};for(auto& p:input){p.pitch=-1;p.yaw=1;}
+    for(unsigned tick=0;tick<8;++tick)flight.tick(input,trig);
+    require(flight.state().pilots[0].speed==6*256 && flight.state().pilots[1].speed==10*256,"class walker speeds missing");
+    require(flight.state().pilots[0].yaw==8*768 && flight.state().pilots[1].yaw==8*1280,"class walker turns missing");
+    input={};for(auto& p:input)p.transform=true;flight.tick(input,trig);input={};
+    while(flight.state().pilots[0].vehicle!=ArenaVehicle::flight)flight.tick(input,trig);
+    require(flight.state().pilots[0].speed==16*256 && flight.state().pilots[1].speed==8*256,"takeoff lost class speed");
+    cadence(trig,ships);
+}
+
 }
 int main() {
     using namespace starfox::input;
@@ -359,6 +381,6 @@ int main() {
         "opposing mapped directions did not cancel");
     const auto trig = test_trig();
     require(all_range_controls(a).transform,"transform button mapping missing");
-    motion(trig); limits_and_restore(trig); energy(trig); walkers(trig); terrain_motion(trig); interior_motion(trig); cadence(trig);
+    motion(trig); limits_and_restore(trig); energy(trig); walkers(trig); terrain_motion(trig); interior_motion(trig); cadence(trig); ship_classes(trig);
     std::cout << "all-range mechanics core checks passed (arena integration pending)\n";
 }

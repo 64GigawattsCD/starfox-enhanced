@@ -6,9 +6,6 @@
 namespace starfox::simulation {
 namespace {
 constexpr std::int32_t unit = 256;
-constexpr std::int32_t minimum_speed = 12 * unit;
-constexpr std::int32_t cruise_speed = 24 * unit;
-constexpr std::int32_t maximum_speed = 40 * unit;
 constexpr std::int32_t pitch_limit = 8192;
 constexpr std::int32_t bank_limit = 4096;
 
@@ -25,6 +22,7 @@ std::int32_t scale(std::int32_t value, std::int32_t q15) noexcept {
 
 void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
                  const TrigTables& trig,std::int32_t limit,const ArenaTerrain& terrain) noexcept {
+    const auto& profile=handling(pilot.ship);
     const auto yaw=std::clamp<int>(input.yaw,-1,1);
     const auto axis=std::clamp<int>(input.pitch,-1,1);
     pilot.bank=0;
@@ -35,21 +33,21 @@ void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
         pilot.position[1]=approach(pilot.position[1],target,16*unit);
         if(pilot.position[1]==target) {
             pilot.vehicle=landing?ArenaVehicle::walker:ArenaVehicle::flight;
-            if(!landing) pilot.speed=minimum_speed;
+            if(!landing) pilot.speed=profile.minimum*unit;
         }
         if(pilot.boost_energy<40) ++pilot.boost_energy;
         return;
     }
-    pilot.yaw=static_cast<std::uint16_t>(pilot.yaw+yaw*1024);
+    pilot.yaw=static_cast<std::uint16_t>(pilot.yaw+yaw*profile.walker_yaw);
     // Up/down walk forward/back. Holding brake plants the feet and aims the
     // weapon vertically instead; yaw continues turning the whole walker.
-    auto target=-axis*8*unit;
+    auto target=-axis*profile.walk*unit;
     if(input.brake) {
         target=0;
         pilot.pitch=static_cast<std::int16_t>(std::clamp<int>(pilot.pitch+axis*256,-pitch_limit,pitch_limit));
     }
     if(input.boost && !input.brake && axis<0 && pilot.boost_energy>=2) {
-        target=16*unit;pilot.boost_energy-=2;
+        target=profile.sprint*unit;pilot.boost_energy-=2;
     } else if(pilot.boost_energy<40) ++pilot.boost_energy;
     pilot.speed=input.brake?0:approach(pilot.speed,target,2*unit);
     pilot.position[0]=std::clamp(pilot.position[0]+scale(pilot.speed,trig.sin_q15(pilot.yaw)),-limit,limit);
@@ -58,11 +56,12 @@ void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
 }
 }
 
-AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds, ArenaTerrain terrain,ArenaInterior interior)
+AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds, ArenaTerrain terrain,ArenaInterior interior,ArenaShips ships)
     : players_(players), bounds_(bounds) {
     if (players < 1 || players > 2 || bounds.half_width < 64
         || bounds.half_width > 8192 || bounds.height < 256 || bounds.height > 8192)
         throw std::invalid_argument("all-range players or arena bounds out of range");
+    for(unsigned p=0;p<2;++p){state_.pilots[p].ship=ships[p];state_.pilots[p].speed=handling(ships[p]).cruise*unit;}
     state_.pilots[0].position = {-32 * unit, -128 * unit, 0};
     state_.pilots[1].position = {32 * unit, -128 * unit, 0};
     state_.pilots[1].active = players == 2;
@@ -79,6 +78,7 @@ void AllRangeFlight::restore(const AllRangeState& state) {
         throw std::invalid_argument("terrain requires default width and takeoff clearance below ceiling");
     for (unsigned index = 0; index < state.pilots.size(); ++index) {
         const auto& pilot = state.pilots[index];
+        const auto& profile=handling(pilot.ship);
         const auto surface=state.terrain.surface_y(pilot.position[0],pilot.position[2]);
         if ((index >= players_ && pilot.active)
             || pilot.position[0] < -bounds_.half_width * unit
@@ -89,8 +89,8 @@ void AllRangeFlight::restore(const AllRangeState& state) {
             || pilot.pitch < -pitch_limit || pilot.pitch > pitch_limit
             || pilot.bank < -bank_limit || pilot.bank > bank_limit
             || pilot.vehicle>ArenaVehicle::taking_off
-            || (pilot.vehicle==ArenaVehicle::flight && (pilot.speed<minimum_speed || pilot.speed>maximum_speed))
-            || (pilot.vehicle==ArenaVehicle::walker && (pilot.speed< -8*unit || pilot.speed>16*unit
+            || (pilot.vehicle==ArenaVehicle::flight && (pilot.speed<profile.minimum*unit || pilot.speed>profile.maximum*unit))
+            || (pilot.vehicle==ArenaVehicle::walker && (pilot.speed< -profile.walk*unit || pilot.speed>profile.sprint*unit
                 || pilot.position[1]!=surface-24*unit || pilot.bank!=0))
             || ((pilot.vehicle==ArenaVehicle::landing || pilot.vehicle==ArenaVehicle::taking_off)
                 && (pilot.speed!=0 || pilot.pitch!=0 || pilot.bank!=0))
@@ -144,23 +144,24 @@ void AllRangeFlight::tick(const std::array<AllRangeControls, 2>& controls,
             resolve_motion(index,motion_start);
             continue;
         }
+        const auto& profile=handling(pilot.ship);
         const auto start=pilot.position;
         const auto yaw = std::clamp<int>(input.yaw, -1, 1);
         const auto pitch = std::clamp<int>(input.pitch, -1, 1);
-        pilot.yaw = static_cast<std::uint16_t>(pilot.yaw + yaw * 512);
+        pilot.yaw = static_cast<std::uint16_t>(pilot.yaw + yaw * profile.yaw);
         pilot.pitch = static_cast<std::int16_t>(pitch == 0
-            ? approach(pilot.pitch, 0, 256)
-            : std::clamp<std::int32_t>(pilot.pitch + pitch * 256, -pitch_limit, pitch_limit));
+            ? approach(pilot.pitch, 0, profile.pitch)
+            : std::clamp<std::int32_t>(pilot.pitch + pitch * profile.pitch, -pitch_limit, pitch_limit));
         pilot.bank = static_cast<std::int16_t>(approach(pilot.bank, -yaw * bank_limit, 512));
-        auto target_speed = cruise_speed;
-        if (input.boost && !input.brake && pilot.boost_energy >= 2) {
-            pilot.boost_energy -= 2;
-            target_speed = maximum_speed;
+        auto target_speed = profile.cruise*unit;
+        if (input.boost && !input.brake && pilot.boost_energy >= profile.boost_cost) {
+            pilot.boost_energy -= profile.boost_cost;
+            target_speed = profile.maximum*unit;
         } else {
             if (pilot.boost_energy < 40) ++pilot.boost_energy;
-            if (input.brake && !input.boost) target_speed = minimum_speed;
+            if (input.brake && !input.boost) target_speed = profile.minimum*unit;
         }
-        pilot.speed = approach(pilot.speed, target_speed, 2 * unit);
+        pilot.speed = approach(pilot.speed, target_speed, profile.acceleration * unit);
         const auto horizontal = scale(pilot.speed, trig.cos_q15(
             static_cast<std::uint16_t>(pilot.pitch)));
         pilot.position[0] += scale(horizontal, trig.sin_q15(pilot.yaw));
