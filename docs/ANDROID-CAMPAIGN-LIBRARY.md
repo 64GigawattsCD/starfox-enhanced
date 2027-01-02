@@ -31,10 +31,9 @@ checks do not link a new APK or prove device save/load behavior.
 
 ## Remaining implementation
 
-1. Import `.sfcp` and `.sfei` through Android's document picker into the private
-   `campaigns/packs` folder. Validate before replacing an installed pack; preserve
-   campaign identity, revision, progress and existing user assets. Speech caches
-   require explicit matching sidecar import and the existing validation limits.
+1. Pack import is implemented in the shared library (see below). Validate the
+   Android document-picker path on device when normal library entry is enabled.
+   Speech caches still need explicit matching sidecar import and validation.
 2. Direct finger navigation is implemented in the shared library (see below).
    Physical Android ergonomics remain part of the device acceptance batch.
 3. Offer owned touch/controller selection for strategic play. TV defaults must
@@ -73,3 +72,34 @@ touch-only strategic launch. Its final checkpoint is byte-identical to the
 established reference (`658e109728c2bf9a00c7d05cf5fee334d3c4eb80fba7e81dbfc07e16af985209`).
 Page-two and launch-detail captures were inspected. This does not establish
 physical Android touch usability, pack import or a normal Android library entry.
+
+## Validated pack import
+
+The shared library offers IMPORT by touch, I on the keyboard or the north
+gamepad button. The asynchronous SDL document picker accepts `.sfcp` and `.sfei`
+content by format, without relying on a filename extension or Android MIME type.
+The selected stream is bounded to 1 MiB and decoded completely before installation.
+Short successful reads continue until EOF; they are not treated as an error.
+
+Installed filenames derive from validated campaign identity and revision. New
+revisions coexist in separate progress directories. An identical reimport leaves
+the existing file untouched. Different content with the same ID/revision is
+rejected, as are occupied filenames, duplicate identities and overfull libraries.
+Successful installation uses the existing flushed, closed atomic-file transaction.
+Import does not write settings, checkpoints, assets or the selected source file.
+Base-asset compatibility is still checked when launching the campaign.
+
+`campaign-import-tests.log` covers native/strategic format selection, identity
+conflicts, identical imports, new revisions and invalid/oversized data. The full
+desktop build passes (`campaign-import-runtime-final-build.log`), and the shared
+UI source compiles for both Android ABIs (`android/campaign-import-final-*.log`).
+`tools/fork-campaign-import.py` records three passing hidden/silent cases in
+`campaign-import-final/receipt.json`: actual SDL file reading and installation,
+touch launch to the reference strategic checkpoint, identical reimport and
+invalid import. Pack bytes, modification time and saved progress are preserved
+across the latter two cases. Their status captures were inspected. The original
+`campaign-import-runtime` failure exposed the corrected short-read handling.
+
+These tests inject a local picker selection; they do not prove native Android
+document-provider behavior. Normal Android library entry and speech-sidecar
+import remain incomplete. Installed build 23 is unchanged.

@@ -1,6 +1,7 @@
 #include "starfox/app/campaign_library.hpp"
 #include "starfox/app/mobile_storage.hpp"
 #include "starfox/app/campaign_pointer.hpp"
+#include "starfox/app/campaign_import.hpp"
 #include <chrono>
 #include <iostream>
 using namespace starfox;
@@ -136,5 +137,21 @@ int main() try {
     app::CampaignMenu radio_touch{spoken};radio_touch.select(2);radio_touch.input(A::accept);
     app::campaign_activate(radio_touch,app::campaign_hit(radio_touch,20,158));check(radio_touch.speech_volume()==90);
     app::campaign_activate(radio_touch,app::campaign_hit(radio_touch,240,158));check(radio_touch.speech_volume()==100);
-    std::cout<<"Campaign library, touch navigation and mobile storage boundary checks passed\n";return 0;
+    const auto imported=root/"imports",source=root/"import-source.sfcp";
+    const auto read=[](const auto& path){std::ifstream input(path,std::ios::binary);return std::vector<std::uint8_t>{std::istreambuf_iterator<char>(input),{}};};
+    fixture(source,"imported",1);const auto original=read(source);
+    auto plan=app::plan_campaign_import(original,imported,root/"data");check(!plan.already_installed && !std::filesystem::exists(imported));
+    std::filesystem::create_directories(imported);std::filesystem::copy_file(source,plan.destination);
+    check(app::plan_campaign_import(original,imported,root/"data").already_installed);
+    fixture(source,"imported",1,2);bool conflict=false;
+    try{(void)app::plan_campaign_import(read(source),imported,root/"data");}catch(const std::runtime_error&){conflict=true;}
+    check(conflict && read(plan.destination)==original);
+    fixture(source,"imported",2);check(app::plan_campaign_import(read(source),imported,root/"data").destination!=plan.destination);
+    for(const auto& invalid:std::vector<std::vector<std::uint8_t>>{{1,2,3},std::vector<std::uint8_t>(1024*1024+1)}) {
+        bool rejected=false;try{(void)app::plan_campaign_import(invalid,imported,root/"data");}catch(const std::runtime_error&){rejected=true;}check(rejected);
+    }
+    interception_fixture(source);check(app::plan_campaign_import(read(source),imported,root/"data").destination.extension()==".sfei");
+    app::campaign_activate(tapped,app::campaign_hit(tapped,230,32));check(!tapped.take_import_request()); // details cannot import
+    tapped.input(A::back);app::campaign_activate(tapped,app::campaign_hit(tapped,230,32));check(tapped.take_import_request() && !tapped.take_import_request());
+    std::cout<<"Campaign library, import policy, touch navigation and mobile storage checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

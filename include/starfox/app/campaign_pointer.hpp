@@ -3,13 +3,14 @@
 #include <cmath>
 
 namespace starfox::app {
-enum class CampaignHitKind {none,row,action,back,previous,next};
+enum class CampaignHitKind {none,row,action,back,previous,next,import_pack};
 struct CampaignHit {
     CampaignHitKind kind{};std::size_t index{},entry{};bool decrease{};
     bool operator==(const CampaignHit&) const=default;
 };
 inline CampaignHit campaign_hit(const CampaignMenu& menu,float x,float y) {
     if(!std::isfinite(x) || !std::isfinite(y) || x<8 || x>=312 || y<0 || y>=240)return {};
+    if(!menu.details() && y>=28 && y<44 && x>=216)return {CampaignHitKind::import_pack};
     if(y>=224) {
         if(x>=216)return {CampaignHitKind::back,0,menu.selected()};
         if(!menu.details() && x<104)return {CampaignHitKind::previous,0,menu.selected()};
@@ -30,6 +31,7 @@ inline CampaignHit campaign_hit(const CampaignMenu& menu,float x,float y) {
 }
 inline std::optional<CampaignLaunch> campaign_activate(CampaignMenu& menu,CampaignHit hit,bool open=true) {
     switch(hit.kind) {
+    case CampaignHitKind::import_pack:return menu.input(CampaignAction::import_pack);
     case CampaignHitKind::row:menu.select(hit.index);if(open)return menu.input(CampaignAction::accept);break;
     case CampaignHitKind::action:
         menu.select_action(static_cast<unsigned>(hit.index));

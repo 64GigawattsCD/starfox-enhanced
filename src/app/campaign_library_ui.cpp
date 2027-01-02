@@ -1,5 +1,6 @@
 #include "starfox/app/campaign_library_ui.hpp"
 #include "starfox/app/campaign_pointer.hpp"
+#include "starfox/app/campaign_import_io.hpp"
 #include "starfox/localization/bitmap_font.hpp"
 #include "starfox/render/framebuffer.hpp"
 #include "starfox/render/palette.hpp"
@@ -7,9 +8,21 @@
 #include <array>
 #include <cstdlib>
 #include <sstream>
+#include <memory>
+#include <atomic>
 
 namespace starfox::app {
+namespace {
+struct CampaignDialog {std::atomic<bool> complete{};std::string source,error;};
+void campaign_dialog_callback(void* userdata,const char* const* files,int) {
+    std::unique_ptr<std::shared_ptr<CampaignDialog>> owner{static_cast<std::shared_ptr<CampaignDialog>*>(userdata)};
+    auto& state=**owner;
+    if(!files)state.error=SDL_GetError();else if(files[0])state.source=files[0];
+    state.complete.store(true,std::memory_order_release);
+}
+}
 std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,const std::filesystem::path& folder,bool reopening) {
+    const auto data_root=catalog.data_root;
     CampaignMenu menu{std::move(catalog)};
     const bool testing=std::getenv("STARFOX_TEST_FRAMES")!=nullptr;
     const bool hidden=testing && std::getenv("STARFOX_TEST_HIDDEN");
@@ -60,13 +73,14 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 script.push_back({static_cast<unsigned>(number),SDL_SCANCODE_UNKNOWN,coordinate(key.substr(4,split-4)),coordinate(key.substr(split+1)),true});continue;
             }
             const auto code=key=="up"?SDL_SCANCODE_UP:key=="down"?SDL_SCANCODE_DOWN:key=="left"?SDL_SCANCODE_LEFT:
-                key=="right"?SDL_SCANCODE_RIGHT:key=="enter"?SDL_SCANCODE_RETURN:key=="escape"?SDL_SCANCODE_ESCAPE:SDL_SCANCODE_UNKNOWN;
+                key=="right"?SDL_SCANCODE_RIGHT:key=="enter"?SDL_SCANCODE_RETURN:key=="escape"?SDL_SCANCODE_ESCAPE:key=="import"?SDL_SCANCODE_I:SDL_SCANCODE_UNKNOWN;
             if(code==SDL_SCANCODE_UNKNOWN) throw std::runtime_error("Unknown campaign action key");
             script.push_back({static_cast<unsigned>(number),code});
         }
     }
     std::optional<CampaignLaunch> launch;
     CampaignTouch touch;
+    std::shared_ptr<CampaignDialog> pending_import;std::string import_message;
     const auto act=[&](CampaignAction action){if(!launch && !menu.cancelled()) launch=menu.input(action);};
     for(unsigned tick=0;;++tick) {
         if(testing && tick>600) throw std::runtime_error("Campaign menu test did not choose an action");
@@ -99,6 +113,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 case SDL_SCANCODE_RIGHT:act(CampaignAction::right);break;
                 case SDL_SCANCODE_RETURN:case SDL_SCANCODE_KP_ENTER:case SDL_SCANCODE_SPACE:if(!event.key.repeat) act(CampaignAction::accept);break;
                 case SDL_SCANCODE_ESCAPE:if(!event.key.repeat) act(CampaignAction::back);break;
+                case SDL_SCANCODE_I:if(!event.key.repeat)act(CampaignAction::import_pack);break;
                 default:break;
                 }
             } else if(event.type==SDL_EVENT_GAMEPAD_BUTTON_DOWN && ui.pad && event.gbutton.which==SDL_GetGamepadID(ui.pad)) {
@@ -109,6 +124,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:act(CampaignAction::right);break;
                 case SDL_GAMEPAD_BUTTON_SOUTH:act(CampaignAction::accept);break;
                 case SDL_GAMEPAD_BUTTON_EAST:act(CampaignAction::back);break;
+                case SDL_GAMEPAD_BUTTON_NORTH:act(CampaignAction::import_pack);break;
                 default:break;
                 }
             } else if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST || event.type==SDL_EVENT_WINDOW_RESIZED || event.type==SDL_EVENT_WINDOW_HIDDEN)touch.reset();
@@ -127,17 +143,40 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             }
             if(launch || menu.cancelled()) break;
         }
+        if(!launch && !menu.cancelled() && menu.take_import_request() && !pending_import) {
+            pending_import=std::make_shared<CampaignDialog>();import_message="Choose a campaign pack";
+            if(const auto* source=testing?std::getenv("STARFOX_TEST_CAMPAIGN_IMPORT"):nullptr) {
+                pending_import->source=source;pending_import->complete.store(true,std::memory_order_release);
+            } else {
+                // Android uses MIME types, so these custom binary formats need
+                // an unrestricted document picker. Content is validated below.
+                SDL_ShowOpenFileDialog(campaign_dialog_callback,new std::shared_ptr<CampaignDialog>{pending_import},ui.window,nullptr,0,nullptr,false);
+            }
+        }
+        if(pending_import && pending_import->complete.load(std::memory_order_acquire) && !launch && !menu.cancelled()) {
+            try {
+                if(!pending_import->error.empty())throw std::runtime_error(pending_import->error);
+                if(!pending_import->source.empty()) {
+                    const auto installed=import_campaign(pending_import->source,folder,data_root);
+                    menu=CampaignMenu{scan_campaigns(folder,data_root)};touch.reset();
+                    for(std::size_t i=0;i<menu.catalog().entries.size();++i)if(menu.catalog().entries[i].file==installed.destination){menu.select(i);break;}
+                    import_message=installed.already_installed?"This pack is already installed":"Campaign imported. Select it to play.";
+                } else import_message.clear();
+            } catch(const std::exception& error){import_message=error.what();}
+            pending_import.reset();
+        }
         frame.clear(0);rectangle(0,0,320,24,1);text("STAR FOX ENHANCED",12,6,5,1,12);
         if(!menu.details()) {
-            text("CAMPAIGNS",12,32,3);text(std::to_string(menu.selected()+1)+" / "+std::to_string(menu.catalog().entries.size()),266,32,4);
+            text("CAMPAIGNS",12,32,3);text(std::to_string(menu.selected()+1)+" / "+std::to_string(menu.catalog().entries.size()),116,32,4);
+            text("IMPORT I",216,32,pending_import?4:3);
             const auto start=(menu.selected()/8)*8;
             for(std::size_t i=start;i<menu.catalog().entries.size() && i<start+8;++i) {
                 const auto y=48+int(i-start)*16;const auto& entry=menu.catalog().entries[i];
                 if(i==menu.selected()) rectangle(8,y,304,14,2);
                 text((i==menu.selected()?"> ":"  ")+entry.title,12,y+3,entry.error.empty()?3:6);
             }
-            const auto native=folder.u8string();text("Pack folder: "+std::string(native.begin(),native.end()),12,184,4,2);
-            text(menu.catalog().notice,12,208,6,1);
+            if(!import_message.empty())text(import_message,12,184,4,3);
+            else {const auto native=folder.u8string();text("Pack folder: "+std::string(native.begin(),native.end()),12,184,4,2);text(menu.catalog().notice,12,208,6,1);}
         } else {
             const auto& entry=menu.entry();text(entry.title,12,32,5,2,8);
             text(std::string(entry.interception?"INTERCEPTION":entry.ex?"STAR FOX EX":"ORIGINAL")+"  |  "+(entry.players==3?"1 OR 2 PLAYERS":entry.players==2?"2 PLAYERS":"1 PLAYER"),12,65,4);

@@ -24,9 +24,11 @@ inline std::filesystem::path campaign_data_directory(const std::filesystem::path
 struct CampaignCatalog {
     std::vector<CampaignEntry> entries;
     std::string notice;
+    std::filesystem::path data_root;
 };
 inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const std::filesystem::path& data_root) {
     CampaignCatalog result;
+    result.data_root=data_root;
     result.entries.push_back({"Original",{}, {},data_root/"campaigns"/"builtin-original",{},false,false,1});
     result.entries.push_back({"Star Fox EX",{}, {},data_root/"campaigns"/"builtin-ex",{},true,false,3});
     std::error_code ec;
@@ -78,7 +80,7 @@ struct CampaignLaunch {
     std::filesystem::path speech_cache;
     unsigned speech_volume{100};
 };
-enum class CampaignAction {up,down,left,right,accept,back};
+enum class CampaignAction {up,down,left,right,accept,back,import_pack};
 class CampaignMenu {
 public:
     explicit CampaignMenu(CampaignCatalog catalog):catalog_(std::move(catalog)) {
@@ -95,11 +97,13 @@ public:
     unsigned action_count() const noexcept {return speech_available()?6U:4U;}
     bool details() const noexcept {return details_;}
     bool cancelled() const noexcept {return cancelled_;}
+    bool take_import_request() noexcept {return std::exchange(import_requested_,false);}
     const std::string& message() const noexcept {return message_;}
     void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;cached_speech_=false;speech_volume_=100;message_.clear();}}
     void select_action(unsigned row) {if(row<action_count()) {action_=row;message_.clear();}}
     std::optional<CampaignLaunch> input(CampaignAction input) {
         message_.clear();
+        if(input==CampaignAction::import_pack) {if(!details_)import_requested_=true;return {};}
         if(input==CampaignAction::back) {if(details_) details_=false;else cancelled_=true;return {};}
         if(input==CampaignAction::up || input==CampaignAction::down) {
             const int delta=input==CampaignAction::down?1:-1;
@@ -122,7 +126,7 @@ private:
     CampaignCatalog catalog_;
     std::size_t selected_{};
     unsigned action_{},players_{1};
-    bool details_{},cancelled_{};
+    bool details_{},cancelled_{},import_requested_{};
     bool cached_speech_{};
     unsigned speech_volume_{100};
     std::string message_;
