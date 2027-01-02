@@ -2,7 +2,7 @@
 #include "starfox/simulation/all_range.hpp"
 #include "starfox/simulation/arena_boss.hpp"
 #include <optional>
-#include "starfox/simulation/dockable_mech.hpp"
+#include "starfox/simulation/arena_ground_controller.hpp"
 
 namespace starfox::simulation {
 struct ArenaShot {
@@ -47,18 +47,19 @@ public:
     static constexpr std::array<std::int32_t,3> boss_position{0,-256*256,0};
     explicit ArenaCombat(ArenaTerrain terrain = {}, ArenaInterior interior = {},
         std::optional<ArenaBossProgram> program = std::nullopt,ArenaShips ships = {},bool lock_on=false,
-        std::vector<DockSite> mechs = {});
+        std::vector<DockSite> mechs = {},std::optional<std::array<DockPoint,2>> entry = std::nullopt);
     static std::array<std::int32_t,3> sentry_position(const ArenaTerrain& terrain) noexcept;
     void tick(const std::array<AllRangeControls,2>& controls,
               const std::array<bool,2>& firing, const TrigTables& trig, bool paused=false,
-              const std::array<std::uint32_t,2>& dock_targets = {});
+              const std::array<std::uint32_t,2>& dock_targets = {},
+              const std::array<ArenaTurretControls,2>& turret = {});
     [[nodiscard]] const ArenaCombatState& state() const noexcept { return state_; }
     void restore(const ArenaCombatState& state);
     [[nodiscard]] std::array<std::uint32_t,2> dock_targets() const;
     [[nodiscard]] const std::array<ArenaMotion,2>& motions() const noexcept { return motions_; }
 private:
     AllRangeFlight flight_;
-    std::optional<DockableMechs> mechs_;
+    std::optional<ArenaGroundController> mechs_;
     void sync_mechs();
     ArenaCombatState state_;
     std::array<ArenaMotion,2> motions_{}; // transient; reset by restore, never saved

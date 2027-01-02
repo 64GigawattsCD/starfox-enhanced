@@ -520,8 +520,8 @@ body when pilots swap from mech to tank or back.
 existing controls and version-1 bytes are preserved. Mixed/mech ground saves use
 a separate GRD1 type marker, version 1, with the same explicit layout/state
 binding. The existing DockableMechs controller and legacy arena saves are not
-migrated or changed. A future combat adapter must explicitly select/read the
-correct controller and retain old save compatibility.
+migrated or changed. The combat adapter described below explicitly selects the correct controller
+and retains old save compatibility.
 
 `ground-tank-compatibility.json` compares a captured pre-refactor tank scenario
 with the same post-refactor run: all 445 save bytes match. The new mixed suite
@@ -532,8 +532,37 @@ changed-kind rejection and paused/resumed continuation. An 80-tick comparison
 matches the established mech world's bytes and drive values exactly.
 `ground-targeted.log` passes; `ground-tests.log` passes all 36 source-only suites.
 
-The next required integration is ArenaCombat/save encoding, shared rendering
-with separate hull/turret orientation, device controls and typed campaign packs.
+Following the combat/save integration below, the required integrations are
+shared rendering with separate hull/turret orientation, device controls and
+typed campaign packs.
 Then validate an authored mixed-vehicle stage/boss and mobile behavior. No tank
 runtime build, hardware deployment or production-content acceptance is claimed
 by this controller milestone.
+
+
+### Mixed ground combat and checkpoint integration
+
+ArenaCombat now uses ArenaGroundController: mech-only layouts retain the exact
+DockableMechs path, while any tank selects one shared DockableGroundVehicles
+world for both pilots. Tank turret yaw/elevation drive the pilot's weapon aim
+independently of its hull heading. Existing body-targeted sentry shots, hull
+health, emergency ejection and core lifecycle operate through that shared world.
+Optional explicit entry positions allow safe low tank capture bays without
+changing the historical default mech spawns or ordinary free-flight respawns.
+
+Standalone arena checkpoints with tanks use version 11; mech-only saves remain
+version 10. Both retain explicit sites, initial entries and controller bytes;
+decode rejects version/type mismatches and invalid controller layout binding.
+Historical state member names containing `mech` are retained for compatibility.
+
+The new source fixture docks one player into a mech and the other into a tank,
+aims the tank upward and clears the sentry with 120 damage from each pilot.
+It checks paused and resumed continuation, independent hull/turret headings,
+shot direction, chassis damage/ejection, truncated saves and changed body kinds.
+This is a simulation checkpoint: renderer interpolation, tank geometry, desktop
+and mobile input bindings, typed campaign packs and playable mixed-stage runtime
+acceptance remain required. No new tank build is deployed by this milestone.
+
+Validation receipts: `ground-combat-tests.log` passes all 37 source suites;
+`ground-combat-compatibility.log` confirms the existing desktop mech fight save
+re-encodes byte-for-byte (4,212 bytes), alongside the mixed boss checks.

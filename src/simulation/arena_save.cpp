@@ -79,7 +79,8 @@ std::vector<std::uint8_t> encode_arena_save(const ArenaSavedState& state,std::ui
         }
         for(const auto& point:mechs.spawn)for(auto v:point)payload.word(static_cast<std::uint32_t>(v),4);
         payload.word(mechs.controller.size(),4);payload.bytes.insert(payload.bytes.end(),mechs.controller.begin(),mechs.controller.end());
-        Writer out;out.bytes.assign(magic.begin(),magic.end());out.word(10,2);out.word(1,2);out.word(10,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
+        const unsigned version=std::any_of(mechs.sites.begin(),mechs.sites.end(),[](const auto& s){return s.body.kind==DockBodyKind::tank;})?11:10;
+        Writer out;out.bytes.assign(magic.begin(),magic.end());out.word(version,2);out.word(1,2);out.word(version,4);out.word(manifest,4);out.word(payload.bytes.size(),4);
         out.bytes.insert(out.bytes.end(),payload.bytes.begin(),payload.bytes.end());out.word(checksum(out.bytes),8);
         if(out.bytes.size()>arena_save_limit)throw std::length_error("mech arena save exceeds bound");
         return out.bytes;
@@ -170,14 +171,14 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
         throw std::invalid_argument("invalid arena save header or size");
     Reader header{bytes,8};
     auto version=header.word(2);
-    if((version<1 || version>10 || ((version>=5 && version<=7 || version>=9) && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
+    if((version<1 || version>11 || ((version>=5 && version<=7 || version>=9) && !boss)) || header.word(2)!=(boss?1U:0U) || header.word(4)!=version || header.word(4)!=manifest)
         throw std::invalid_argument("arena save version, mode, rules or content mismatch");
     const auto length=header.word(4);
     if(length!=bytes.size()-32) throw std::invalid_argument("arena save length mismatch");
     Reader trailer{bytes.last(8)};
     if(trailer.word(8)!=checksum(bytes.first(bytes.size()-8))) throw std::invalid_argument("arena save checksum mismatch");
     Reader in{bytes.subspan(24,static_cast<std::size_t>(length))};
-    if(version==10) {
+    if(version==10 || version==11) {
         const auto base_length=in.word(4);
         if(base_length<32 || base_length>in.bytes.size()-in.offset)throw std::invalid_argument("invalid mech base length");
         const auto base=in.bytes.subspan(in.offset,static_cast<std::size_t>(base_length));in.offset+=base_length;
@@ -190,6 +191,8 @@ ArenaSavedState decode_arena_save(std::span<const std::uint8_t> bytes,std::uint3
             for(auto* point:{&site.position,&site.half_extent,&site.socket_offset,&site.egress_offset})for(auto& v:*point)v=in.signed32();
             site.capture_half_extent=in.signed32();mechs.sites.push_back(site);
         }
+        const bool tanks=std::any_of(mechs.sites.begin(),mechs.sites.end(),[](const auto& s){return s.body.kind==DockBodyKind::tank;});
+        if(tanks!=(version==11))throw std::invalid_argument("ground body kind/save version mismatch");
         for(auto& point:mechs.spawn)for(auto& v:point)v=in.signed32();
         const auto size=in.word(4);if(size>16384 || size!=in.bytes.size()-in.offset)throw std::invalid_argument("invalid mech controller length");
         mechs.controller.assign(in.bytes.begin()+in.offset,in.bytes.end());combat.mechs=std::move(mechs);validate(combat);return combat;

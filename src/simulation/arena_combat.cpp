@@ -78,7 +78,7 @@ Point aim(const Point& origin,const Point& target,int speed) {
     for(auto& value:delta) value=static_cast<std::int32_t>(std::int64_t{value}*speed*unit/static_cast<std::int64_t>(divisor));
     return delta;
 }
-Point combat_target(const AllRangeState& flight,const std::optional<DockableMechs>& mechs,unsigned p) {
+Point combat_target(const AllRangeState& flight,const std::optional<ArenaGroundController>& mechs,unsigned p) {
     if(mechs) {
         const auto& world=mechs->world();const auto body=world.ownership().cores[p].body;
         for(unsigned i=0;i<world.sites().size();++i)
@@ -144,7 +144,7 @@ void acquire_lock(ArenaCombatState& state,unsigned p,const AllRangeControls& con
 std::array<std::int32_t,3> ArenaCombat::sentry_position(const ArenaTerrain& terrain) noexcept {
     auto point=boss_position;point[1]+=terrain.surface_y(point[0],point[2]);return point;
 }
-ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program,ArenaShips ships,bool lock_on,std::vector<DockSite> mechs) :flight_(2,{},terrain,{},ships) {
+ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program,ArenaShips ships,bool lock_on,std::vector<DockSite> mechs,std::optional<std::array<DockPoint,2>> entry) :flight_(2,{},terrain,{},ships) {
     state_.lock_on=lock_on;
     if(program) {program->validate();state_.boss_health=program->phases.front().health;state_.boss_delay=0;state_.boss_program=std::move(program);}
     if(state_.boss_program)for(unsigned i=0;i<state_.boss_program->weak_points.size();++i)
@@ -153,11 +153,15 @@ ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::option
     initial.pilots[0].position={-48*unit,-256*unit,-1400*unit};
     initial.pilots[1].position={48*unit,-256*unit,-1400*unit};
     for(auto& pilot:initial.pilots)pilot.position[1]+=terrain.surface_y(pilot.position[0],pilot.position[2]);
+    if(entry) {
+        if(mechs.empty())throw std::invalid_argument("ground entry requires authored bodies");
+        for(unsigned p=0;p<2;++p)initial.pilots[p].position=(*entry)[p];
+    }
     initial.interior=std::move(interior);
     auto ready=state_;ready.flight=std::move(initial);
     if(!mechs.empty()) {
         ArenaMechState setup;setup.spawn={ready.flight.pilots[0].position,ready.flight.pilots[1].position};
-        DockableMechs controller{DockableWorld(std::move(mechs),ready.flight.interior,setup.spawn),terrain};
+        ArenaGroundController controller{DockableWorld(std::move(mechs),ready.flight.interior,setup.spawn),terrain};
         setup.sites=controller.world().sites();setup.controller=controller.save_state();ready.mechs=std::move(setup);
     }
     restore(ready);
@@ -198,7 +202,7 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
 }
 void ArenaCombat::restore(const ArenaCombatState& next) {
     auto replacement=flight_;replacement.restore(next.flight);
-    std::optional<DockableMechs> mech_replacement;
+    std::optional<ArenaGroundController> mech_replacement;
     if(next.mechs) {
         const auto& saved=*next.mechs;
         mech_replacement.emplace(DockableWorld(saved.sites,next.flight.interior,saved.spawn),next.flight.terrain);
@@ -300,7 +304,7 @@ void ArenaCombat::tick_boss_program(const Point& boss) {
     runtime.stage=ArenaBossStage::windup;state_.boss_delay=phase.windup;
 }
 void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
-    const std::array<bool,2>& firing,const TrigTables& trig,bool paused,const std::array<std::uint32_t,2>& dock_targets) {
+    const std::array<bool,2>& firing,const TrigTables& trig,bool paused,const std::array<std::uint32_t,2>& dock_targets,const std::array<ArenaTurretControls,2>& turret) {
     if(paused) return;
     const auto previous=state_.flight;
     const auto boss_from=arena_boss_position(previous.terrain,state_.boss_program,previous.ticks);
@@ -319,14 +323,14 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     flight_.tick(flight_controls,trig);state_.flight=flight_.state();
     auto motions=flight_.motions();
     if(mechs_) {
-        mechs_->tick(controls,{state_.flight.pilots[0].position,state_.flight.pilots[1].position},dock_targets,trig);
+        mechs_->tick(controls,{state_.flight.pilots[0].position,state_.flight.pilots[1].position},dock_targets,trig,turret);
         const auto& world=mechs_->world();
         for(unsigned p=0;p<2;++p) {
             auto& pilot=state_.flight.pilots[p];const auto body=world.ownership().cores[p].body;
             pilot.active=state_.health[p]!=0;pilot.position=world.cores()[p];
             if(body) {
                 const auto i=std::find_if(world.sites().begin(),world.sites().end(),[&](const auto& site){return site.body.id==body;})-world.sites().begin();
-                const auto& drive=mechs_->drives()[i];pilot.yaw=drive.yaw;pilot.pitch=drive.pitch;pilot.bank=0;
+                const auto drive=mechs_->drive(static_cast<unsigned>(i));pilot.yaw=drive.aim_yaw;pilot.pitch=drive.pitch;pilot.bank=0;
             }
             // A socket/core pose is still an Arwing pose; mech drive speed is
             // stored separately and never disguised as a legacy folding walker.
