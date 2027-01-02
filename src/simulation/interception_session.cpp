@@ -64,6 +64,7 @@ void InterceptionSession::restore(const InterceptionSessionState& state) {
     require(bool(state.arena)==bool(state.strategy.engaged),"strategy and arena ownership disagree");
     std::optional<ArenaCombat> arena;
     if(state.arena) {
+        require(!state.arena->lock_on,"interception scenario does not declare lock-on combat");
         for(unsigned p=0;p<2;++p)require(state.arena->flight.pilots[p].ship==state.strategy.definition.ships[p],"interception checkpoint changed ship classes");
         const auto& entry=mission(state.strategy.engaged);
         require(state.arena->flight.terrain==entry.terrain && state.arena->flight.interior==entry.interior

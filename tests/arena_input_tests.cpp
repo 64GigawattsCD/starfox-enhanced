@@ -76,6 +76,13 @@ int main() try {
     check(sampled.buttons[0]==(input::left|input::up|input::x),"P1 axes/boost routing wrong");
     check(sampled.buttons[1]==(input::right|input::down|input::y|input::b),"P2 axes/brake/fire routing wrong");
     first.reset();second.reset();
+    first.button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,true);SDL_UpdateGamepads();
+    auto lock_sample=input.sample({});
+    check(input::all_range_controls(lock_sample.buttons[0]).lock && !input::all_range_controls(lock_sample.buttons[1]).lock,"lock hold crossed controller owners");
+    first.button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,false);second.button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,true);SDL_UpdateGamepads();
+    lock_sample=input.sample({});
+    check(!input::all_range_controls(lock_sample.buttons[0]).lock && input::all_range_controls(lock_sample.buttons[1]).lock,"lock release changed partner hold");
+    second.reset();
     first.axis(SDL_GAMEPAD_AXIS_LEFTX,8000);first.axis(SDL_GAMEPAD_AXIS_LEFTY,-8000);
     first.axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,32767);SDL_UpdateGamepads();
     check(input.sample({}).buttons[0]==input::b,"dead zone or trigger fire mapping wrong");

@@ -8,8 +8,14 @@ struct ArenaShot {
     std::array<std::int32_t,3> position{}, velocity{};
     std::uint16_t life{};
     std::uint8_t owner{}; // 0/1 pilots, 2 sentry; zero life means inactive
+    std::uint8_t lock_target{}; // 0 normal; 1 core; 2..5 authored weak-point index + 2
     bool operator==(const ArenaShot&) const = default;
 };
+struct ArenaLockState {
+    std::uint8_t target{},charge{};
+    bool operator==(const ArenaLockState&) const = default;
+};
+inline constexpr unsigned arena_lock_ticks=10;
 struct ArenaCombatState {
     AllRangeState flight;
     std::array<ArenaShot,128> shots{};
@@ -24,13 +30,15 @@ struct ArenaCombatState {
     std::optional<ArenaBossProgram> boss_program;
     ArenaBossRuntime boss_runtime;
     std::array<std::uint16_t,4> weak_point_health{};
+    bool lock_on{};
+    std::array<ArenaLockState,2> locks{};
     bool operator==(const ArenaCombatState&) const = default;
 };
 class ArenaCombat {
 public:
     static constexpr std::array<std::int32_t,3> boss_position{0,-256*256,0};
     explicit ArenaCombat(ArenaTerrain terrain = {}, ArenaInterior interior = {},
-        std::optional<ArenaBossProgram> program = std::nullopt,ArenaShips ships = {});
+        std::optional<ArenaBossProgram> program = std::nullopt,ArenaShips ships = {},bool lock_on=false);
     static std::array<std::int32_t,3> sentry_position(const ArenaTerrain& terrain) noexcept;
     void tick(const std::array<AllRangeControls,2>& controls,
               const std::array<bool,2>& firing, const TrigTables& trig, bool paused=false);

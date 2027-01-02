@@ -19,6 +19,7 @@ struct AllRangeControls {
     bool brake{};
     bool connected{true}; // disconnected pilots cruise with neutral controls
     bool transform{}; // held state; the simulation owns the independent press edge
+    bool lock{}; // combat-only held targeting control; ignored by flight physics
 };
 
 enum class ArenaVehicle : std::uint8_t { flight, landing, walker, taking_off };

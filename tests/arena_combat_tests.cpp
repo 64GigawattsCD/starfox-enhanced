@@ -22,6 +22,48 @@ void fight(ArenaCombat& game,const TrigTables& trig) {
     std::array<AllRangeControls,2> controls{};controls[0].brake=true;
     game.tick(controls,{true,true},trig);
 }
+void lock_checks(const TrigTables& trig) {
+    ArenaCombat game({}, {},shield_sentry_program(),{},true);
+    std::array<AllRangeControls,2> controls{};
+    for(auto& c:controls){c.lock=true;c.transform=true;c.brake=true;}
+    for(unsigned i=0;i<9;++i)game.tick(controls,{},trig);
+    check(game.state().locks==std::array<ArenaLockState,2>{{{2,9},{3,9}}},"pilots did not independently acquire nearest shields");
+    const auto frozen=game.state();game.tick(controls,{true,true},trig,true);check(game.state()==frozen,"pause advanced targeting");
+    controls[0].lock=false;game.tick(controls,{},trig);
+    check(game.state().locks[0]==ArenaLockState{} && game.state().locks[1].charge==10,"releasing one lock affected the other");
+    controls[0].lock=true;game.tick(controls,{false,true},trig);
+    check(game.state().locks[0].charge==1 && game.state().locks[1].charge==0,"guided fire did not consume only its owner's charge");
+    check(std::any_of(game.state().shots.begin(),game.state().shots.end(),[](const auto& s){return s.life && s.owner==1 && s.lock_target==3;}),"guided projectile missing target ownership");
+    ArenaCombat resumed;resumed.restore(game.state());
+    for(unsigned i=0;i<400 && !game.state().clear_tick;++i){game.tick(controls,{true,true},trig);resumed.tick(controls,{true,true},trig);check(game.state()==resumed.state(),"lock-on restored continuation diverged");}
+    check(game.state().clear_tick && game.state().damage_dealt[0] && game.state().damage_dealt[1],"guided co-op did not clear shield boss");
+    check(game.state().locks==std::array<ArenaLockState,2>{},"terminal encounter retained targeting");
+    ArenaInterior wall{{{1,{-100,-600,-1000},{100,0,-980}}}};
+    ArenaCombat obstructed({},wall,{}, {},true);obstructed.tick(controls,{},trig);
+    check(obstructed.state().locks==std::array<ArenaLockState,2>{},"lock acquired through interior wall");
+    ArenaCombat facing({}, {},{}, {},true);auto initial=facing.state();
+    for(auto& p:initial.flight.pilots)p.yaw=32768;
+    facing.restore(initial);for(auto& c:controls)c.transform=false;facing.tick(controls,{},trig);
+    check(facing.state().locks==std::array<ArenaLockState,2>{},"lock acquired behind pilots");
+    initial=facing.state();for(auto& p:initial.flight.pilots){p.yaw=0;p.position[2]=-3500*256;}
+    facing.restore(initial);facing.tick(controls,{},trig);check(facing.state().locks==std::array<ArenaLockState,2>{},"lock exceeded acquisition range");
+    ArenaCombat disconnected({}, {},{}, {},true);controls[0].connected=false;disconnected.tick(controls,{},trig);
+    check(!disconnected.state().locks[0].target && disconnected.state().locks[1].target,"disconnected targeting affected other pilot");
+    auto invalid=disconnected.state();invalid.locks[1].charge=11;bool rejected=false;
+    try{disconnected.restore(invalid);}catch(const std::invalid_argument&){rejected=true;}
+    check(rejected && disconnected.state()!=invalid,"invalid targeting restore changed live state");
+    ArenaCombat moving({}, {},patrol_sentry_program(),{},true);auto moving_state=moving.state();
+    moving_state.flight.ticks=30;
+    moving_state.shots[0]={{0,-256*256,-800*256},{0,0,100*256},20,0,1};
+    moving.restore(moving_state);moving.tick({}, {},trig);
+    check(moving.state().shots[0].life && moving.state().shots[0].velocity[0]>0,"guided shot did not steer toward moving boss");
+    ArenaTerrain ridge;for(unsigned x=0;x<9;++x)ridge.elevations[3*9+x]=512;
+    ArenaCombat terrain_blocked(ridge,{}, {},{},true);auto low=terrain_blocked.state();
+    for(auto& p:low.flight.pilots){p.position[2]=-1800*256;p.position[1]=-256*256;}
+    terrain_blocked.restore(low);for(auto& c:controls){c.connected=true;c.brake=true;}
+    terrain_blocked.tick(controls,{},trig);
+    check(terrain_blocked.state().locks==std::array<ArenaLockState,2>{},"lock acquired through terrain ridge");
+}
 ArenaShot lethal(const AllRangePilot& pilot) {
     auto position=pilot.position;position[2]+=100*256;
     return {position,{0,0,-100*256},10,2};
@@ -393,6 +435,7 @@ void terrain_collision(const TrigTables& trig) {
 }
 int main() try {
     const auto trig=trig_fixture();
+    lock_checks(trig);
     authored_boss_checks(trig);
     patrol_checks(trig);
     weak_point_checks(trig);

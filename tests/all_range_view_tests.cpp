@@ -424,6 +424,12 @@ void presentation_checks(const simulation::TrigTables& trig) {
     for(unsigned i=1;i<5;++i)require(shots.combat->shots[i]==newer.shots[i],"spawned, removed or reused shot interpolated");
     require(shots.combat->flight==shots.flight,"visual combat flight disagrees with pilot view");
     require(old==saved_old && newer==saved_new,"presentation mutated simulation input");
+    old.lock_on=newer.lock_on=true;old.shots[0].lock_target=newer.shots[0].lock_target=1;
+    newer.shots[0].velocity[0]=8*256;newer.shots[0].position[0]=8*256;
+    view.observe(old.flight,&old,0,true);view.observe(newer.flight,&newer);
+    require(view.sample(.5).combat->shots[0].position[0]==4*256,"steering guided shot failed to interpolate");
+    newer.lock_on=false;view.observe(newer.flight,&newer);
+    require(!view.sample(.5).previous,"targeting mode change retained history");
     view.observe(after,nullptr);require(!view.sample(.5).previous,"combat-mode change retained history");
     // Drive genuine simulation transitions, including a banked/aimed entry,
     // rather than teaching the test the renderer's transition classifier.

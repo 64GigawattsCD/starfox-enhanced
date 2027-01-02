@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <numeric>
+#include <limits>
 
 namespace starfox::simulation {
 namespace {
@@ -77,11 +78,66 @@ Point aim(const Point& origin,const Point& target,int speed) {
     for(auto& value:delta) value=static_cast<std::int32_t>(std::int64_t{value}*speed*unit/static_cast<std::int64_t>(divisor));
     return delta;
 }
+std::optional<Point> lock_point(const ArenaCombatState& state,unsigned target,bool alive=true) {
+    if(!target || target>5)return std::nullopt;
+    const auto boss=arena_boss_position(state.flight.terrain,state.boss_program,state.flight.ticks);
+    if(target==1)return !alive || state.boss_health?std::optional{boss}:std::nullopt;
+    const auto index=target-2;
+    if(!state.boss_program || index>=state.boss_program->weak_points.size() || (alive && !state.weak_point_health[index]))return std::nullopt;
+    return arena_weak_point_position(boss,state.boss_program->weak_points[index]);
+}
+bool lock_available(const ArenaCombatState& state,unsigned target) {
+    return lock_point(state,target).has_value() && (target!=1 || std::none_of(state.weak_point_health.begin(),state.weak_point_health.end(),[](auto hp){return hp!=0;}));
+}
+bool terrain_occludes(const ArenaTerrain& terrain,const Point& from,const Point& to) {
+    // Reuse the bounded projectile query without widening its integer arithmetic
+    // contract. Adjacent pieces share endpoints, including fractional Q8 steps.
+    std::int64_t extent=0;
+    for(unsigned a=0;a<3;++a)extent=std::max(extent,std::abs(std::int64_t{to[a]}-from[a]));
+    const auto pieces=std::max<std::int64_t>(1,(extent+128*unit-1)/(128*unit));
+    auto prior=from;
+    for(std::int64_t part=1;part<=pieces;++part) {
+        Point endpoint{};
+        for(unsigned a=0;a<3;++a)endpoint[a]=from[a]+static_cast<int>((std::int64_t{to[a]}-from[a])*part/pieces);
+        if(terrain.shot_contact(prior,endpoint))return true;
+        prior=endpoint;
+    }
+    return false;
+}
+void acquire_lock(ArenaCombatState& state,unsigned p,const AllRangeControls& controls,const TrigTables& trig) {
+    auto& lock=state.locks[p];
+    if(!state.lock_on || !state.health[p] || !controls.connected || !controls.lock){lock={};return;}
+    const auto& pilot=state.flight.pilots[p];
+    const auto pitch=static_cast<std::uint16_t>(pilot.pitch);
+    const auto horizontal=trig.cos_q15(pitch);
+    const Point forward{static_cast<int>(std::int64_t{horizontal}*trig.sin_q15(pilot.yaw)/32768),trig.sin_q15(pitch),
+        static_cast<int>(std::int64_t{horizontal}*trig.cos_q15(pilot.yaw)/32768)};
+    const auto eligible=[&](unsigned target)->std::optional<std::int64_t> {
+        if(!lock_available(state,target))return std::nullopt;
+        const auto point=*lock_point(state,target);std::int64_t qdistance=0,distance=0,dot=0,forward_length=0;
+        for(unsigned a=0;a<3;++a) {
+            const auto qdelta=std::int64_t{point[a]}-pilot.position[a];qdistance+=qdelta*qdelta;
+            const auto delta=qdelta/unit;distance+=delta*delta;dot+=delta*forward[a];forward_length+=std::int64_t{forward[a]}*forward[a];
+        }
+        // 2048-unit range and a 30-degree forward cone. World-unit products
+        // keep the exact integer cone comparison within int64 bounds.
+        if(qdistance>std::int64_t{2048*unit}*(2048*unit) || dot<=0 || dot*dot*4<distance*forward_length*3)return std::nullopt;
+        if(terrain_occludes(state.flight.terrain,pilot.position,point) || state.flight.interior.sweep(pilot.position,point))return std::nullopt;
+        return qdistance;
+    };
+    unsigned selected=0;std::int64_t nearest=std::numeric_limits<std::int64_t>::max();
+    if(lock.target && eligible(lock.target))selected=lock.target;
+    else for(unsigned target=1;target<=5;++target)if(const auto distance=eligible(target);distance && *distance<nearest){selected=target;nearest=*distance;}
+    if(!selected){lock={};return;}
+    lock.charge=static_cast<std::uint8_t>(selected==lock.target?std::min<unsigned>(arena_lock_ticks,lock.charge+1):1);
+    lock.target=static_cast<std::uint8_t>(selected);
+}
 }
 std::array<std::int32_t,3> ArenaCombat::sentry_position(const ArenaTerrain& terrain) noexcept {
     auto point=boss_position;point[1]+=terrain.surface_y(point[0],point[2]);return point;
 }
-ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program,ArenaShips ships) :flight_(2,{},terrain,{},ships) {
+ArenaCombat::ArenaCombat(ArenaTerrain terrain,ArenaInterior interior,std::optional<ArenaBossProgram> program,ArenaShips ships,bool lock_on) :flight_(2,{},terrain,{},ships) {
+    state_.lock_on=lock_on;
     if(program) {program->validate();state_.boss_health=program->phases.front().health;state_.boss_delay=0;state_.boss_program=std::move(program);}
     if(state_.boss_program)for(unsigned i=0;i<state_.boss_program->weak_points.size();++i)
         state_.weak_point_health[i]=state_.boss_program->weak_points[i].health;
@@ -102,6 +158,7 @@ void ArenaCombat::hurt(unsigned player,unsigned damage) {
     state_.health[player]-=static_cast<std::uint16_t>(applied);
     state_.damage_received[player]+=applied;state_.invulnerability[player]=10;
     if(!state_.health[player]) {
+        state_.locks[player]={};
         state_.flight.pilots[player].active=false;
         if(state_.reserves[player]) {--state_.reserves[player];state_.respawn[player]=60;}
     }
@@ -142,6 +199,10 @@ void ArenaCombat::restore(const ArenaCombatState& next) {
             && !next.respawn[0] && !next.respawn[1]))
         throw std::invalid_argument("inconsistent arena outcome or damage accounting");
     for(unsigned p=0;p<2;++p) {
+        const auto& lock=next.locks[p];
+        if(lock.charge>arena_lock_ticks || (!lock.target && lock.charge) || (lock.target &&
+            (!next.lock_on || !next.health[p] || next.clear_tick || next.lost || !lock_available(next,lock.target))))
+            throw std::invalid_argument("invalid arena lock state");
         if(next.health[p]>100 || next.reserves[p]>2 || next.invulnerability[p]>10
             || next.respawn[p]>60 || next.fire_delay[p]>4
             || (next.health[p]>0)!=next.flight.pilots[p].active
@@ -151,6 +212,8 @@ void ArenaCombat::restore(const ArenaCombatState& next) {
             throw std::invalid_argument("invalid arena pilot state");
     }
     for(const auto& shot:next.shots) {
+        if(shot.lock_target && (!next.lock_on || shot.owner>1 || !shot.life || !lock_point(next,shot.lock_target,false)))
+            throw std::invalid_argument("invalid guided arena shot");
         if(shot.owner>2 || shot.life>60 || ((next.clear_tick || next.lost) && shot.life))
             throw std::invalid_argument("invalid arena shot state");
         for(unsigned i=0;i<3;++i)
@@ -213,15 +276,21 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
             motions[p]={};motions[p].position=pilot.position;
             motions[p].path[0]=pilot.position;motions[p].path_size=1;
         }
-        if(state_.health[p] && controls[p].connected && firing[p] && !state_.fire_delay[p]) {
+        acquire_lock(state_,p,controls[p],trig);
+        const bool locking=state_.lock_on && controls[p].lock;
+        if(state_.health[p] && controls[p].connected && firing[p] && !state_.fire_delay[p]
+            && (!locking || state_.locks[p].charge==arena_lock_ticks)) {
             const auto& pilot=state_.flight.pilots[p];
             const auto pitch=static_cast<std::uint16_t>(pilot.pitch);
             const auto horizontal=std::int64_t{100*unit}*trig.cos_q15(pitch)/32768;
             Point velocity{static_cast<std::int32_t>(horizontal*trig.sin_q15(pilot.yaw)/32768),
                 static_cast<std::int32_t>(std::int64_t{100*unit}*trig.sin_q15(pitch)/32768),
                 static_cast<std::int32_t>(horizontal*trig.cos_q15(pilot.yaw)/32768)};
-            if(spawn({pilot.position,velocity,40,static_cast<std::uint8_t>(p)})) {
+            const auto target=locking?state_.locks[p].target:std::uint8_t{};
+            if(target)velocity=aim(pilot.position,*lock_point(state_,target),100);
+            if(spawn({pilot.position,velocity,40,static_cast<std::uint8_t>(p),target})) {
                 state_.fire_delay[p]=4;++state_.shots_fired[p];
+                if(target)state_.locks[p].charge=0;
             }
         }
     }
@@ -244,6 +313,11 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     bool phase_changed=false;
     for(auto& shot:state_.shots) if(shot.life) {
         const auto from=shot.position;
+        if(shot.lock_target)if(const auto target=lock_point(state_,shot.lock_target)) {
+            const auto wanted=aim(from,*target,100);
+            for(unsigned a=0;a<3;++a)shot.velocity[a]+=std::clamp(wanted[a]-shot.velocity[a],-8*unit,8*unit);
+            shot.velocity=aim({},shot.velocity,100);
+        }
         for(unsigned i=0;i<3;++i) shot.position[i]+=shot.velocity[i];
         const auto ground=terrain?state_.flight.terrain.shot_contact(from,shot.position):std::nullopt;
         const auto wall=state_.flight.interior.solids.empty()?std::nullopt:
@@ -292,13 +366,13 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
             }
         }
         if(hit_part>=0) {
-            const auto damage=std::min<unsigned>(10,state_.weak_point_health[hit_part]);
+            const auto damage=std::min<unsigned>(shot.lock_target?30:10,state_.weak_point_health[hit_part]);
             state_.weak_point_health[hit_part]-=static_cast<std::uint16_t>(damage);
             state_.damage_dealt[shot.owner]+=damage;shot.life=0;
         } else if(hit_boss) {
             const bool vulnerable=!phase_changed && std::none_of(state_.weak_point_health.begin(),state_.weak_point_health.end(),[](auto hp){return hp!=0;}) && (!state_.boss_program || !state_.boss_program->phases[state_.boss_runtime.phase].recovery_only
                 || state_.boss_runtime.stage==ArenaBossStage::recovery);
-            auto damage=vulnerable?std::min<unsigned>(10,state_.boss_health):0;
+            auto damage=vulnerable?std::min<unsigned>(shot.lock_target?30:10,state_.boss_health):0;
             if(state_.boss_program && state_.boss_runtime.phase+1<state_.boss_program->phases.size())
                 damage=std::min<unsigned>(damage,state_.boss_health-state_.boss_program->phases[state_.boss_runtime.phase+1].health);
             state_.boss_health-=static_cast<std::uint16_t>(damage);
@@ -355,6 +429,8 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
     state_.lost=!state_.clear_tick && !state_.health[0] && !state_.health[1]
         && !state_.respawn[0] && !state_.respawn[1];
     if(state_.lost) for(auto& shot:state_.shots) shot.life=0;
+    for(auto& shot:state_.shots)if(!shot.life)shot.lock_target=0;
+    for(unsigned p=0;p<2;++p)if(state_.clear_tick || state_.lost || !state_.health[p] || !lock_available(state_,state_.locks[p].target))state_.locks[p]={};
     if(state_.boss_program)sync_boss_phase();
     flight_.restore(state_.flight);motions_=motions;
 }

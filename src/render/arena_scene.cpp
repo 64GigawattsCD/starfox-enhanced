@@ -136,6 +136,12 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             text_.draw_ascii("P"+std::to_string(p+1)+"  "+label,4,4,view,14,0);
             text_.draw_ascii("BOOST "+std::to_string(flight.pilots[p].boost_energy)+(flight.pilots[p].ship==simulation::ArenaShip::balanced?std::string{}:" "+std::string(simulation::handling(flight.pilots[p].ship).name)),4,17,view,14,0);
             if(combat) {
+                if(combat->lock_on) {
+                    const auto& lock=combat->locks[p];
+                    const auto target=lock.target==1?std::string("CORE"):"PART "+std::to_string(lock.target-1);
+                    text_.draw_ascii(lock.target?"LOCK "+target+" "+(lock.charge==simulation::arena_lock_ticks?std::string("READY"):std::to_string(lock.charge)+"/10"):"LOCK NONE",4,160,view,14,0);
+                    text_.draw_ascii(p?"G:LOCK SPACE:FIRE":"B:LOCK C:FIRE",4,177,view,14,0);
+                }
                 text_.draw_ascii("HP "+std::to_string((*combat).health[p])+"  LIVES "+std::to_string((*combat).reserves[p]),4,30,view,14,0);
                 text_.draw_ascii("SENTRY "+std::to_string((*combat).boss_health),4,43,view,14,0);
                 if(combat->boss_program && !combat->clear_tick && !combat->lost) {

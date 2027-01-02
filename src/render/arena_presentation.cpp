@@ -64,7 +64,7 @@ void ArenaPresentation::observe(const simulation::AllRangeState& flight,
     const auto held_turn=snap && unchanged?walker_turn_:std::array<int,2>{};
     const bool adjacent=!snap && current_ && scene==scene_ && flight.ticks>current_->ticks
         && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && flight.interior==current_->interior && bool(next)==bool(combat_)
-        && (!next || next->boss_program==combat_->boss_program);
+        && (!next || (next->boss_program==combat_->boss_program && next->lock_on==combat_->lock_on));
     previous_=adjacent?current_:std::nullopt;
     previous_combat_=adjacent?combat_:std::nullopt;
     previous_walker_turn_=adjacent?walker_turn_:std::array<int,2>{};
@@ -136,9 +136,10 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
         result.combat->flight=result.flight;
         for(unsigned i=0;i<result.combat->shots.size();++i) {
             auto& shot=result.combat->shots[i];const auto& old=previous_combat_->shots[i];
-            if(!shot.life || !old.life || old.life!=shot.life+1 || old.owner!=shot.owner || old.velocity!=shot.velocity)continue;
+            if(!shot.life || !old.life || old.life!=shot.life+1 || old.owner!=shot.owner || old.lock_target!=shot.lock_target
+                || (!shot.lock_target && old.velocity!=shot.velocity))continue;
             bool continued=true;
-            for(unsigned axis=0;axis<3;++axis)continued&=old.position[axis]+old.velocity[axis]==shot.position[axis];
+            for(unsigned axis=0;axis<3;++axis)continued&=old.position[axis]+shot.velocity[axis]==shot.position[axis];
             if(continued)for(unsigned axis=0;axis<3;++axis)shot.position[axis]=blend(old.position[axis],shot.position[axis]);
         }
     }

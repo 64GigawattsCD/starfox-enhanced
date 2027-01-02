@@ -29,6 +29,30 @@ void reseal(std::vector<std::uint8_t>& bytes) {
 int main() try {
     constexpr std::uint32_t manifest=0x12345678;
     const auto trig=fixture();
+    // Version 9 owns the optional targeting rules, charge and live guided shots.
+    for(const auto ships:{ArenaShips{},ArenaShips{ArenaShip::interceptor,ArenaShip::sentinel}}) {
+        ArenaCombat locked({}, {},shield_sentry_program(),ships,true),continued;
+        std::array<AllRangeControls,2> input{};
+        for(auto& p:input){p.lock=true;p.brake=true;}
+        for(unsigned tick=0;tick<11;++tick) {
+            locked.tick(input,{tick>=9,tick>=9},trig);
+            const auto bytes=encode_arena_save(locked.state(),manifest);
+            check(bytes[8]==9 && bytes[12]==9,"lock-on format identity missing");
+            continued.restore(std::get<ArenaCombatState>(decode_arena_save(bytes,manifest,true)));
+            check(continued.state()==locked.state(),"lock-on snapshot lost state");
+            if(tick==9) {
+                check(std::any_of(locked.state().shots.begin(),locked.state().shots.end(),[](const auto& s){return s.life && s.lock_target;}),"save fixture lacks guided shots");
+                const auto suffix=bytes.size()-8-132;
+                for(const auto offset:{suffix+1,suffix+4}) {
+                    auto bad=bytes;bad[offset]=255;reseal(bad);
+                    rejects([&]{decode_arena_save(bad,manifest,true);});
+                }
+                rejects([&]{decode_arena_save(bytes,manifest,false);});
+            }
+        }
+        for(unsigned tick=0;tick<100;++tick){locked.tick(input,{true,true},trig);continued.tick(input,{true,true},trig);}
+        check(locked.state()==continued.state(),"guided save continuation diverged");
+    }
     std::array<AllRangeControls,2> controls{};controls[0].brake=true;
     ArenaCombat original;
     for(unsigned tick=0;tick<30;++tick) original.tick(controls,{true,true},trig);

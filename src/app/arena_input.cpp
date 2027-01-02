@@ -14,6 +14,7 @@ input::ButtonMask buttons(SDL_Gamepad* pad) {
     if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_SOUTH)) result|=x;
     if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_WEST)) result|=y;
     if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_NORTH)) result|=a;
+    if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) result|=right_shoulder;
     if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_START)) result|=start;
     if(SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER)>8000
         || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_EAST)) result|=b;

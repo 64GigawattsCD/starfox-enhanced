@@ -27,7 +27,7 @@
 namespace starfox::app {
 namespace {
 struct Options {
-    simulation::ArenaShips ships{};bool ships_selected{};
+    simulation::ArenaShips ships{};bool ships_selected{},lock_on{};
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
     bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, shield_sentry{}, sample_capture{};
@@ -42,7 +42,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear] [--pulse-sentry | --patrol-sentry | --shield-sentry] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear --lock-on] [--pulse-sentry | --patrol-sentry | --shield-sentry] [--interior-room] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--p1-ship balanced|interceptor|sentinel --p2-ship balanced|interceptor|sentinel] [--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -51,6 +51,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--stalls") options.stalls=true;
         else if (option=="--boss") options.boss=true;
         else if (option=="--gpu") options.gpu=true;
+        else if (option=="--lock-on") options.lock_on=true;
         else if (option=="--terrain-hills") options.terrain=true;
         else if (option=="--interior-room") options.interior_room=true;
         else if (option=="--shield-sentry") options.shield_sentry=true;
@@ -81,6 +82,7 @@ Options parse(int argc,char** argv) {
         }
     }
     if(options.ships_selected && !options.load.empty())throw std::invalid_argument("saved arena sessions own both ship classes");
+    if(options.lock_on && (!options.boss || !options.load.empty()))throw std::invalid_argument("lock-on requires a fresh boss session; saves own targeting mode");
     if (!options.replay.empty() && !options.record.empty())
         throw std::invalid_argument("arena replay and recording are mutually exclusive");
     if(!options.load.empty() && (!options.record.empty() || options.retry_on_clear))
@@ -154,6 +156,8 @@ std::array<input::ButtonMask,2> keyboard_buttons() {
     if(keys[SDL_SCANCODE_SPACE]) result[1]|=b;
     if(keys[SDL_SCANCODE_V]) result[0]|=a;
     if(keys[SDL_SCANCODE_F]) result[1]|=a;
+    if(keys[SDL_SCANCODE_B]) result[0]|=right_shoulder;
+    if(keys[SDL_SCANCODE_G]) result[1]|=right_shoulder;
     return result;
 }
 std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation::ArenaCombatState* combat=nullptr) {
@@ -212,6 +216,10 @@ std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation
             }
         }
     }
+    if(combat && combat->lock_on) {
+        word(0x4c4f434b);for(const auto& lock:combat->locks){word(lock.target);word(lock.charge);}
+        for(const auto& shot:combat->shots)word(shot.lock_target);
+    }
     return hash;
 }
 }
@@ -240,7 +248,7 @@ int run_all_range_desktop(int argc,char** argv) try {
     simulation::AllRangeFlight flight{2,{},terrain,{},options.ships};
     auto initial=flight.state();initial.pilots[1].yaw=32768;flight.restore(initial);
     simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{},
-        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt,options.ships};
+        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt,options.ships,options.lock_on};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
@@ -259,6 +267,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         ?simulation::arena_boss_replay_identity(*combat.state().boss_program):options.boss?"ALL_RANGE_BOSS_V1":"ALL_RANGE_V1";
     if(current().pilots[0].ship!=simulation::ArenaShip::balanced || current().pilots[1].ship!=simulation::ArenaShip::balanced)
         replay_identity+="_SHIPS_V1_"+std::to_string(static_cast<unsigned>(current().pilots[0].ship))+"_"+std::to_string(static_cast<unsigned>(current().pilots[1].ship));
+    if(options.boss && combat.state().lock_on)replay_identity+="_LOCK_V1";
     input::CoopReplay replay;
     if(!options.replay.empty()) {
         replay=input::load_coop_replay(options.replay,replay_identity,manifest);
@@ -338,7 +347,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             else paused=!paused;
         }
         if(retry_requested) {
-            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program,{combat.state().flight.pilots[0].ship,combat.state().flight.pilots[1].ship}};clock.reset();paused=false;
+            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program,{combat.state().flight.pilots[0].ship,combat.state().flight.pilots[1].ship},combat.state().lock_on};clock.reset();paused=false;
             downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }
