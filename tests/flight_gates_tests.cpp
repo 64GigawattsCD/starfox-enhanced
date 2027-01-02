@@ -3,6 +3,11 @@
 using namespace starfox::simulation;
 void check(bool okay){if(!okay)throw std::runtime_error("Flight gate check failed");}
 template<class F>void rejects(F f){bool rejected=false;try{f();}catch(const std::invalid_argument&){rejected=true;}check(rejected);}
+template<class T>void rejects_state(T& target,const std::vector<std::uint8_t>& bytes) {
+    const auto before=target.save_state();bool rejected=false;
+    try{target.load_state(bytes);}catch(const std::exception&){rejected=true;}
+    check(rejected && target.save_state()==before);
+}
 int main() try {
     std::vector<FlightGate> gates;for(unsigned i=1;i<=7;++i)gates.push_back({i*100,0,0,10,10});
     OrderedFlightGates team{gates};
@@ -81,6 +86,40 @@ int main() try {
     rejects([]{RailFlightGates bad{{{20,0,0,10,10}},32768};});
     OrderedFlightGates failed_early{{{20,0,0,10,10}}};failed_early.fail();failed_early.advance(0,pilots);
     failed_early.advance(20,pilots);check(failed_early.state().failed && !failed_early.complete());
+    // Persist the pending crossing instead of copying a live C++ object.
+    OrderedFlightGates pending{{{100,0,0,10,10}}};
+    pilots={{{0,0,true,1,-20},{50,0,true,(std::uint64_t{1}<<40)+2,20}}};
+    pending.advance(0,pilots);pending.advance(80,pilots);
+    const auto pending_bytes=pending.save_state();
+    OrderedFlightGates loaded{{{100,0,0,10,10}}};loaded.load_state(pending_bytes);
+    check(loaded.state()==pending.state() && loaded.save_state()==pending_bytes);
+    loaded.advance(120,pilots);pending.advance(120,pilots);check(loaded.state()==pending.state() && loaded.complete());
+    for(const auto* sample:{&pending,&miss,&team,&failed_early}) {
+        auto restored=*sample;restored.load_state(sample->save_state());check(restored.state()==sample->state());
+    }
+    OrderedFlightGates fresh{{{100,0,0,10,10}}};fresh.load_state(fresh.save_state());check(!fresh.state().initialized);
+    for(std::size_t size=0;size<pending_bytes.size();++size)
+        rejects_state(loaded,std::vector<std::uint8_t>(pending_bytes.begin(),pending_bytes.begin()+size));
+    auto corrupt=pending_bytes;corrupt.push_back(0);rejects_state(loaded,corrupt);
+    corrupt=pending_bytes;corrupt[0]=2;rejects_state(loaded,corrupt);
+    corrupt=pending_bytes;corrupt[30]=2;rejects_state(loaded,corrupt); // Invalid initialized boolean.
+    corrupt=pending_bytes;corrupt[29]=1;rejects_state(loaded,corrupt); // Invented clear prefix.
+    corrupt=pending_bytes;corrupt[74]=3;rejects_state(loaded,corrupt); // Owners without corresponding passes.
+    corrupt=pending_bytes;corrupt[74+64]=4;rejects_state(loaded,corrupt); // Invalid pilot mask.
+    OrderedFlightGates changed{{{100,1,0,10,10}}};rejects_state(changed,pending_bytes);
+    // Native 16-bit reference is essential when resuming over a wrap.
+    RailFlightGates rail_saved{{{100,0,0,10,10}},100};
+    pilots={{{0,0,true,1},{0,0,true,2}}};rail_saved.advance(65500,pilots);rail_saved.advance(14,pilots);
+    const auto rail_bytes=rail_saved.save_state();RailFlightGates rail_loaded{{{100,0,0,10,10}},100};
+    rail_loaded.load_state(rail_bytes);check(rail_loaded.save_state()==rail_bytes);
+    rail_saved.advance(64,pilots);rail_loaded.advance(64,pilots);
+    check(rail_saved.gates().complete() && rail_saved.save_state()==rail_loaded.save_state());
+    RailFlightGates different_step{{{100,0,0,10,10}},99};rejects_state(different_step,rail_bytes);
+    for(std::size_t size=0;size<rail_bytes.size();++size)
+        rejects_state(rail_loaded,std::vector<std::uint8_t>(rail_bytes.begin(),rail_bytes.begin()+size));
+    corrupt=rail_bytes;corrupt.push_back(0);rejects_state(rail_loaded,corrupt);
+    RailFlightGates failed_loaded{{{20,0,0,10,10}},100};failed_loaded.load_state(backward.save_state());
+    failed_loaded.advance(300,pilots);check(failed_loaded.gates().state().failed);
     std::cout<<"Ordered flight gates: team ownership, rescue conjunction, swept edges, missed gates, discontinuity and state-copy continuation passed\n";
     return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

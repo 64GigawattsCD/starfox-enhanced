@@ -157,3 +157,30 @@ after a missed crossing, depth bounds and continuation from a pending gate.
 Visible arch geometry, authored origin markers, pack/editor records, serialized
 save state and actual Corneria gameplay remain outstanding. These diagnostic
 apertures are intentionally wide and do not prove visual/control alignment.
+
+## Serialized component checkpoints
+
+Both gate classes now expose `save_state()` and transactional `load_state()`.
+The explicit little-endian component format retains each pilot's full 64-bit
+incarnation, position/depth, consumed attempts, contributors and pending gate
+prefix. The rail wrapper additionally retains its previous native Z and step
+limit, so restoration across a 16-bit wrap continues correctly. Gate definitions
+are embedded and must match the destination exactly; changed aperture geometry,
+count, format version or step limit is rejected before replacement.
+
+The reader bounds input (2048 bytes for ordered gates, 4096 for the wrapper),
+validates booleans, coordinates, depth, masks, consumed-plane order and the
+clear prefix, and rejects trailing fields. Initial, failed and completed states
+round-trip. Every truncated prefix of the test checkpoints is rejected without
+mutating the destination. This is a component format for the existing outer
+save envelope; it does not include independent integrity protection or claim
+authenticated state. It is not yet wired into GameSimulation's save schema.
+
+The native diagnostic reconstructs a fresh adapter from serialized bytes after
+each observed tick. `flight-checkpoint-receipt.json` records 57 successful
+restorations on each 60/120 FPS run, followed by the same seven-gate result
+(distance 3391, contributors `3333332`) as uninterrupted observation. The early
+origin preserves its failed attempt across 222 restorations. All native game
+checksums remain `dee91569b60d4268`. These checks advance the component from
+copy-only continuation to actual byte decoding, but do not prove a disk save,
+whole-game reload or campaign checkpoint integration.

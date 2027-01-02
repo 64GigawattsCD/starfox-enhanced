@@ -55,6 +55,12 @@ int main(int argc, char** argv) try {
     bool bomb_p2_expect_removed{},bomb_p2_removed{},bomb_p2_slot_reused{};
     unsigned bomb_p2_knockouts{},bomb_p2_deaths{},bomb_p2_revivals{},bomb_p2_lives_before{};
     bool bomb_p2_dead_seen{},bomb_p2_revived{};
+    const auto make_gate_probe=[] {
+        std::vector<starfox::simulation::FlightGate> gates;
+        for(unsigned n=1;n<=7;++n)gates.push_back({500*n,0,0,1024,1024});
+        return starfox::simulation::RailFlightGates{std::move(gates),512};
+    };
+    unsigned gate_checkpoint_roundtrips{};
     std::optional<unsigned long> gate_origin_tick;
     std::optional<starfox::simulation::RailFlightGates> gate_probe;
     bool trace_flight = false;
@@ -70,9 +76,7 @@ int main(int argc, char** argv) try {
                 throw std::runtime_error("Expected one positive source tick for gate origin");
             gate_origin_tick=std::stoul(value);
             if(!*gate_origin_tick || *gate_origin_tick>=max_ticks)throw std::runtime_error("Gate origin outside run");
-            std::vector<starfox::simulation::FlightGate> gates;
-            for(unsigned n=1;n<=7;++n)gates.push_back({500*n,0,0,1024,1024});
-            gate_probe.emplace(std::move(gates),512);
+            gate_probe=make_gate_probe();
         }
         else if (option == "--trace-flight") trace_flight = true;
         else if (option == "--require-clear") require_clear = true;
@@ -1010,6 +1014,10 @@ int main(int argc, char** argv) try {
                     samples[index]={ship.world_x,ship.world_y,ship.health!=0,game->objects().generation(handle),depth};
                 }
                 gate_probe->advance(static_cast<std::uint16_t>(reference_z),samples);
+                const auto checkpoint=gate_probe->save_state();
+                auto restored=make_gate_probe();restored.load_state(checkpoint);
+                if(restored.save_state()!=checkpoint)throw std::runtime_error("Gate checkpoint changed during restoration");
+                gate_probe=std::move(restored);++gate_checkpoint_roundtrips;
             }
             if(trace_flight) {
                 std::cout<<"flight,"<<ticks<<','<<game->scene_revision()<<','<<word("LASTPLAYZ");
@@ -1248,8 +1256,8 @@ int main(int argc, char** argv) try {
         std::cerr<<"flight-gates origin="<<*gate_origin_tick<<" distance="<<progress.distance
             <<" cleared="<<progress.cleared<<" failed="<<progress.failed<<" owners=";
         for(unsigned n=0;n<7;++n)std::cerr<<unsigned(progress.cleared_by[n]);
-        std::cerr<<'\n';
-        if(!gate_probe->gates().complete())return 1;
+        std::cerr<<" checkpoint_roundtrips="<<gate_checkpoint_roundtrips<<'\n';
+        if(!gate_probe->gates().complete() || !gate_checkpoint_roundtrips)return 1;
         unsigned contributors{};
         for(unsigned n=0;n<7;++n)contributors|=progress.cleared_by[n];
         if(contributors!=3)return 1;

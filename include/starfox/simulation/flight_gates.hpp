@@ -1,4 +1,5 @@
 #pragma once
+#include "starfox/state/archive.hpp"
 #include <array>
 #include <cstdint>
 #include <stdexcept>
@@ -37,6 +38,62 @@ public:
                 || gate.half_height<1 || gate.half_height>32768)throw std::invalid_argument("Invalid ordered flight gate");
             last=gate.distance;
         }
+    }
+    // Component bytes are for embedding in the enclosing game's checked save.
+    // Bind the complete gate definitions, not only the number of gates.
+    std::vector<std::uint8_t> save_state() const {
+        state::Writer out;
+        out(std::uint32_t{1},static_cast<std::uint8_t>(gates_.size()));
+        for(const auto& gate:gates_)out(gate.distance,gate.x,gate.y,gate.half_width,gate.half_height);
+        out(state_.distance,static_cast<std::uint8_t>(state_.cleared),state_.initialized,state_.failed);
+        for(const auto& pilot:state_.pilots)out(pilot.x,pilot.y,pilot.active,pilot.incarnation,pilot.depth);
+        out(state_.cleared_by,state_.passed_by);
+        return out.bytes();
+    }
+    void load_state(std::span<const std::uint8_t> bytes) {
+        if(bytes.size()>2048)throw std::runtime_error("Oversized flight gate state");
+        state::Reader in{bytes};std::uint32_t version{};std::uint8_t count{};
+        in(version,count);
+        if(version!=1 || count!=gates_.size())throw std::runtime_error("Incompatible flight gate state");
+        for(const auto& expected:gates_) {
+            FlightGate gate;in(gate.distance,gate.x,gate.y,gate.half_width,gate.half_height);
+            if(gate.distance!=expected.distance || gate.x!=expected.x || gate.y!=expected.y
+                || gate.half_width!=expected.half_width || gate.half_height!=expected.half_height)
+                throw std::runtime_error("Flight gate definition changed");
+        }
+        FlightGateProgress restored;std::uint8_t cleared{};
+        in(restored.distance,cleared,restored.initialized,restored.failed);restored.cleared=cleared;
+        for(auto& pilot:restored.pilots)in(pilot.x,pilot.y,pilot.active,pilot.incarnation,pilot.depth);
+        in(restored.cleared_by,restored.passed_by);in.finish();
+        if(restored.distance>maximum_distance)throw std::runtime_error("Invalid flight gate distance");
+        for(const auto& pilot:restored.pilots)
+            if(pilot.x< -65536 || pilot.x>65536 || pilot.y< -65536 || pilot.y>65536
+                || pilot.depth< -32768 || pilot.depth>32767)
+                throw std::runtime_error("Invalid flight gate pilot");
+        std::size_t prefix{};std::uint8_t remaining=3;
+        for(std::size_t i=0;i<64;++i) {
+            const auto owners=restored.cleared_by[i],passed=restored.passed_by[i];
+            if(owners>3 || passed>3 || (owners&passed)!=owners
+                || (passed&remaining)!=passed || (i>=gates_.size() && (owners || passed)))
+                throw std::runtime_error("Invalid flight gate crossing masks");
+            remaining=passed;
+            if(i<gates_.size()) {
+                if(i==prefix && owners)++prefix;
+                if(restored.initialized && !restored.failed) {
+                    if(!owners && (passed==3 || std::int64_t(restored.distance)>=std::int64_t(gates_[i].distance)+32768))
+                        throw std::runtime_error("Missing flight gate failure");
+                    for(unsigned p=0;p<2;++p)
+                        if(std::int64_t(restored.distance)+restored.pilots[p].depth>=gates_[i].distance && !(passed&(1U<<p)))
+                            throw std::runtime_error("Missing flight gate crossing");
+                }
+            }
+        }
+        if(prefix!=restored.cleared)throw std::runtime_error("Invalid flight gate clear count");
+        if(!restored.initialized) {
+            auto empty=FlightGateProgress{};empty.failed=restored.failed;
+            if(restored!=empty)throw std::runtime_error("Nonempty uninitialized flight gate state");
+        }
+        state_=restored;
     }
     const FlightGateProgress& state() const noexcept {return state_;}
     void fail() noexcept {state_.failed=true;}
@@ -95,6 +152,18 @@ public:
     explicit RailFlightGates(std::vector<FlightGate> gates,std::uint16_t maximum_step)
         :gates_(std::move(gates)),maximum_step_(maximum_step) {
         if(!maximum_step_ || maximum_step_>32767)throw std::invalid_argument("Invalid rail step bound");
+    }
+    std::vector<std::uint8_t> save_state() const {
+        state::Writer out;out(std::uint32_t{1},maximum_step_,previous_z_,gates_.save_state());return out.bytes();
+    }
+    void load_state(std::span<const std::uint8_t> bytes) {
+        if(bytes.size()>4096)throw std::runtime_error("Oversized rail flight gate state");
+        state::Reader in{bytes};std::uint32_t version{};std::uint16_t step{},z{};std::vector<std::uint8_t> nested;
+        in(version,step,z,nested);in.finish();
+        if(version!=1 || step!=maximum_step_)throw std::runtime_error("Incompatible rail flight gate state");
+        auto restored=gates_;restored.load_state(nested);
+        if(!restored.state().initialized && z)throw std::runtime_error("Uninitialized rail reference");
+        gates_=std::move(restored);previous_z_=z;
     }
     const OrderedFlightGates& gates() const noexcept {return gates_;}
     void advance(std::uint16_t native_z,const std::array<GatePilot,2>& pilots) {
