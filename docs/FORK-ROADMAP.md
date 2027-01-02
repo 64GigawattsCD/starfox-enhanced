@@ -1,6 +1,6 @@
 # Star Fox fork: goals and existing-mod tracker
 
-Updated: 2026-12-30. Source-built Original/EX smoke checks passed; full-route and human co-op playtests remain pending.
+Direction updated: 2027-01-02. Enhanced SF1 is the main campaign target; Vanilla SF1, Vanilla SF2 and EX must remain separate menu choices, and SF2 material feeds substantial authored rail stages. See [campaign direction](ENHANCED-SF1-CAMPAIGN-DIRECTION.md). Full-route and human co-op acceptance remain pending.
 
 2027-01-01 Android milestone: ARM64 phone and ARMv7 TCL TV builds are installed.
 Original/EX software captures and the programmed two-player sentry replay pass
@@ -19,7 +19,7 @@ ELF alignment issue is corrected and checked during packaging. See
 
 ## Direction
 
-Use Star Fox Enhanced as the proposed base. Keep an Original campaign, an Enhanced Original campaign, the existing EX campaigns, an SF64 demake campaign, and new campaigns as separate selectable content packs. EX is an existing alternate campaign; it is not automatically the enhanced retelling of Original we want.
+Use Star Fox Enhanced as the base for our own Enhanced SF1 main campaign. Offer Vanilla SF1, Vanilla SF2 and EX as distinct menu options, and retain the SF64 demake and new campaigns as separately selectable content. Adapt SF2 mechanics and content into substantial, varied SF1-quality rail stages; its repetitive standalone campaign loop is not the main target. Custom strategic interception remains optional; faithful Vanilla SF2 launch/play/save is a separate requirement. See [Enhanced SF1 direction](ENHANCED-SF1-CAMPAIGN-DIRECTION.md).
 
 Assume PC first, SNES visual style, and local two-player co-op first. Online play is a separate extension. These are planning defaults, not final restrictions. SNES-style appearance does not require running the finished fork on real SNES hardware.
 
@@ -28,9 +28,9 @@ Assume PC first, SNES visual style, and local two-player co-op first. Online pla
 | ID | Want | Existing coverage | Work remaining / completion gate |
 |---|---|---|---|
 | G01 | 2P co-op | EX source has separate human ships, weapons, health, lives and respawn; port routes controller + keyboard input. [Native/desktop stage clear and hotplug validation](EX-COOP-AUDIT.md). Whole-route and other-campaign passes remain pending. | Verify two independently controlled ships, then make co-op work in each supported campaign. Decide camera, player death/respawn, checkpoints, shared resources, score and boss targeting. Complete one full route with two people. |
-| G02 | Original and enhanced campaign | Original and EX already ship in Enhanced. | Preserve Original rules; author Enhanced Original as its own pack with explicit gameplay changes. Separate saves/progression. EX remains independently selectable. |
+| G02 | Original and enhanced campaign | Original and EX already ship in Enhanced. | Preserve Original rules; author our Enhanced SF1 main campaign with explicit gameplay changes and substantial SF2-derived rail stages. Separate saves/progression; Vanilla SF1, Vanilla SF2 and EX must each be playable menu choices, with a real SF2 runtime adapter. |
 | G03 | SF64 campaign demade in SNES style | No ready-to-integrate complete SNES-style SF64 campaign verified in this research. SF64-style HUD mod is a useful visual reference. | Start with Corneria, a boss and alternate exit. Then implement route graph, all-range battles, Star Wolf encounters, dockable Landmaster and Blue-Marine-style bodies with Arwing ejection ([vehicle design](DOCKABLE-VEHICLES-DESIGN.md)), endings and stage-specific objectives. Track every stage individually. |
-| G04 | SF2 mechanics | Fork prototypes now cover all-range, walkers/interiors, authored strategic interception, [independent ship handling classes](ARENA-SHIP-CLASSES.md), [independent lock-on](ARENA-LOCK-ON.md) and [owned reserve wingmen](INTERCEPTION-WINGMEN.md), including editor and checkpoint integration. Project Arwing 2 remains a separate SF2 recompilation, not a plug-in; character mods are partial references. | Replace production walker transformation with an Arwing docking into and ejecting from a separate mech ([vehicle design](DOCKABLE-VEHICLES-DESIGN.md)). Add mobile lock-on and strategic crew controls; author and validate a full strategic campaign. Human handling/balance review remains pending. |
+| G04 | SF2 mechanics | Fork prototypes now cover all-range, walkers/interiors, authored strategic interception, [independent ship handling classes](ARENA-SHIP-CLASSES.md), [independent lock-on](ARENA-LOCK-ON.md) and [owned reserve wingmen](INTERCEPTION-WINGMEN.md), including editor and checkpoint integration. Project Arwing 2 remains a separate SF2 recompilation, not a plug-in; character mods are partial references. | Replace production walker transformation with an Arwing docking into and ejecting from a separate mech ([vehicle design](DOCKABLE-VEHICLES-DESIGN.md)). Integrate SF2 content/mechanics into substantial authored SF1-quality rail stages. Add mobile lock-on and appropriate crew controls; strategic interception remains an optional mode. Human handling/balance review remains pending. |
 | G05 | Robust level editing | SFView provides source/asset inspection and map visualization; UltraStarFox-related tools are relevant. Full modern authoring coverage is unverified. | Deliver placement, paths/timeline, triggers, objectives, dialogue, route links and boss-phase authoring; undo/redo, validation, save/load, preview launch and useful errors. Prove an edited stage round-trips without losing unsupported commands. |
 | G06 | Randomizer options | The fork's offline variation tool records seed/version/options and varies authored placements, path waits, existing route outcomes, explicit enemy-pool choices and budgeted arena boss programs, including opt-in deterministic patrols and independently damageable shield parts. One generated two-pair stage clears with matching software/GPU co-op traces. EX source hooks and external candidates remain separate [audit leads](MOD-CANDIDATE-AUDIT.md). | Expand enemy/boss variety, independent pickup selection, measured difficulty calibration and broad seed playability; validate generated routes and saves across supported campaigns. Existing graph permutation is not new-level generation. |
 | G07 | Optional AI speech with SF64-like delivery | [Offline caches, optional radio treatment, desktop playback and campaign-menu selection](CACHED-SPEECH-DESIGN.md) bind PCM to exact authored subtitles. Silent native replay checks prove selective chatter suppression, volume, stale-text fallback, mid-line Continue and unchanged gameplay/save bytes. 30/60/120 FPS audio matches. | Complete original voice profiles, mobile integration and real spoken-output acceptance. Expand interruption and simultaneous-channel checks. Use original synthetic character voices with energetic radio delivery; exact actor imitation is not needed. Generation must never block simulation. |
@@ -110,7 +110,7 @@ close the full authoring gate or the remaining campaign-production work.
 - [x] Define version-1 campaign/mission projects and a checked native-map patch adapter. Single-mission previews and a two-visit native route are verified; broader host-encounter adapters remain in the tasks below.
 - [ ] Record stable IDs for actors, dialogue, assets, triggers and bosses. Declare required mechanics per pack.
 - [x] Evaluate SFView round-trip support; prototype a single editable level with spawn, path, trigger, dialogue and boss phase. The [pinned audit](MOD-CANDIDATE-AUDIT.md) retains SFView as an inspection reference; the fork's [reproducible example](../examples/campaign/README.md) preserves imported records and passes edited native/software/GPU co-op replay. This is the prototype gate, not full G05 acceptance.
-- [ ] Separate Original, Enhanced Original and EX configuration/progression. Add content validation and preview launching.
+- [ ] Provide distinct playable Vanilla SF1, Vanilla SF2, EX and Enhanced SF1 menu choices with isolated configuration/progression. Integrate and verify a faithful SF2 runtime; prototypes do not count. Add content validation and preview launching.
 
 ### M3 — Mechanics and SF64 demake slice
 
@@ -187,7 +187,7 @@ acceptance remains pending.
   The [Corneria slice contract](SF64-CORNERIA-SLICE.md) now maps the rescue, seven-arch and two-boss requirements. A deterministic ordered flight-gate component passes targeted tests; native integration, content and full slice acceptance remain open.
 - [ ] Establish dockable tank and submarine body adapters with Arwing ejection, mixed co-op vehicles and matching stage content before committing the whole SF64 stage list.
 - [ ] Author both Aquas and Zoness with a lower submarine route and upper Arwing route; submarine ejection transfers that pilot upward. Support mixed-layer co-op, return docking, linked progression, safe transfers and recovery from losing all sub bodies.
-- [ ] Prototype strategic interception and time pressure as a separate SF2-inspired campaign mode.
+- [ ] Optional mode: develop strategic interception and time pressure separately from the Enhanced SF1 rail campaign.
   The [strategic interception foundation](STRATEGIC-INTERCEPTION-DESIGN.md) now
   has a tested deterministic shared-fleet simulation with timed threats, travel,
   concurrent home impacts during encounters, retreat and scenario-owned snapshots.
@@ -200,7 +200,7 @@ acceptance remains pending.
   now have a graphical schedule/preset editor, validated packs, library selection
   and isolated automatic checkpoints/Continue; the menu-level resumed clear is
   byte-identical. Native-stage encounters, mobile controls, broader scenario design
-  and human acceptance remain open; the full strategic campaign gate is not complete.
+  and human acceptance remain open for this optional mode; it is not the main Enhanced SF1 content gate.
 
 
 
@@ -289,7 +289,7 @@ remain open.
 ### M5 — Full campaign production and polish
 
 - [ ] Expand the SF64 demake and authored Enhanced Original using the proven tools.
-- [ ] Expand SF2 strategic mechanics and generated boss variety.
+- [ ] Adapt SF2 content into complete authored rail stages and expand generated boss variety; extend strategic mechanics only as an optional mode.
 - [ ] Tune optional lighting presets on low/high hardware; profile before adding new effects.
 - [ ] Publish compatibility and validation tables for every campaign, player count and mechanics combination.
 
@@ -301,7 +301,7 @@ A source-built fork with one polished two-player stage and boss, editable throug
 
 - Local-only co-op initially, or is online a release requirement? Shared camera or split-screen for all-range play?
 - Does Enhanced Original mean revised encounters/routes, audiovisual upgrades, or both? This plan assumes both, selectable separately from Original.
-- Does SF2 integration need the full strategic campaign loop, or mainly flight/walker mechanics? Both are tracked separately here.
+- Resolved by owner: SF2 content and mechanics feed substantial Enhanced SF1 rail stages; Enhanced SF1 does not need to copy the standalone strategic loop. Custom strategic mode remains optional, while a faithful Vanilla SF2 menu option is required.
 - Generated campaigns should initially be authored offline and reviewed. On-demand player generation can follow once validation is reliable.
 - Target hardware beyond this PC and minimum acceptable frame rate remain to be chosen.
 
