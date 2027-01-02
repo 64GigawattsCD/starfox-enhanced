@@ -85,7 +85,7 @@ These receipts establish software startup and deterministic automated co-op,
 not physical-controller play, full native campaign routes, sustained performance
 or GPU/lighting acceptance. The TV GPU path remains unvalidated.
 
-The user approved a temporary 3.5 GiB scratch cap for current Android builds, with at least
+The user approved a temporary 5 GiB scratch cap for current Android builds, with at least
 20 GiB free on C:. The repository's usual scratch limit remains 1 GiB after this
 deployment work. Regenerable desktop DXR headers and completed mobile embedding
 sources/intermediates were pruned to bring retained scratch under the temporary cap.
@@ -106,6 +106,25 @@ afterward: phone runtime checks remain deferred at the user's request. The retai
 artifact is `android/StarFoxEnhanced-phone-arm64-v23.apk`; the earlier phone APK
 is also retained. This does not update the TV or establish new device gameplay
 acceptance.
+
+## TV build 23
+
+The ARMv7 TV update is installed in place, with the exact settings checksum
+preserved and touch controls still disabled. The full build passed in 8m30s;
+package validation found all 38 backdrops and three current feature markers.
+ELF and ZIP alignment checks pass. APK SHA-256:
+`81096c6d418dd9db84236fdaa367e8c0fecb7f3bfc9c2b55e71eafa13f51a7f2`.
+
+Local receipts are `android/tv-build-23.log`, `tv-package-23.log`,
+`tv-before-23.json` and `tv-install-23.json`. The retained artifact is
+`android/StarFoxEnhanced-tv-armv7-v23.apk`. YouTube was foregrounded, so the
+update did not launch Star Fox or perform on-screen runtime checks. The earlier
+version-21 runtime receipts remain historical evidence, not build-23 acceptance.
+
+The device runner now accepts `--lock-on --ship-classes` with
+`--arena-preset shields --arena-ticks 400` to compare the current guided-shot,
+Interceptor/Sentinel encounter against `lock-on-runtime/software-60.sfe` and
+its image, using `lock-on-runtime/lock.inputs`. This device batch remains pending.
 
 Debug APKs optionally read `files/starfox-validation.json` inside their private
 sandbox. It contains `arguments` (an array of native command-line arguments)

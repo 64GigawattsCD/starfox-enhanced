@@ -24,8 +24,9 @@ touch state. Letterbox bars and gameplay-area taps do not activate panel buttons
 
 This feature is shared SDL source intended for Android as well as desktop.
 Desktop synthetic-event and hidden-render checks do not establish phone/TV
-usability. Android packaging, physical multitouch ergonomics and device runtime
-acceptance remain pending while phone testing is deferred.
+usability. Phone build 23 packages this source and is installed with settings
+preserved; physical multitouch ergonomics and device runtime acceptance remain
+pending while phone testing is deferred.
 
 ## Validation
 
@@ -53,5 +54,7 @@ from the existing local assets and reference checkpoints without copying a ROM.
 
 Android NDK r27d also compiles the arena host, strategic host and input adapter
 for `arm64-v8a` (`android/touch-arm64-objects-receipt.json`). This is source-object
-compatibility only. Linking/packaging needs more temporary scratch than the
-remaining approved allowance; no new APK or device result is claimed.
+compatibility only. The later full phone build and package checks passed under
+the increased scratch allowance (`android/phone-build-23.log` and
+`android/phone-package-23.log`); installation is recorded separately in
+`android/phone-install-23.json`. The app was not launched for these checks.

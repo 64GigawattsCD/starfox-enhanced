@@ -22,6 +22,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--arena-preset', choices=('pulse', 'patrol', 'shields'), default='pulse')
     parser.add_argument('--arena-ticks', type=int, default=None)
+    parser.add_argument('--lock-on', action='store_true', help='Enable the opt-in guided-shot mechanic')
+    parser.add_argument('--ship-classes', action='store_true', help='Use Interceptor P1 and Sentinel P2')
     parser.add_argument('--expected-image', type=Path)
     parser.add_argument('--smoke-frames', type=int, default=120)
     parser.add_argument('--preroll-ticks', type=int, default=240)
@@ -87,7 +89,8 @@ def main():
         raise RuntimeError(name + ' did not produce its completion artifact')
 
     receipt = dict(passed=False, serial=args.serial, test_mode=args.only,
-                   smoke_frames=args.smoke_frames, preroll_ticks=args.preroll_ticks, arena_preset=args.arena_preset, arena_ticks=arena_ticks, results=results)
+                   smoke_frames=args.smoke_frames, preroll_ticks=args.preroll_ticks, arena_preset=args.arena_preset, arena_ticks=arena_ticks,
+                   lock_on=args.lock_on, ship_classes=args.ship_classes, results=results)
     try:
         receipt['model'] = adb('shell', 'getprop', 'ro.product.model').stdout.decode().strip()
         receipt['abis'] = adb('shell', 'getprop', 'ro.product.cpu.abilist').stdout.decode().strip()
@@ -121,6 +124,8 @@ def main():
         if args.only != 'smoke':
             saved = case('arena', dict(environment=env, arguments=[
                 '--arena', PRIVATE + '/Starfox-Assets.BIN', '--hidden', '--boss', {'pulse':'--pulse-sentry','patrol':'--patrol-sentry','shields':'--shield-sentry'}[args.arena_preset],
+                *(['--lock-on'] if args.lock_on else []),
+                *(['--p1-ship', 'interceptor', '--p2-ship', 'sentinel'] if args.ship_classes else []),
                 '--ticks', str(arena_ticks), '--fps', '60', '--require-clear',
                 '--replay', PRIVATE + '/validation/fight.inputs',
                 '--capture', PRIVATE + '/validation/arena.bmp',
