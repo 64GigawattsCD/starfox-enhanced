@@ -408,3 +408,43 @@ weapon articulation, damage geometry, tighter visual socket support/alignment
 scene art, mobile performance/readability and human review remain open. Side pods
 are visual geometry; they do not yet originate shots. Small integer-scaled
 bodies and intersecting polygons retain native/painter rendering limitations.
+
+
+## Kestrel bay alignment and real-flight redocking
+
+New editor Starting pair layouts and `arena_example.py --mechs` now use a socket
+at (0, -112, 0) with capture half extent 48, seating the Arwing at the model's
+cradle. Body collision bounds, entry positions and egress (0, -224, 0) are
+unchanged. The existing world adapter checks the approach before permitting the
+final bay segment; the occupied core may intersect its own hull box only in that
+authored socket. No visual offset or teleporting test endpoint is used.
+
+Generated mech campaigns now use project revision 2. Existing project files,
+legacy `training_pair()` geometry (socket -152, capture 16), standalone prototype
+layouts and their save bytes remain explicit and unchanged. Applying the new
+preset is an editor transaction with save/reopen/undo coverage. Legacy layouts
+can retain their older visual gap; they are not silently migrated.
+
+`mech-cradle-tests.log` passes all 34 baseline suites. The targeted encoded-save
+continuation/redock test passes in `mech-cradle-flight-tests.log`; the final
+editor suite passes 46 tests. Each pilot flies a 163-tick return circuit with
+ordinary yaw/pitch/brake/Transform controls. Bodies remain parked and no health
+is restored. The added `starfox_campaign_arena_check --redock-mechs` option
+records the same actions through GameSimulation with actual user-bundle tables.
+
+`mech-cradle-campaign/redock-check.log` proves P1 redock at arena tick 165 and P2
+at 329 while the sentry remains active. Both keep 100 core HP; P2 retains hull
+HP 52. They then each deal 120 boss damage, clear at global tick 1034 and complete
+the route at 1035. A whole-game checkpoint during P1's flight matches all 358
+remaining continuation ticks and rejects changed body definitions.
+`mech-cradle-campaign/redock-runtime/receipt.json` selects revision 2 through the
+library and replays both return flights and the clear in hidden, silent
+software/GPU windows. All 11 gameplay checkpoints match; final state is
+`b22add0fca7af73d`. The mixed flight/occupied-body capture was inspected.
+
+The simpler direct-dock route also passes both window backends at tick 705,
+state `68bf9349dec8b8ac` (`mech-cradle-campaign/runtime/receipt.json`), and its
+seated-core capture was inspected. Campaign arena geometry is still software in
+either backend. This closes the new-preset visual alignment and actual-flight
+redock slice; articulated limbs, broader layout/terrain playability, production
+stages, tank/submarine routes and mobile/human acceptance remain open.

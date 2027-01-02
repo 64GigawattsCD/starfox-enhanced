@@ -16,6 +16,19 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
+    def test_kestrel_cradle_is_opt_in_layout_change(self):
+        from mechs import training_pair,cradle_pair
+        legacy=training_pair();cradle=cradle_pair()
+        self.assertEqual(legacy[0]['socket_offset'],[0,-152,0])
+        self.assertEqual(legacy[0]['capture_half_extent'],16)
+        self.assertEqual(cradle[0]['socket_offset'],[0,-112,0])
+        self.assertEqual(cradle[0]['capture_half_extent'],48)
+        p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','dockable-mechs']
+        arena=p['missions'][1];arena.update(kind='arena-sentry',start_symbol='',mechs=legacy)
+        old=encode(p,IMAGE,123);arena['mechs']=cradle;validate(p)
+        self.assertNotEqual(encode(p,IMAGE,123),old)
+        arena['mechs']=training_pair();self.assertEqual(encode(p,IMAGE,123),old)
+
     def test_mech_envelope_and_geometry(self):
         import zlib
         from mechs import training_pair

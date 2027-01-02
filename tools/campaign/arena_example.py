@@ -21,8 +21,9 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, p
     project['missions'].append(dict(id='sentry-arena', kind='arena-sentry', start_symbol='',
                                     exits={'clear': None}, records=[]))
     if mechs:
-        from mechs import training_pair
-        project['required_mechanics'].append('dockable-mechs');project['missions'][-1]['mechs']=training_pair()
+        from mechs import cradle_pair
+        project['required_mechanics'].append('dockable-mechs');project['missions'][-1]['mechs']=cradle_pair()
+        project['revision']=max(project.get('revision',1),2)
         project['title']='Dockable Mech Assault'
         project['missions'][-1]['briefing']='Dock into a mech with Transform. Defeat the sentry together. Eject with Transform to fly independently.'
     if lock_on:

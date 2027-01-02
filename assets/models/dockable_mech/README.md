@@ -10,7 +10,9 @@ reference collision half extents are (32, 104, 32). The runtime scales to the
 authored body bounds; its collision, socket and egress definitions do not change.
 Two top rails frame the core docking cradle. Side pods, beveled chest and legs,
 stepped feet and rear vents give empty bodies a recognizable silhouette.
-The standard core socket remains (0, -152, 0), with egress at (0, -224, 0).
+The revised Kestrel preset seats the core at (0, -112, 0), with egress at
+(0, -224, 0) and capture half extent 48. Legacy projects keep their explicit
+(0, -152, 0) socket and capture half extent 16.
 
 The source has 224 vertices and 152 polygons, fan-triangulated to 368 native
 triangles. Native face indices remain 8-bit. Materials distinguish neutral,

@@ -29,6 +29,59 @@ int main() {
     game.tick(input,{true,true},trig); // Held press cannot eject; muzzle is socket/core.
     check(game.state().shots_fired[0]==1 && game.state().shots_fired[1]==1);
     check(game.state().shots[0].position[1]==-256*256);
+    // The authored Kestrel bay seats the core at the visible cradle, without
+    // moving the free entry/egress points or rewriting a legacy layout.
+    {
+        auto ca=a,cb=b;ca.body.maximum_health=100;
+        ca.socket_offset=cb.socket_offset={0,-112,0};ca.capture_half_extent=cb.capture_half_extent=48;
+        ArenaCombat cradle{{},{},std::nullopt,{},false,{ca,cb}};
+        std::array<AllRangeControls,2> controls{};controls[0].transform=controls[1].transform=true;
+        cradle.tick(controls,{},trig,false,cradle.dock_targets());
+        check(controller(cradle.state()).world().ownership().cores[0].body==10);
+        check(controller(cradle.state()).world().ownership().cores[1].body==20);
+        check(cradle.state().flight.pilots[0].position[1]==-216*256);
+        controls={};controls[0].brake=controls[1].brake=true;
+        for(unsigned n=0;n<150 && !cradle.state().clear_tick;++n)cradle.tick(controls,{true,true},trig);
+        check(cradle.state().clear_tick && cradle.state().damage_dealt[0] && cradle.state().damage_dealt[1]);
+        // Fly each ejected core around a return circuit with ordinary controls.
+        // No pose writes, teleportation, fake endpoints or body healing.
+        for(unsigned player=0;player<2;++player) {
+            const auto body_id=player?20U:10U;const auto before=controller(cradle.state());
+            const auto parked=before.world().body_positions()[player];const auto health=before.world().ownership().bodies[player].health;
+            controls={};controls[0].brake=controls[1].brake=true;controls[player].transform=true;
+            cradle.tick(controls,{},trig,false,cradle.dock_targets());
+            check(!controller(cradle.state()).world().ownership().cores[player].body);
+            check(cradle.state().flight.pilots[player].position[1]==-328*256);
+            unsigned waypoint=0,steps=0;std::optional<ArenaCombat> continuation;
+            for(;steps<600;++steps) {
+                const auto& pilot=cradle.state().flight.pilots[player];
+                DockPoint target{parked[0]+(player?400:-400)*256,-280*256,parked[2]-350*256};
+                if(waypoint==1)target={parked[0],-280*256,parked[2]-350*256};
+                if(waypoint==2)target={parked[0],-256*256,parked[2]};
+                double dx=double(target[0])-pilot.position[0],dz=double(target[2])-pilot.position[2];
+                if(waypoint<2 && std::hypot(dx,dz)<80*256){++waypoint;continue;}
+                const auto desired_yaw=static_cast<std::uint16_t>(std::lround(std::atan2(dx,dz)*65536/(2*std::numbers::pi)));
+                int turn=static_cast<std::uint16_t>(desired_yaw-pilot.yaw);if(turn>=32768)turn-=65536;
+                const int desired_pitch=std::clamp(int(std::lround(std::atan2(double(target[1])-pilot.position[1],std::max(1.,std::hypot(dx,dz)))*65536/(2*std::numbers::pi))),-8192,8192);
+                const auto& profile=handling(pilot.ship);
+                const bool held=controls[player].transform;controls={};controls[0].brake=controls[1].brake=true;
+                controls[player].yaw=std::abs(turn)>profile.yaw/2?(turn>0?1:-1):0;
+                controls[player].pitch=std::abs(desired_pitch-pilot.pitch)>profile.pitch/2?(desired_pitch>pilot.pitch?1:-1):0;
+                if(waypoint==2 && std::abs(dx)<48*256 && std::abs(dz)<48*256
+                    && std::abs(pilot.position[1]+216*256)<48*256 && !held)controls[player].transform=true;
+                if(steps==20){continuation.emplace();continuation->restore(std::get<ArenaCombatState>(decode_arena_save(encode_arena_save(cradle.state(),123),123,true)));}
+                const auto targets=cradle.dock_targets();cradle.tick(controls,{},trig,false,targets);
+                if(continuation){continuation->tick(controls,{},trig,false,targets);check(continuation->state()==cradle.state());}
+                if(controller(cradle.state()).world().ownership().cores[player].body==body_id)break;
+            }
+            check(steps<600);
+            const auto returned=controller(cradle.state());
+            check(returned.world().body_positions()[player]==parked && returned.world().ownership().bodies[player].health==health);
+            check(returned.world().ownership().cores[1-player].body==(player?10:20));
+            std::cout<<"cradle flight redock player="<<player+1<<" ticks="<<steps+1<<'\n';
+            controls={};controls[0].brake=controls[1].brake=true;cradle.tick(controls,{},trig);
+        }
+    }
     const auto bytes=encode_arena_save(game.state(),123);
     check(bytes[8]==10);
     ArenaCombat resumed;resumed.restore(std::get<ArenaCombatState>(decode_arena_save(bytes,123,true)));

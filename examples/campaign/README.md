@@ -428,3 +428,11 @@ The starting-pair recipe uses flat open ground; author other geometry in Routes
 > Edit dockable mech bodies. It may be combined with an authored boss preset or
 lock-on. This route exercises campaign handoff/checkpoint integration; it is not
 a completed SF2-derived production rail stage. It requires SFECPK17 support.
+
+
+The mech recipe now emits revision 2 with Kestrel-aligned bays. The generated
+layout supports each pilot ejecting, flying a return circuit and redocking
+before the sentry is defeated. Existing revision-1 project geometry is retained;
+apply the new Starting pair explicitly in Routes if desired. The validation
+probe's `--redock-mechs` flag records both real-flight return circuits and checks
+saved continuation before the two-player boss clear.

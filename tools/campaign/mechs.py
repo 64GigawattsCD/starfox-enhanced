@@ -9,6 +9,14 @@ def training_pair():
     return [dict(id=10+p*10,health=100,position=[-48 if p==0 else 48,-104,-1400],
                  half_extent=[32,104,32],socket_offset=[0,-152,0],egress_offset=[0,-224,0],capture_half_extent=16) for p in range(2)]
 
+def cradle_pair():
+    """Kestrel-aligned bays; legacy projects keep their explicit socket geometry."""
+    sites=training_pair()
+    for site in sites:
+        site['socket_offset']=[0,-112,0]
+        site['capture_half_extent']=48
+    return sites
+
 def validate(sites,mission,path='mission.mechs'):
     array(sites,path,32);require(sites,path,'omit mechs instead of an empty layout')
     require(mission.get('kind')=='arena-sentry',path,'mechs require a sentry arena')

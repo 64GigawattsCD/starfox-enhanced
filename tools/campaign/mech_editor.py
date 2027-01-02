@@ -1,7 +1,7 @@
 """Typed persistent-chassis editor; commits into the enclosing route draft."""
 import copy
 from project import ProjectError
-from mechs import FIELDS,validate,training_pair
+from mechs import FIELDS,validate,cradle_pair
 
 class MechEditor:
     def __init__(self,owner):
@@ -22,7 +22,7 @@ class MechEditor:
         actions=ttk.Frame(self.window,padding=10);actions.pack(fill='x')
         for label,method in (('Add body',self.add),('Update body',self.update),('Delete body',self.delete),('Starting pair',self.preset),('Store layout',self.store),('Remove layout',self.remove_all),('Cancel',self.close)):
             ttk.Button(actions,text=label,command=lambda fn=method:owner.editor.safe(fn)).pack(side='left',padx=2)
-        self.fill(training_pair()[0]);self.refresh();self.window.protocol('WM_DELETE_WINDOW',self.close);self.window.grab_set()
+        self.fill(cradle_pair()[0]);self.refresh();self.window.protocol('WM_DELETE_WINDOW',self.close);self.window.grab_set()
     def state(self):return tuple(v.get() for v in self.values.values())
     def pending(self):return self.snapshot is not None and self.state()!=self.snapshot
     def fill(self,site):
@@ -57,7 +57,7 @@ class MechEditor:
         if self.loaded is not None:self.sites.pop(self.loaded);self.refresh()
     def preset(self):
         if self.pending():raise ProjectError('Store the edited body before replacing the layout.')
-        sites=training_pair();validate(sites,self.mission);self.sites=sites;self.refresh()
+        sites=cradle_pair();validate(sites,self.mission);self.sites=sites;self.refresh()
     def store(self):
         if self.pending():raise ProjectError('Add or update the edited body before storing the layout.')
         self.owner.draft.set_mechs(self.mid,self.sites or None)

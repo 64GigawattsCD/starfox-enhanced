@@ -18,7 +18,7 @@ for name,colour in zip(model['materials'],colours):
     material=bpy.data.materials.new(name);material.diffuse_color=colour;mesh.materials.append(material)
 for polygon,triangle in zip(mesh.polygons,triangles):polygon.material_index=triangle[2]
 body['source']='assets/models/dockable_mech/chassis.json';body['collision_half_extent']=[32,104,32]
-body['core_socket_engine']=[0,-152,0];body['core_egress_engine']=[0,-224,0]
+body['core_socket_engine']=[0,-112,0];body['core_egress_engine']=[0,-224,0]
 bpy.ops.object.camera_add(location=(310,430,240));camera=bpy.context.object
 camera.rotation_euler=(Vector((0,0,0))-camera.location).to_track_quat('-Z','Y').to_euler();camera.data.type='ORTHO';camera.data.ortho_scale=290
 scene=bpy.context.scene;scene.camera=camera;scene.render.engine='BLENDER_WORKBENCH'

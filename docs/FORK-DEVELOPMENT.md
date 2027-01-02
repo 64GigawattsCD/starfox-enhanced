@@ -1652,3 +1652,11 @@ preview. All 34 baseline suites and 12 hidden runtime cases pass; every gameplay
 save matches the previous art. See [the chassis art evidence](DOCKABLE-VEHICLES-DESIGN.md#original-kestrel-chassis-art-pass).
 This is a first art pass; articulation, socket visual alignment, campaign scene
 production and mobile/human acceptance remain open.
+
+
+The new Kestrel bay preset now seats the core at the cradle while retaining
+legacy authored geometry. Revision-2 mech campaigns and the typed editor use it.
+The full native-stage -> independently eject/fly/redock both pilots -> boss clear
+route passes through GameSimulation and hidden software/GPU-window library
+replays: tick 1035, state `b22add0fca7af73d`, 11 identical checkpoints. A mid-flight
+whole-game checkpoint matches 358 continuation ticks. See [bay/redock evidence](DOCKABLE-VEHICLES-DESIGN.md#kestrel-bay-alignment-and-real-flight-redocking).

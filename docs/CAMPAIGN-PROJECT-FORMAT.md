@@ -1200,3 +1200,10 @@ health limit or geometry is not accepted as the same saved mission.
 Installed Android v25 does not yet read SFECPK17. Production mech art, smooth
 body/core presentation, tank/submarine systems and Aquas/Zoness transfers remain
 separate roadmap gates.
+
+
+The editor's current Starting pair uses the Kestrel-aligned socket `[0,-112,0]`
+and capture half extent `48`; hull `[32,104,32]` and egress `[0,-224,0]` remain
+unchanged. Previously authored socket/capture values are preserved on load.
+`arena_example.py --mechs` emits this layout at project revision 2. This is a
+new authored layout, not a pack-format change or an implicit save migration.

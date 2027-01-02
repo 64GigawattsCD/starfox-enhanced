@@ -10,6 +10,19 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_kestrel_preset_preserves_legacy_until_applied(self):
+        from route_editor import RouteDraft
+        from mechs import training_pair,cradle_pair
+        doc=Document(fixture());draft=RouteDraft(doc);mid=draft.add('arena-sentry')
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid});draft.set_mechs(mid,training_pair());draft.apply()
+        legacy=copy.deepcopy(doc.project)
+        draft=RouteDraft(doc);draft.set_mechs(mid,cradle_pair())
+        self.assertEqual(doc.project,legacy)
+        draft.apply();self.assertEqual(doc.project['missions'][1]['mechs'],cradle_pair())
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'cradle.json';doc.save(path);self.assertEqual(load(path),doc.project)
+        doc.undo();self.assertEqual(doc.project,legacy)
+
     def test_mech_route_transactions_preserve_and_undo(self):
         from route_editor import RouteDraft
         from mechs import training_pair
