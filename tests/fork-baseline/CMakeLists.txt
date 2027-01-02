@@ -92,6 +92,12 @@ if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(starfox_fork_speech_cache_tests
+    "${STARFOX_ROOT}/tests/speech_cache_tests.cpp"
+    "${STARFOX_ROOT}/src/assets/bps.cpp")
+target_include_directories(starfox_fork_speech_cache_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_speech_cache_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_speech_cache_tests COMMAND starfox_fork_speech_cache_tests)
 foreach(check IN ITEMS campaign_project campaign_native campaign_editor campaign_paths campaign_program campaign_mission campaign_dialogue campaign_speech campaign_route campaign_variation interception_project interception_editor)
     add_test(NAME starfox_fork_${check}_tests
         COMMAND "${Python3_EXECUTABLE}" "${STARFOX_ROOT}/tests/${check}_tests.py")

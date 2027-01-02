@@ -1,7 +1,7 @@
 # Optional cached radio speech
 
-G07 remains open. The first implemented component prepares a bounded offline
-speech cache for authored campaign dialogue. It does not yet play speech in the
+G07 remains open. Offline cache preparation, a bounded C++ decoder and a
+presentation-only PCM mixer are implemented. They do not yet play speech in the
 game or suppress native chatter. Original chatter remains unchanged.
 
 ## Offline preparation
@@ -62,6 +62,10 @@ The cache checksum is not an authentication mechanism.
    retain that control and unrelated effects. Validate port command ownership
    before enabling suppression. Current music/effect stems are separate, but
    there is no dedicated native speech stem.
+   Do not discard the command from the authoritative effects SPC: the game waits
+   for its port-3 acknowledgement before dispatching the next queued sound.
+   `Spc700Audio::output_ports()` returns that effects-driver acknowledgement.
+   Audible suppression must preserve it and the simulation's command sequence.
 5. Expose original/cached speech selection and volume, retain original fallback,
    and validate both desktop and Android paths. Test silently with a dummy audio
    device, then separately validate real spoken output and radio readability.
@@ -69,5 +73,20 @@ The cache checksum is not an authentication mechanism.
 `tests/campaign_speech_tests.py` covers deterministic compilation, exact text and
 revision binding, canonical order, missing-line reports, stereo extrema,
 unsupported/empty WAVs, duplicate references and path escape rejection. Its tiny
-synthetic samples are never played. Runtime decoder, playback, chatter suppression,
-speech generation, editor UI and hardware acceptance remain to be implemented.
+synthetic samples are never played.
+
+`audio/speech_cache.hpp` now decodes bounded canonical caches with exact campaign
+identity, checksum, profile references, subtitle text and PCM lengths. `SpeechPlayer`
+mixes mono PCM into stereo with volume and saturation, freezes on pause, rejects
+lower-priority interruptions, accepts equal/higher priority and cancels explicitly.
+It performs no file/network access and mutates no simulation state. Cache storage
+must outlive a player referencing its clips. Lookup with changed text returns no
+clip, allowing the caller to retain native chatter.
+
+All 27 baseline suites pass (`speech-decoder-tests.log`).
+`speech-decoder/receipt.json` verifies a Python-compiled cache in the C++ decoder.
+The C++ tests cover every truncated prefix, foreign revision, checksum mismatch,
+trailing bytes, malformed text/profile/priority/frame count, pause, interruption,
+volume, stereo clipping and cancellation. These are silent synthetic fixtures.
+Host dialogue-edge integration, audible chatter suppression, speech generation,
+selection UI and hardware acceptance remain to be implemented.
