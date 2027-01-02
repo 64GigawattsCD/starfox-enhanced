@@ -318,7 +318,7 @@ replay fixtures must match the actual generated route.
 Seed 0's two branches finish at ticks 1886 and 1857 in native simulation, with
 both players damaging all three arena bosses. The first route's hidden, silent
 software/GPU-window checks match all 19 checkpoints and final state
-`652bb5ff4b50eee5`. Receipts are in local validation `sentry-relay-0`; its initial
+`652bb5ff4b50eee5`. Receipts are in local validation `sentry-relay-0`. The
 alternate route also passes software execution with 19 checkpoints and final
 state `a6543b32e3b1fde5`. All 151 campaign tests pass, including 32 seeds covering
 all eight relay boss combinations. Its initial
