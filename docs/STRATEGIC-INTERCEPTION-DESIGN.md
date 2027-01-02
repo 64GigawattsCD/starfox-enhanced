@@ -6,6 +6,26 @@ asset-free C++ simulation in `simulation/interception.hpp` and `.cpp`. It is
 not yet selectable or playable in the game. No SF2 code, assets or exact tuning
 are imported.
 
+`InterceptionSession` now joins the strategy core to the production two-player
+`ArenaCombat` simulation. Its bounded mission table owns terrain, interiors and
+optional boss programs. Every threat reference must resolve to a validated
+mission before the session starts. A contact instantiates a fresh encounter;
+combat begins on the following fixed tick. Each subsequent tick advances strategy
+first, then combat. Home loss takes priority and freezes the current encounter.
+Actual arena clear destroys the threat and returns to the map; actual team defeat
+releases it with the strategy retreat cooldown. Both pilots retain normal arena
+weapons, health, respawn and damage ownership during each fight. New encounters
+start with fresh arena resources, matching the current authored arena adapter.
+
+The adapter emits one clear/defeat/home-loss event with threat/mission IDs,
+encounter time, per-pilot damage and final health. Terminal ticks emit no duplicate
+events. Snapshots own the exact mission table, strategic state and active combat
+state together; restored events are not replayed. Restore validates layout,
+program and engagement ownership before replacing live state. A missing arena,
+changed mission bank or already-terminal arena cannot masquerade as an active
+encounter checkpoint. This remains a simulation integration, not a graphical
+mode or a native-stage encounter adapter.
+
 ## Shared strategic rules
 
 Both co-op pilots travel as one fleet and enter the same encounter. A threat has
@@ -51,15 +71,21 @@ the small baseline build. Tests cover travel/contact, delayed launches, concurre
 home damage during fights, pause, successful encounters, defeat/retreat, victory,
 home loss during combat, simultaneous contact/impact priority, definition-order
 independence, checkpoint continuation and rejected restores without mutation.
-The complete baseline is now 22 passing suites. No graphical or Android runtime
+The separate session tests run the production arena through two boss clears with
+both pilots contributing, while another threat damages home. They restore a
+mid-fight session and a partially damaged shield encounter, test natural team
+defeat after all respawns, and verify home loss during combat or on the exact
+contact tick. Pausing freezes both clocks; failed restores preserve live state.
+The complete baseline is now 23 passing suites. No graphical or Android runtime
 integration is claimed by these tests.
 
 ## Remaining integration
 
 1. Add bounded scenario authoring and validated encounter references to packs.
 2. Add a shared two-player map UI with threat selection and visible time pressure.
-3. Connect strategic time to the same fixed clock while a campaign encounter runs;
-   route its real clear/defeat result back exactly once, and abort on home loss.
+3. Connect the shared-clock arena session to the actual runtime/map UI. The
+   simulation now routes real arena clear/defeat exactly once and freezes on home
+   loss; native-stage encounters and graphical transitions remain pending.
 4. Serialize scenario-owned strategy and encounter state together; test mid-travel,
    mid-fight, retreat, victory and home-loss continuation through the actual game.
 5. Author and playtest interception choices, encounter duration, damage budgets,

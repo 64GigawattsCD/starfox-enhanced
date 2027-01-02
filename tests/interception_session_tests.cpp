@@ -1,0 +1,113 @@
+#include "starfox/simulation/interception_session.hpp"
+#include <cmath>
+#include <iostream>
+#include <numbers>
+#include <stdexcept>
+using namespace starfox::simulation;
+namespace {
+void check(bool value,const char* message) {if(!value)throw std::runtime_error(message);}
+template<class F> void rejects(F call) {bool caught=false;try{call();}catch(const std::exception&){caught=true;}check(caught,"invalid session accepted");}
+TrigTables trig_fixture() {
+    std::vector<std::uint8_t> bytes(0x8000);
+    for(unsigned i=0;i<256;++i) {
+        const auto bits=static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(32767*std::sin(2*std::numbers::pi*i/256))));
+        bytes[512+i*2]=static_cast<std::uint8_t>(bits);bytes[513+i*2]=static_cast<std::uint8_t>(bits>>8);
+    }
+    return TrigTables::load(starfox::assets::RomImage{std::move(bytes)},
+        starfox::assets::SymbolMap::parse("SINTAB $008000\nCOSTAB $008100\nSINTAB16 $008200\n"));
+}
+InterceptionDefinition scenario() {
+    InterceptionDefinition d;d.fleet_start={-80,0};d.contact_radius=4;
+    d.threats={{1,11,{-100,0},0,2,20},{2,11,{0,30},0,1,30},{3,12,{1000,0},60,1,60}};
+    return d;
+}
+std::array<AllRangeControls,2> controls(const InterceptionSession& session) {
+    std::array<AllRangeControls,2> result{};
+    if(!session.arena())return result;
+    const auto step=session.arena()->state().flight.ticks;
+    if(session.arena()->state().boss_program) {
+        for(unsigned p=0;p<2;++p) {
+            result[p].transform=step==0;result[p].brake=step>=15;
+            if(step>=15 && step<23+p)result[p].pitch=-1;
+        }
+    } else result[0].brake=true;
+    return result;
+}
+}
+int main() try {
+    const auto trig=trig_fixture();const auto definition=scenario();
+    std::vector<InterceptionMission> missions{{11,{},{},std::nullopt},{12,{},{},shield_sentry_program()}};
+    InterceptionSession game(definition,missions);game.tick({}, {},trig);check(game.select(1),"failed to select threat");
+    while(!game.arena())game.tick({}, {},trig);
+    check(game.arena()->state().flight.ticks==0,"contact consumed an extra combat tick");
+    for(unsigned i=0;i<20;++i)game.tick(controls(game),{true,true},trig);
+    const auto snapshot=game.snapshot();
+    for(unsigned i=0;i<50;++i)game.tick({}, {},trig,true);
+    check(game.snapshot()==snapshot,"pause advanced one of the clocks");
+    InterceptionSession resumed(definition,missions);resumed.restore(snapshot);
+    unsigned clears=0;bool pressure_seen=false,second_seen=false;
+    for(unsigned i=0;i<2000 && !game.strategy().won;++i) {
+        if(!game.arena() && game.strategy().ticks>=60) {game.select(3);resumed.select(3);}
+        const auto input=controls(game);
+        const auto first=game.tick(input,{true,true},trig),second=resumed.tick(input,{true,true},trig);
+        check(first==second && game.snapshot()==resumed.snapshot(),"interception/arena continuation diverged");
+        if(game.strategy().home_health==70)pressure_seen=true;
+        if(game.arena() && game.arena()->state().boss_program) {
+            second_seen=true;
+            if(game.arena()->state().flight.ticks==45) {
+                const auto partial=game.snapshot();InterceptionSession restored(definition,missions);restored.restore(partial);
+                check(restored.snapshot()==partial,"shield encounter checkpoint lost parts/program");
+            }
+        }
+        if(first) {
+            check(first->outcome==InterceptionOutcome::cleared && first->damage[0] && first->damage[1],"clear lacked both pilot contributions");
+            ++clears;
+        }
+    }
+    check(game.strategy().won && clears==2 && pressure_seen && second_seen,"strategic multi-encounter route did not win");
+    check(!game.tick({}, {},trig),"terminal victory emitted another event");
+
+    auto fatal=definition;fatal.home_health=20;
+    InterceptionSession loss(fatal,missions);loss.tick({}, {},trig);loss.select(1);
+    std::optional<InterceptionEvent> event;
+    for(unsigned i=0;i<50 && !event;++i)event=loss.tick({}, {},trig);
+    check(event && event->outcome==InterceptionOutcome::home_lost && loss.arena(),"home loss did not abort active combat");
+    const auto frozen=loss.snapshot();check(!loss.tick({}, {},trig) && loss.snapshot()==frozen,"loss advanced or emitted twice");
+    InterceptionSession lost_copy(fatal,missions);lost_copy.restore(frozen);check(lost_copy.snapshot()==frozen,"loss checkpoint failed");
+
+    auto simultaneous=fatal;simultaneous.threats[1].start={0,6};simultaneous.threats[1].speed=2;
+    InterceptionSession arrival_loss(simultaneous,missions);arrival_loss.tick({}, {},trig);arrival_loss.select(1);
+    arrival_loss.tick({}, {},trig);const auto arrival_event=arrival_loss.tick({}, {},trig);
+    check(arrival_event && arrival_event->outcome==InterceptionOutcome::home_lost && arrival_loss.arena()
+        && arrival_loss.arena()->state().flight.ticks==0,"same-tick contact/home loss left incomplete encounter ownership");
+    InterceptionSession arrival_copy(simultaneous,missions);arrival_copy.restore(arrival_loss.snapshot());
+
+    // No-fire walkers lose naturally: their actual arena outcome releases the
+    // threat and starts retreat, rather than a manually injected result.
+    auto single=definition;single.threats.resize(1);
+    InterceptionSession defeat(single,missions);defeat.tick({}, {},trig);defeat.select(1);
+    event.reset();
+    for(unsigned i=0;i<4000 && !event;++i) {
+        std::array<AllRangeControls,2> idle{};
+        if(defeat.arena())for(unsigned p=0;p<2;++p) {
+            idle[p].transform=defeat.arena()->state().flight.pilots[p].vehicle==ArenaVehicle::flight;
+            idle[p].brake=true;
+        }
+        event=defeat.tick(idle,{},trig);
+    }
+    if(!event && defeat.arena())std::cerr<<"no-fire fixture ended: arena ticks="<<defeat.arena()->state().flight.ticks
+        <<" health="<<defeat.arena()->state().health[0]<<','<<defeat.arena()->state().health[1]
+        <<" reserves="<<unsigned(defeat.arena()->state().reserves[0])<<','<<unsigned(defeat.arena()->state().reserves[1])<<'\n';
+    check(event && event->outcome==InterceptionOutcome::defeated && !defeat.arena() && defeat.strategy().retreat_ticks==30,
+        "natural team defeat did not return to strategy with cooldown");
+    InterceptionSession defeated_copy(single,missions);defeated_copy.restore(defeat.snapshot());
+    check(defeated_copy.snapshot()==defeat.snapshot(),"retreat checkpoint failed");
+
+    const auto before=resumed.snapshot();auto corrupt=snapshot;corrupt.missions[0].id=99;
+    rejects([&]{resumed.restore(corrupt);});check(resumed.snapshot()==before,"failed session restore mutated live state");
+    corrupt=snapshot;corrupt.arena.reset();rejects([&]{resumed.restore(corrupt);});
+    corrupt=snapshot;corrupt.arena->boss_program=pulse_sentry_program();rejects([&]{resumed.restore(corrupt);});
+    auto missing=missions;missing.pop_back();rejects([&]{InterceptionSession bad(definition,missing);});
+    std::cout<<"interception session checks passed: two co-op boss clears, concurrent home damage, natural team defeat, simultaneous contact/loss, pause and complete snapshot continuation\n";
+    return 0;
+} catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

@@ -189,7 +189,9 @@ acceptance remains pending.
   The [strategic interception foundation](STRATEGIC-INTERCEPTION-DESIGN.md) now
   has a tested deterministic shared-fleet simulation with timed threats, travel,
   concurrent home impacts during encounters, retreat and scenario-owned snapshots.
-  Pack authoring, map UI, live encounter routing and serialized saves remain open;
+  The session adapter now drives real two-player arena encounters with shared
+  time pressure, clear/defeat routing and complete in-memory snapshots.
+  Pack authoring, map UI, runtime routing and serialized saves remain open;
   this is not yet a playable mode.
 
 
