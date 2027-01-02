@@ -3,8 +3,17 @@
 G07 remains open. Offline cache preparation, a bounded C++ decoder and opt-in
 desktop playback are implemented. Select a campaign and cache with
 `--campaign PACK.sfcp --speech-cache CACHE.sfevoice --speech-volume 100`.
-Omitting the cache retains native chatter. Selection UI, radio treatment and
-Android integration remain open.
+Omitting the cache retains native chatter. Radio treatment and Android integration
+remain open.
+
+The desktop campaign library discovers a `.sfevoice` file beside an authored
+`.sfcp` pack with the same filename stem. Its details page offers radio voice
+selection and a separate speech-volume control. Original is the default, and the
+choice applies to that launch (New Game or Continue); it is not a saved campaign
+rule. Left/right changes the selected option, including volume in 10% steps.
+Packs without a sidecar, built-in Original/EX and strategic packs keep the existing
+menu. The runtime validates the chosen cache before gameplay. Explicit CLI cache
+and volume options take precedence over menu choices.
 
 ## Offline preparation
 
@@ -132,3 +141,13 @@ The fixture is only four PCM samples, not a spoken line. All 27 baseline suites,
 the SPC shadow/oracle test and hidden Original/EX startup checks pass.
 Earlier `runtime` and `binding-runtime` receipts retain diagnostic failures;
 the final receipt supersedes them.
+
+Desktop menu and continuation checks pass in `speech-selection/receipt.json`.
+`tools/fork-speech-selection.py` launches through the library, checks default
+native audio and a selected cache at 90% volume, then resumes a tick-333 save
+during the first line. Continue skips that already-active speech and triggers the
+next authored activation once; all five remaining replay checkpoints match.
+The 30/60/120 FPS cached runs have identical gameplay traces and audio signatures.
+The captured six-row details layout was visually inspected. All 27 baseline
+suites pass in `speech-selection-baseline-tests.log`. This remains desktop-only
+synthetic-PCM validation, not a listening or mobile acceptance result.

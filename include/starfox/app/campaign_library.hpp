@@ -13,6 +13,7 @@ struct CampaignEntry {
     bool ex{},checkpoint{};
     unsigned players{1};
     bool interception{};
+    std::filesystem::path speech_cache;
     bool allows(unsigned count) const noexcept {
         return count>=1 && count<=2 && (players&(1U<<(count-1U)))!=0;
     }
@@ -50,6 +51,11 @@ inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const
                 entry.pack=entry.interception?campaign::load_interception_pack(path).encounters:campaign::load(path);const auto& pack=*entry.pack;
                 entry.title=pack.title;entry.ex=pack.ex;entry.players=pack.player_counts;
                 entry.data_directory=entry.interception?data_root/"campaigns"/("interception-"+pack.id)/("revision-"+std::to_string(pack.revision)):campaign_data_directory(data_root,pack);
+                if(!entry.interception && !pack.dialogue.empty()) {
+                    auto sidecar=path;sidecar.replace_extension(".sfevoice");
+                    std::error_code speech_error;
+                    if(std::filesystem::is_regular_file(sidecar,speech_error))entry.speech_cache=std::move(sidecar);
+                }
                 for(auto& existing:result.entries) if(existing.pack && existing.pack->id==pack.id && existing.pack->revision==pack.revision) {
                     existing.error=entry.error="Duplicate campaign ID and revision. Keep one pack to avoid mixed saves.";
                 }
@@ -69,6 +75,8 @@ struct CampaignLaunch {
     bool ex{},resume{};
     unsigned players{1}; // Zero means retain the saved mode when resuming.
     std::filesystem::path interception;
+    std::filesystem::path speech_cache;
+    unsigned speech_volume{100};
 };
 enum class CampaignAction {up,down,left,right,accept,back};
 class CampaignMenu {
@@ -81,26 +89,32 @@ public:
     std::size_t selected() const noexcept {return selected_;}
     unsigned action() const noexcept {return action_;}
     unsigned players() const noexcept {return players_;}
+    bool speech_available() const noexcept {return !entry().speech_cache.empty();}
+    bool cached_speech() const noexcept {return cached_speech_;}
+    unsigned speech_volume() const noexcept {return speech_volume_;}
+    unsigned action_count() const noexcept {return speech_available()?6U:4U;}
     bool details() const noexcept {return details_;}
     bool cancelled() const noexcept {return cancelled_;}
     const std::string& message() const noexcept {return message_;}
-    void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;message_.clear();}}
-    void select_action(unsigned row) {if(row<4) {action_=row;message_.clear();}}
+    void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;cached_speech_=false;speech_volume_=100;message_.clear();}}
+    void select_action(unsigned row) {if(row<action_count()) {action_=row;message_.clear();}}
     std::optional<CampaignLaunch> input(CampaignAction input) {
         message_.clear();
         if(input==CampaignAction::back) {if(details_) details_=false;else cancelled_=true;return {};}
         if(input==CampaignAction::up || input==CampaignAction::down) {
             const int delta=input==CampaignAction::down?1:-1;
-            if(details_) action_=static_cast<unsigned>((int(action_)+delta+4)%4);
+            if(details_) action_=static_cast<unsigned>((int(action_)+delta+int(action_count()))%int(action_count()));
             else select((selected_+catalog_.entries.size()+delta)%catalog_.entries.size());
-        } else if(details_ && (input==CampaignAction::left || input==CampaignAction::right || (input==CampaignAction::accept && action_==2))) {
-            if(entry().allows(3-players_)) players_=3-players_;
+        } else if(details_ && (input==CampaignAction::left || input==CampaignAction::right || (input==CampaignAction::accept && (action_==2 || (speech_available() && (action_==3 || action_==4)))))) {
+            if(action_==2 && entry().allows(3-players_)) players_=3-players_;
+            else if(speech_available() && action_==3)cached_speech_=!cached_speech_;
+            else if(speech_available() && action_==4)speech_volume_=static_cast<unsigned>(std::clamp(int(speech_volume_)+(input==CampaignAction::left?-10:10),0,100));
         } else if(input==CampaignAction::accept) {
             if(!details_) {details_=true;action_=0;players_=entry().allows(1)?1:2;}
-            else if(action_==3) details_=false;
+            else if(action_==action_count()-1) details_=false;
             else if(!entry().error.empty()) message_=entry().error;
             else if(action_==1 && !entry().checkpoint) message_="No mission checkpoint has been saved yet.";
-            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{}};
+            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{},cached_speech_?entry().speech_cache:std::filesystem::path{},speech_volume_};
         }
         return {};
     }
@@ -109,6 +123,8 @@ private:
     std::size_t selected_{};
     unsigned action_{},players_{1};
     bool details_{},cancelled_{};
+    bool cached_speech_{};
+    unsigned speech_volume_{100};
     std::string message_;
 };
 } // namespace starfox::app

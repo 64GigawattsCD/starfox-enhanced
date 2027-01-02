@@ -5,10 +5,12 @@ using namespace starfox;
 void check(bool value){if(!value) throw std::runtime_error("Campaign library assertion failed");}
 void word(std::vector<std::uint8_t>& data,std::uint32_t value){for(unsigned i=0;i<4;++i)data.push_back(static_cast<std::uint8_t>(value>>(8*i)));}
 void text(std::vector<std::uint8_t>& data,std::string_view value){word(data,static_cast<std::uint32_t>(value.size()));data.insert(data.end(),value.begin(),value.end());}
-void fixture(const std::filesystem::path& path,std::string_view id,unsigned revision,unsigned players=3,bool route=true){
+void fixture(const std::filesystem::path& path,std::string_view id,unsigned revision,unsigned players=3,bool route=true,bool dialogue=false){
     std::vector<std::uint8_t> data{'S','F','E','C','P','K','0','4'};
     word(data,123);word(data,0);word(data,8);word(data,1);word(data,revision);word(data,players);
-    text(data,id);text(data,"Test campaign");text(data,"LEVEL1_1");word(data,0);word(data,0);word(data,route?1:0);
+    text(data,id);text(data,"Test campaign");text(data,"LEVEL1_1");word(data,0);word(data,dialogue?1:0);
+    if(dialogue){word(data,2);text(data,"radio-check");}
+    word(data,route?1:0);
     if(route){word(data,0);word(data,1);text(data,"stage");text(data,"LEVEL1_1");word(data,1);text(data,"clear");word(data,campaign::ending);}
     word(data,assets::crc32(data));std::ofstream stream(path,std::ios::binary);stream.write(reinterpret_cast<const char*>(data.data()),data.size());check(bool(stream));
 }
@@ -87,5 +89,21 @@ int main() try {
     const auto loaded=campaign::load_interception_pack(crew/"crew.sfei");
     check(!loaded.strategy.lock_on && loaded.strategy.crew->names[2]=="PEPPY" && loaded.strategy.crew->reserves[1]==simulation::ArenaShip::interceptor);
     check(app::scan_campaigns(crew,root/"data").entries[2].error.empty());
+    const auto speech=root/"speech";std::filesystem::create_directories(speech);
+    fixture(speech/"radio.sfcp","radio",1,3,true,true);
+    check(app::scan_campaigns(speech,root/"data").entries[2].speech_cache.empty());
+    std::ofstream(speech/"radio.sfevoice")<<"cache validated only on launch";
+    auto spoken=app::scan_campaigns(speech,root/"data");check(spoken.entries[2].speech_cache==speech/"radio.sfevoice");
+    app::CampaignMenu voices{spoken};voices.select(2);voices.input(A::accept);
+    check(voices.speech_available() && voices.action_count()==6 && !voices.cached_speech());
+    check(voices.input(A::accept)->speech_cache.empty());
+    voices.select_action(3);voices.input(A::right);check(voices.cached_speech());
+    voices.select_action(4);for(int i=0;i<12;++i)voices.input(A::left);check(voices.speech_volume()==0);
+    for(int i=0;i<15;++i)voices.input(A::right);check(voices.speech_volume()==100);
+    voices.input(A::left);voices.select_action(0);auto radio=voices.input(A::accept);
+    check(radio && radio->speech_cache==speech/"radio.sfevoice" && radio->speech_volume==90);
+    voices.select_action(5);voices.input(A::accept);check(!voices.details());
+    voices.select(0);voices.input(A::accept);check(!voices.speech_available() && voices.action_count()==4 && !voices.cached_speech());
+    voices.select_action(3);voices.input(A::accept);check(!voices.details());
     std::cout<<"Campaign library checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

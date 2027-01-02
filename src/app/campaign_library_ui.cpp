@@ -98,7 +98,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 float x{},y{};if(SDL_RenderCoordinatesFromWindow(ui.renderer,event.button.x,event.button.y,&x,&y)) {
                     x/=2;y/=2;
                     if(x>=8 && x<312) {
-                        if(menu.details() && y>=100 && y<164) {menu.select_action(static_cast<unsigned>((y-100)/16));act(CampaignAction::accept);}
+                        if(menu.details() && y>=100 && y<100+int(menu.action_count())*(menu.speech_available()?14:16)) {menu.select_action(static_cast<unsigned>((y-100)/(menu.speech_available()?14:16)));act(CampaignAction::accept);}
                         else if(!menu.details() && y>=48 && y<176) {const auto row=(menu.selected()/8)*8+static_cast<std::size_t>((y-48)/16);if(row<menu.catalog().entries.size()) {menu.select(row);if(event.button.clicks>=2) act(CampaignAction::accept);}}
                     }
                 }
@@ -120,17 +120,23 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             const auto& entry=menu.entry();text(entry.title,12,32,5,2,8);
             text(std::string(entry.interception?"INTERCEPTION":entry.ex?"STAR FOX EX":"ORIGINAL")+"  |  "+(entry.players==3?"1 OR 2 PLAYERS":entry.players==2?"2 PLAYERS":"1 PLAYER"),12,65,4);
             if(entry.pack) text(entry.pack->id+"  REV "+std::to_string(entry.pack->revision),12,80,4);
-            const std::array<std::string,4> labels{"NEW GAME",entry.checkpoint?"CONTINUE":"CONTINUE - NO CHECKPOINT","NEW GAME PLAYERS: "+std::to_string(menu.players()),"BACK"};
+            std::vector<std::string> labels{"NEW GAME",entry.checkpoint?"CONTINUE":"CONTINUE - NO CHECKPOINT","NEW GAME PLAYERS: "+std::to_string(menu.players())};
+            if(menu.speech_available()) {
+                labels.push_back(std::string("RADIO VOICE: ")+(menu.cached_speech()?"CACHED":"ORIGINAL"));
+                labels.push_back("SPEECH VOLUME: "+std::to_string(menu.speech_volume())+"%");
+            }
+            labels.push_back("BACK");
+            const auto spacing=menu.speech_available()?14:16;
             for(unsigned i=0;i<labels.size();++i) {
-                if(menu.action()==i) rectangle(8,100+int(i)*16,304,14,2);
-                text((menu.action()==i?"> ":"  ")+labels[i],12,103+int(i)*16,
+                if(menu.action()==i) rectangle(8,100+int(i)*spacing,304,14,2);
+                text((menu.action()==i?"> ":"  ")+labels[i],12,103+int(i)*spacing,
                     (i<3 && !entry.error.empty()) || (i==1 && !entry.checkpoint)?4:3);
             }
             const auto message=!menu.message().empty()?menu.message():!entry.error.empty()?entry.error:
                 entry.interception?"Shared fleet, two pilots. Autosaves during play and on exit. Continue starts paused.":
                 entry.checkpoint?"Continue keeps saved players. New game replaces the checkpoint after your next clear.":
                 "Separate settings and progress. Checkpoints appear after a mission clear.";
-            text(message,12,178,entry.error.empty()?4:6,3);
+            text(message,12,menu.speech_available()?190:178,entry.error.empty()?4:6,menu.speech_available()?2:3);
         }
         rectangle(0,224,320,16,1);text("ARROWS/D-PAD  A:SELECT  B:BACK",12,228,4);
         const auto pixels=frame.pixels();for(std::size_t i=0;i<pixels.size();++i) {const auto colour=palette[pixels[i]];rgba[i*4]=colour.r;rgba[i*4+1]=colour.g;rgba[i*4+2]=colour.b;rgba[i*4+3]=255;}

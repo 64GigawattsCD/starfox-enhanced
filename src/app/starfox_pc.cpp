@@ -7984,6 +7984,7 @@ int main(int argc, char** argv) {
         std::optional<starfox::campaign::Pack> campaign_pack;
         std::optional<std::filesystem::path> speech_cache_path;
         unsigned speech_volume=100;
+        bool speech_volume_explicit{};
         bool resume_campaign{};
         bool campaign_menu_requested{};
         std::optional<std::filesystem::path> campaign_library;
@@ -8001,6 +8002,7 @@ int main(int argc, char** argv) {
                 const std::string value=argv[++index];std::size_t used{};const auto volume=std::stoul(value,&used);
                 if(used!=value.size() || volume>100)throw std::runtime_error("Expected speech volume 0..100");
                 speech_volume=static_cast<unsigned>(volume);
+                speech_volume_explicit=true;
             } else if(std::string_view(argv[index])=="--campaign-menu") {
                 campaign_menu_requested=true;
             } else if(std::string_view(argv[index])=="--campaign-library") {
@@ -8099,6 +8101,10 @@ int main(int argc, char** argv) {
                     return starfox::app::run_interception_library(companion,selection->interception,selection->data_directory,selection->resume);
                 }
                 library_experience=selection->ex;
+                if(!speech_cache_path && !selection->speech_cache.empty()) {
+                    speech_cache_path=selection->speech_cache;
+                    if(!speech_volume_explicit)speech_volume=selection->speech_volume;
+                }
                 campaign_pack=std::move(selection->pack);
                 resume_campaign=selection->resume;
                 if(selection->players) campaign_players=selection->players;else campaign_players.reset();
@@ -8112,6 +8118,7 @@ int main(int argc, char** argv) {
         constexpr bool campaign_library_available=false;
         if(campaign_menu_requested) throw std::runtime_error("Campaign library storage is currently supported on Windows and Linux desktop builds");
 #endif
+        if(speech_cache_path && !campaign_pack)throw std::runtime_error("A speech cache requires an authored campaign");
         if(campaign_pack) {
             data_directory=starfox::app::campaign_data_directory(campaign_data_root,*campaign_pack);
             std::filesystem::create_directories(data_directory);
