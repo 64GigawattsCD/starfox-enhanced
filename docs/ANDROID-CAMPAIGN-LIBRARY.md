@@ -171,3 +171,43 @@ settings preservation; see [deployment evidence](ANDROID-FORK-DEPLOYMENT.md#phon
 Earlier references to installed build 23 describe the state at those milestones.
 No version-24 device runtime acceptance is claimed; the remaining device gates
 above still apply.
+
+## Speech sidecar import
+
+The same IMPORT picker now accepts SFEVOICE1 speech caches by content, independently
+of the selected filename. Import the native campaign first, then its speech cache.
+The cache's campaign ID, revision, asset manifest and base CRC must match the
+installed pack, which must contain dialogue. Every cached clip ID must exist in
+that pack. Exact dialogue-text matching remains a playback requirement; importing
+a cache does not bypass native-chatter fallback for missing or stale text.
+
+The complete bounded speech decoder validates the checksum, profiles, clip order,
+text and PCM limits before any write. Speech may occupy up to 64 MiB; campaign
+packs retain their 1 MiB limit, including when a picker supplies short reads.
+The destination is the installed pack's adjacent `.sfevoice` path, never a path
+from the selected filename. Installation uses the existing atomic transaction.
+Identical reimport leaves the file untouched; a differing occupied destination
+is rejected. Campaign files, settings and checkpoints are not rewritten.
+Successful import selects the associated campaign and offers the existing opt-in
+cached-speech controls. Strategic campaigns do not currently support this cache.
+
+This adds import support, not generated speech content or device acceptance.
+The installed Android version 24 predates this change.
+
+Validation: `speech-import-tests.log` passes speech-cache and campaign-library
+suites, including identity/revision/asset/clip-ID conflicts, corrupt checksums,
+duplicate campaigns and byte/timestamp-preserving reimport. The full desktop build
+passes in `speech-import-runtime-build.log` and `speech-import-final-build.log`.
+Both Android UI objects compile (`android/speech-import-final-arm64-v8a.log` and
+`android/speech-import-final-armeabi-v7a.log`). These are source compile checks;
+no new APK has been deployed.
+
+`tools/fork-speech-import.py` passes six hidden/silent real-SDL import cases in
+`speech-import-runtime/receipt.json`: install a 1,200,113-byte synthetic silent
+cache, identical reimport, differing cache, absent campaign, malformed cache and
+an oversized campaign file. Installed bytes/timestamps, campaign bytes and an
+existing progress sentinel are preserved; the successful selection/status capture
+was inspected. The existing three-case pack-import/strategic-launch batch also
+passes in `speech-import-campaign-regression/receipt.json`, retaining the exact
+reference checkpoint SHA-256
+`658e109728c2bf9a00c7d05cf5fee334d3c4eb80fba7e81dbfc07e16af985209`.

@@ -159,8 +159,8 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 if(!pending_import->source.empty()) {
                     const auto installed=import_campaign(pending_import->source,folder,data_root);
                     menu=CampaignMenu{scan_campaigns(folder,data_root)};touch.reset();
-                    for(std::size_t i=0;i<menu.catalog().entries.size();++i)if(menu.catalog().entries[i].file==installed.destination){menu.select(i);break;}
-                    import_message=installed.already_installed?"This pack is already installed":"Campaign imported. Select it to play.";
+                    for(std::size_t i=0;i<menu.catalog().entries.size();++i)if((menu.catalog().entries[i].file==installed.destination || menu.catalog().entries[i].speech_cache==installed.destination)){menu.select(i);break;}
+                    import_message=installed.already_installed?"This file is already installed":installed.speech?"Speech imported. Enable it in campaign details.":"Campaign imported. Select it to play.";
                 } else import_message.clear();
             } catch(const std::exception& error){import_message=error.what();}
             pending_import.reset();

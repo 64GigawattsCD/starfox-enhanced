@@ -167,6 +167,31 @@ int main() try {
         bool rejected=false;try{(void)app::plan_campaign_import(invalid,imported,root/"data");}catch(const std::runtime_error&){rejected=true;}check(rejected);
     }
     interception_fixture(source);check(app::plan_campaign_import(read(source),imported,root/"data").destination.extension()==".sfei");
+    const auto voice_folder=root/"voice-imports";std::filesystem::create_directories(voice_folder);
+    fixture(voice_folder/"dialogue.sfcp","voiced",1,3,true,true);
+    const auto voice_bytes=[](std::string_view id,unsigned revision,unsigned manifest,std::string_view line) {
+        std::vector<std::uint8_t> bytes{'S','F','E','V','O','I','C','E','1'};
+        const auto half=[&](unsigned value){bytes.push_back(value&255);bytes.push_back(value>>8);};
+        const auto str=[&](std::string_view value){half(static_cast<unsigned>(value.size()));bytes.insert(bytes.end(),value.begin(),value.end());};
+        str(id);word(bytes,revision);word(bytes,manifest);word(bytes,0);
+        half(1);str("pilot");str("Synthetic test samples");half(1);str(line);str("RADIO CHECK");str("pilot");
+        bytes.push_back(1);word(bytes,2);half(100);half(0);word(bytes,assets::crc32(bytes));return bytes;
+    };
+    const auto voice=voice_bytes("voiced",1,123,"radio-check");
+    const auto speech_plan=app::plan_campaign_import(voice,voice_folder,root/"data");
+    check(speech_plan.speech && !speech_plan.already_installed && speech_plan.destination==voice_folder/"dialogue.sfevoice");
+    const auto reject_voice=[&](const auto& bytes) {bool rejected=false;try{(void)app::plan_campaign_import(bytes,voice_folder,root/"data");}catch(const std::exception&){rejected=true;}check(rejected);};
+    reject_voice(voice_bytes("missing",1,123,"radio-check"));
+    reject_voice(voice_bytes("voiced",2,123,"radio-check"));
+    reject_voice(voice_bytes("voiced",1,999,"radio-check"));
+    reject_voice(voice_bytes("voiced",1,123,"unknown"));
+    auto corrupt=voice;corrupt.back()^=1;reject_voice(corrupt);
+    {std::ofstream file(speech_plan.destination,std::ios::binary);file.write(reinterpret_cast<const char*>(voice.data()),voice.size());}
+    const auto stamp=std::filesystem::last_write_time(speech_plan.destination);
+    check(app::plan_campaign_import(voice,voice_folder,root/"data").already_installed);
+    auto changed=voice;changed.resize(changed.size()-4);changed[changed.size()-2]=1;word(changed,assets::crc32(changed));reject_voice(changed);
+    check(read(speech_plan.destination)==voice && std::filesystem::last_write_time(speech_plan.destination)==stamp);
+    fixture(voice_folder/"duplicate.sfcp","voiced",1,3,true,true);reject_voice(voice);
     app::campaign_activate(tapped,app::campaign_hit(tapped,230,32));check(!tapped.take_import_request()); // details cannot import
     tapped.input(A::back);app::campaign_activate(tapped,app::campaign_hit(tapped,230,32));check(tapped.take_import_request() && !tapped.take_import_request());
     std::cout<<"Campaign library, import policy, touch navigation and mobile storage checks passed\n";return 0;

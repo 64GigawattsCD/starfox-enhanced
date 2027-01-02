@@ -31,7 +31,7 @@ struct SpeechCache {
     }
 };
 inline constexpr std::size_t speech_cache_limit=64*1024*1024;
-inline SpeechCache decode_speech_cache(std::span<const std::uint8_t> bytes,const SpeechIdentity& expected) {
+inline SpeechCache decode_speech_cache(std::span<const std::uint8_t> bytes) {
     const auto require=[](bool value){if(!value)throw std::invalid_argument("Invalid or incompatible speech cache");};
     require(bytes.size()>=29 && bytes.size()<=speech_cache_limit);
     constexpr std::string_view magic="SFEVOICE1";
@@ -43,7 +43,7 @@ inline SpeechCache decode_speech_cache(std::span<const std::uint8_t> bytes,const
     const auto stored=std::uint32_t(bytes[end])|(std::uint32_t(bytes[end+1])<<8)|(std::uint32_t(bytes[end+2])<<16)|(std::uint32_t(bytes[end+3])<<24);
     require(stored==assets::crc32(bytes.first(end)));
     SpeechCache cache;cache.identity={identifier(),word(4),word(4),word(4)};
-    require(cache.identity==expected && cache.identity.revision>=1 && cache.identity.revision<=2147483647);
+    require(cache.identity.revision>=1 && cache.identity.revision<=2147483647);
     const auto profiles=word(2);require(profiles>=1 && profiles<=64);
     for(unsigned i=0;i<profiles;++i){SpeechProfile profile{identifier(),text(2048)};require(cache.profiles.empty() || cache.profiles.back().id<profile.id);cache.profiles.push_back(std::move(profile));}
     const auto clips=word(2);require(clips>=1 && clips<=512);
@@ -58,6 +58,12 @@ inline SpeechCache decode_speech_cache(std::span<const std::uint8_t> bytes,const
         cache.clips.push_back(std::move(clip));
     }
     require(offset==end);return cache;
+}
+
+inline SpeechCache decode_speech_cache(std::span<const std::uint8_t> bytes,const SpeechIdentity& expected) {
+    auto cache=decode_speech_cache(bytes);
+    if(cache.identity!=expected)throw std::invalid_argument("Invalid or incompatible speech cache");
+    return cache;
 }
 
 // Presentation-only playback state. Cache storage must outlive this player.
