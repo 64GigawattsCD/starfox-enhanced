@@ -20,6 +20,15 @@ class RelayTests(unittest.TestCase):
         source['missions'].append(dict(id='finale',kind='arena-sentry',start_symbol='',exits={'clear':None},records=[]))
         before=copy.deepcopy(source);relay=extend_source(source);validate(relay)
         self.assertEqual(source,before)
+        briefed=extend_source(source,True);validate(briefed)
+        self.assertEqual(source,before)
+        self.assertEqual({m['id'] for m in briefed['missions'] if m.get('briefing')},{m['id'] for m in relay['missions']})
+        for mission in briefed['missions']:
+            self.assertLessEqual(len(mission['briefing']),320)
+            self.assertTrue(mission['briefing'].isascii())
+            del mission['briefing']
+        self.assertEqual(briefed,relay)
+
         options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True,
                      campaign_layers=LAYERS+[['ridge'],['core']])
         seen=set()

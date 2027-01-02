@@ -391,3 +391,25 @@ respects their generated branch wiring and retains complete replay recordings.
 See [the coverage table](../../docs/ARENA-BOSS-AUTHORING.md#relay-boss-combination-coverage).
 This extends template-combination coverage; it does not certify all seeds or
 replace human handling and balance review.
+
+### Player mission briefings
+
+Sentry Relay creation now asks whether to include player briefings (default No;
+Cancel leaves the current document untouched). The CLI equivalent is
+`relay_example.py ... --briefings`, which can be combined with the route-budget
+option. This opt-in recipe version 3 adds six original, editable objectives:
+Relay Break, Outer Approach, City Circuit, Relay Chamber, Ridge Guard and Relay
+Core. Each explains the relevant encounter or traversal, including the opening
+branch control and conditional guidance for patrol/shield variants. Edit them in
+Routes > Mission > Player briefing. The library's MISSION BRIEFINGS action shows
+them before launch; they are not automatic transition screens or generated speech.
+
+Omitting the option keeps existing recipe output. Across seeds 0-31 plus a
+cap-9 case, the briefing envelope embeds byte-identical gameplay packs and retains
+the same boss choices and route graphs (`relay-player-briefings/payload-parity.json`).
+All 167 campaign tests and five hidden creation-dialog checks pass
+(`relay-briefings-tests.log`, `relay-briefings-editor-ui.log`). The actual compiled
+pack passes seven hidden library navigation cases, with all six pages visually
+inspected (`relay-player-briefings/library/receipt.json`). No saves or campaign
+files were changed by viewing. These packs require the updated desktop build;
+installed Android version 24 does not support them yet.

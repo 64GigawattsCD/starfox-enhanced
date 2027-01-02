@@ -21,10 +21,11 @@ class RelayEditorTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.parent=Path(self.temp.name)
 
-    def dialogs(self,budget=0):
+    def dialogs(self,budget=0,briefings=False):
         values=[('tkinter.filedialog.askopenfilename','owned-assets.BIN'),
                 ('tkinter.simpledialog.askstring','new-relay'),
                 ('tkinter.simpledialog.askinteger',0),
+                ('tkinter.messagebox.askyesnocancel',briefings),
                 ('tkinter.filedialog.askdirectory',str(self.parent))]
         for name,value in values:
             patcher=patch(name,side_effect=[0,budget,0,budget]) if name=='tkinter.simpledialog.askinteger' else patch(name,return_value=value)
@@ -63,6 +64,17 @@ class RelayEditorTests(unittest.TestCase):
                     with self.assertRaisesRegex(ProjectError,'choose 9'):self.editor.create_relay()
                 builder.assert_not_called()
             self.assertIs(self.editor.doc,original)
+
+    def test_briefings_option_and_cancel(self):
+        self.dialogs(9,True);project=fixture();project['id']='new-relay';project['players']=[2]
+        source=copy.deepcopy(project);source['id']='relay-source'
+        with patch('relay_example.build',return_value=(source,project,b'pack',{})) as builder:
+            self.editor.create_relay()
+            builder.assert_called_once_with(Path('owned-assets.BIN'),'new-relay',0,route_budget=9,briefings=True)
+        original=self.editor.doc
+        with patch('tkinter.messagebox.askyesnocancel',return_value=None),patch('relay_example.build') as builder:
+            self.assertIsNone(self.editor.create_relay());builder.assert_not_called()
+        self.assertIs(self.editor.doc,original)
 
     def test_existing_folder_and_build_error_preserve_current_document(self):
         self.dialogs();self.editor.doc=Document(fixture());original=self.editor.doc

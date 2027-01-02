@@ -12,7 +12,7 @@ from compile import encode
 from project import require,validate,integer
 
 
-def extend_source(source):
+def extend_source(source,briefings=False):
     """Give each arena a reviewed role and separate bounded variant pool."""
     import copy
     source=copy.deepcopy(source)
@@ -31,24 +31,30 @@ def extend_source(source):
             dict(id='pulse',cost=3,program=pulse_sentry()),dict(id='patrol',cost=5,program=patrol_sentry())]),
         dict(id='core-guard',targets=['core'],max_cost=6,variants=[
             dict(id='patrol',cost=5,program=patrol_sentry()),dict(id='shields',cost=6,program=shield_sentry())])]
+    if briefings:
+        from mission_briefs import relay_player_briefings
+        text=relay_player_briefings()
+        for mission in source['missions']:mission['briefing']=text[mission['id']]
     return source
 
 
-def build(bundle,campaign_id='ex-sentry-relay',seed=0,route_budget=None):
+def build(bundle,campaign_id='ex-sentry-relay',seed=0,route_budget=None,briefings=False):
+    require(type(briefings) is bool,'relay briefings','expected boolean')
     if route_budget is not None:integer(route_budget,9,14,'relay route budget')
     source,_,_,base_report=build_branching(bundle,campaign_id,0,arena_finale=True)
-    source=extend_source(source)
+    source=extend_source(source,briefings)
     options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True,
                  campaign_layers=LAYERS+[['ridge'],['core']])
     if route_budget is not None:options['boss_route_budget']=route_budget
     result,review=generate(source,campaign_id,seed,options)
     image,symbols,manifest=read_bundle(bundle,'ex')
     packed=encode(result,image,manifest,symbols)
-    report=dict(recipe='sentry-relay',recipe_version=2 if route_budget is not None else 1,generation=review,
+    report=dict(recipe='sentry-relay',recipe_version=3 if briefings else 2 if route_budget is not None else 1,generation=review,
                 pack_bytes=len(packed),pack_sha256=hashlib.sha256(packed).hexdigest(),
                 branch_control=base_report['branch_control'],
                 scope='Six missions, five visits per route: two native visits, walker room, ridge and final arena. '
                       'Uses existing sentry geometry. Full campaign production and human playtest gates remain open.')
+    if briefings:report['player_briefings']=dict(missions=len(source['missions']),presentation='Optional pre-launch library viewer')
     return source,result,packed,report
 
 
@@ -68,10 +74,11 @@ def main():
     parser.add_argument('bundle',type=Path);parser.add_argument('output',type=Path)
     parser.add_argument('--id',default='ex-sentry-relay');parser.add_argument('--seed',type=int,default=0)
     parser.add_argument('--boss-route-budget',type=int,help='Optional authored cost cap per route (9-14); omitted preserves existing seeds')
+    parser.add_argument('--briefings',action='store_true',help='Include editable player objectives in the campaign library viewer')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory')
-        source,project,packed,report=build(args.bundle,args.id,args.seed,args.boss_route_budget)
+        source,project,packed,report=build(args.bundle,args.id,args.seed,args.boss_route_budget,args.briefings)
         write_output(args.output,source,project,packed,report)
         print(f'Built {project["id"]}: {len(packed)} bytes; seed {args.seed}')
     except (OSError,ValueError) as error:parser.exit(1,str(error)+'\n')

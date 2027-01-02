@@ -39,3 +39,15 @@ def validate_player_briefing(text):
             and all(32<=ord(c)<=126 or c=='\n' for c in text),
             'mission.briefing','use 1..320 printable ASCII characters or newlines')
     return text
+
+
+def relay_player_briefings():
+    """Player-facing objectives valid for every supported relay boss choice."""
+    lines={
+        'stage': 'RELAY BREAK\nDefeat the blockade commander together. At the clear, hold only FIRE for one exit; other input selects the alternate approach. The selected route continues toward the relay.',
+        'return-flight': 'OUTER APPROACH\nIntercept the reinforcement commander. Keep both pilots firing through the phase change. Clear this approach to reach the relay chamber.',
+        'city-return': 'CITY CIRCUIT\nBreak the renewed city blockade. This is a fresh commander encounter: coordinate fire and defeat it to reach the relay chamber.',
+        'finale': 'RELAY CHAMBER\nUse walker mode to pass through the chamber openings. Clear the walls before engaging the sentry, and keep both pilots firing. Defeat it to open the ridge approach.',
+        'ridge': 'RIDGE GUARD\nUse walker movement to climb the raised ground and engage the sentry. If it patrols, track its movement. Read its windup and fire during recovery. Clear the guard to reach the core.',
+        'core': 'RELAY CORE\nDestroy the final sentry. If shield nodes are present, destroy both before attacking the core. Watch attack windups and fire during recovery. Defeating this sentry completes the relay.'}
+    return {mid:validate_player_briefing(text) for mid,text in lines.items()}

@@ -337,7 +337,7 @@ class Editor:
 
     def create_relay(self):
         if not self.discard_ok():return
-        from tkinter import filedialog,simpledialog
+        from tkinter import filedialog,simpledialog,messagebox
         from relay_example import build,write_output
         from project import ident,require
         bundle=filedialog.askopenfilename(title='Select your existing asset companion',
@@ -355,11 +355,16 @@ class Editor:
                     initialvalue=0,minvalue=0,maxvalue=14,parent=self.window)
         if route_budget is None:return
         require(route_budget==0 or 9<=route_budget<=14,'relay route budget','choose 9-14, or 0 to disable')
+        briefings=messagebox.askyesnocancel('Sentry Relay',
+                    'Include player mission briefings in the campaign library?\nThey remain editable in Routes.',
+                    default='no',parent=self.window)
+        if briefings is None:return
         parent=filedialog.askdirectory(title='Choose a parent folder for the new campaign',parent=self.window)
         if not parent:return
         output=Path(parent)/campaign_id
         require(not output.exists(),'output','campaign folder already exists; choose a new ID or parent folder')
         budget_options={} if route_budget==0 else dict(route_budget=route_budget)
+        if briefings:budget_options['briefings']=True
         source,project,packed,report=build(Path(bundle),campaign_id,seed,**budget_options)
         path=write_output(output,source,project,packed,report)
         self.open_path(path)
