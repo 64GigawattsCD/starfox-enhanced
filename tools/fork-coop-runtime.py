@@ -40,6 +40,7 @@ def main():
     parser.add_argument('--effects', action='store_true')
     parser.add_argument('--language', type=int, choices=range(6), default=0)
     parser.add_argument('--capture-frame', type=int, help='Keep one bounded gameplay capture at this presentation frame')
+    parser.add_argument('--save-at-frame', type=int, help='Save slot 0 at this frame for a fresh-process continuation check')
     parser.add_argument('--reference', type=Path, help='Compare against an existing runtime stderr trace')
     args = parser.parse_args()
     exe, assets, replay, output = (getattr(args, key).resolve() for key in ('exe', 'assets', 'replay', 'output'))
@@ -51,6 +52,8 @@ def main():
         parser.error('Use a finite 1-120000-frame limit.')
     if args.capture_frame is not None and not 1 <= args.capture_frame <= args.frames:
         parser.error('Capture frame must be inside the finite run.')
+    if args.save_at_frame is not None and not 1 <= args.save_at_frame <= args.frames:
+        parser.error('Save frame must be inside the finite run.')
     output.mkdir(parents=True, exist_ok=True)
     campaign = None
     command = [str(exe)]
@@ -122,6 +125,11 @@ def main():
         if args.capture_frame is not None:
             env.update(STARFOX_CAPTURE_DIR=str(scratch / 'frames'),
                        STARFOX_CAPTURE_START=str(args.capture_frame), STARFOX_CAPTURE_INTERVAL='10000000')
+        if args.save_at_frame is not None:
+            slots=scratch/'slots'
+            if slots.exists():parser.error('Use a fresh output directory for slot capture; existing saves are retained.')
+            env.update(STARFOX_TEST_STATE_ACTIONS=f'{args.save_at_frame}:1',
+                       STARFOX_TEST_STATE_DIRECTORY=str(slots))
         for driver in ('HIDAPI', 'XINPUT', 'RAWINPUT', 'WGI', 'DINPUT', 'GAMEINPUT'):
             env['SDL_JOYSTICK_' + driver] = '0'
         started = time.monotonic()
@@ -148,6 +156,10 @@ def main():
             'library_title_pixels': library_title_pixels(scratch / 'library.bmp') if args.library_selection else None,
             'seconds': round(time.monotonic() - started, 2)}
         results.append(result)
+        if args.save_at_frame is not None:
+            result['saved_slots']=[str(p.relative_to(output)) for p in sorted(slots.glob('*.sfe'))]
+            result['slot_saved']=('state saved slot=0' in log and 'state operation failed:' not in log
+                                  and len(result['saved_slots'])==1)
         print(json.dumps(result), flush=True)
     if args.reference:
         reference = re.findall(r'^coop-replay tick=(\d+) state=([0-9a-f]+)',
@@ -164,6 +176,7 @@ def main():
     return 0 if same and all(r['exit_code'] == 0 and r['capture'] and r['stage_clear']
         and r['path_dispatch_errors'] == 0 and r['checkpoint_errors'] == 0
         and (not args.library_selection or r['library_title_pixels'] > 0)
+        and (args.save_at_frame is None or r['slot_saved'])
         and (not args.resume or r['resume_tick'] > 0) and r['actual_renderer'] == r['renderer'].lower() for r in results) else 1
 
 

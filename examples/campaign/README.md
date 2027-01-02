@@ -338,3 +338,18 @@ all eight relay boss combinations. Its initial
 inside either window backend. This is a playable short encounter relay using
 existing geometry, not the complete new-campaign or SF64-demake goal. Human
 handling, full campaign art, dialogue and balance acceptance remain open.
+
+Relay checkpoint continuation is also verified inside the final shield encounter.
+`checkpoint-capture/receipt.json` records a normal slot save at presentation frame
+5250 without changing the full reference trace. Fresh software and GPU-window
+processes resume the captured runtime state at logic tick 1750 and match both
+remaining checkpoints through tick 1886 (`checkpoint-resume/receipt.json`), with
+no checkpoint or native-dispatch errors. Test saves/settings stay in isolated
+validation directories. This checks in-fight continuation, not just completed
+mission checkpoints; it does not add autosaving during fights.
+
+The runtime harness accepts `--save-at-frame N` to retain a normal slot-0 save
+for continuation testing. It requires a fresh slot directory and treats a missing
+or failed save as a failed check. The receipt lists the saved file. The existing
+`--resume --reference TRACE` path checks a separately provisioned campaign
+checkpoint against the uninterrupted trace after its restored tick.
