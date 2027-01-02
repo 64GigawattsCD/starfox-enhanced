@@ -92,7 +92,7 @@ if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-foreach(check IN ITEMS campaign_project campaign_native campaign_editor campaign_paths campaign_program campaign_mission campaign_dialogue campaign_route campaign_variation interception_project interception_editor)
+foreach(check IN ITEMS campaign_project campaign_native campaign_editor campaign_paths campaign_program campaign_mission campaign_dialogue campaign_speech campaign_route campaign_variation interception_project interception_editor)
     add_test(NAME starfox_fork_${check}_tests
         COMMAND "${Python3_EXECUTABLE}" "${STARFOX_ROOT}/tests/${check}_tests.py")
 endforeach()
