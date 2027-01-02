@@ -18,7 +18,7 @@ inline CampaignHit campaign_hit(const CampaignMenu& menu,float x,float y) {
         return {};
     }
     if(menu.details()) {
-        const unsigned spacing=menu.speech_available()?14:16;
+        const unsigned spacing=menu.action_spacing();
         if(y>=100 && y<100+menu.action_count()*spacing) {
             const auto index=static_cast<unsigned>((y-100)/spacing);
             return {CampaignHitKind::action,index,menu.selected(),menu.speech_available() && index==4 && x<160};

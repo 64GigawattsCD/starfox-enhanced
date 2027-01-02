@@ -36,11 +36,13 @@ checks do not link a new APK or prove device save/load behavior.
    Speech caches still need explicit matching sidecar import and validation.
 2. Direct finger navigation is implemented in the shared library (see below).
    Physical Android ergonomics remain part of the device acceptance batch.
-3. Offer owned touch/controller selection for strategic play. TV defaults must
-   retain controller-only input; a connected partner must not steal a touch slot.
+3. Owned touch/controller selection is implemented for strategic play (below).
 4. Enable Android's ordinary library entry only after writable storage, import
    and navigation are connected. Keep Original/EX selection available, and retain
    separate built-in versus authored campaign progress.
+   Seed new campaign settings from the device's existing preferences without
+   overwriting campaign settings or copying gameplay checkpoints. Otherwise the
+   generic touch-on default would undo the TV's controller-only preference.
 5. Batch silent device checks when the phone is available and the TV is idle:
    import, new game, checkpoint continuation, switching campaigns, returning to
    Original and preserved settings. Test a native stage plus boss and strategic
@@ -103,3 +105,27 @@ across the latter two cases. Their status captures were inspected. The original
 These tests inject a local picker selection; they do not prove native Android
 document-provider behavior. Normal Android library entry and speech-sidecar
 import remain incomplete. Installed build 23 is unchanged.
+
+## Strategic input ownership
+
+Strategic campaign details now include TOUCH PILOTS: NONE, P1, P2 or BOTH.
+The default is NONE on every newly selected entry. Touch/accept cycles the
+choices; keyboard/controller left and right cycle in either direction. New Game
+and Continue forward the mask to the existing strategic host's reserved input
+slots. A touch-owned P1 leaves the first gamepad available to P2. This choice is
+per launch and is not part of campaign checkpoints or saved device preferences.
+Native campaign and Original/EX detail rows are unchanged.
+
+`campaign-ownership-tests.log` covers all masks, wrapping, default reset and
+Continue's saved-player-mode behavior. The full desktop build passes in
+`campaign-ownership-runtime-build.log`; the shared menu and strategic host also
+compile for both Android ABIs (`android/campaign-ownership-*.log`). Four hidden,
+silent cases pass in `campaign-ownership-final/receipt.json`: paging, Back,
+New Game with P1 touch and Continue with P2 touch. Both strategic cases preserve
+the reference checkpoint byte-for-byte. Continue here loads a completed sector;
+it establishes ownership forwarding and preservation, not a new mid-fight test.
+The menu captures were inspected. The earlier `campaign-ownership-runtime`
+receipt used an invalid test end tick and is superseded by the final batch.
+
+Physical touch/controller ergonomics and normal Android library entry remain
+pending; installed Android build 23 predates these changes.

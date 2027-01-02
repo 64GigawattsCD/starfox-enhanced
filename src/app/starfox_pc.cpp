@@ -8101,7 +8101,7 @@ int main(int argc, char** argv) {
                 if(!selection->interception.empty()) {
                     const auto* external=std::getenv("STARFOX_ASSET_BUNDLE");
                     const auto companion=external && *external?std::filesystem::u8path(external):writable_runtime_directory(executable_directory)/"Starfox-Assets.BIN";
-                    return starfox::app::run_interception_library(companion,selection->interception,selection->data_directory,selection->resume);
+                    return starfox::app::run_interception_library(companion,selection->interception,selection->data_directory,selection->resume,selection->touch_players);
                 }
                 library_experience=selection->ex;
                 if(!speech_cache_path && !selection->speech_cache.empty()) {

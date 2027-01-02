@@ -371,10 +371,13 @@ int run_interception_desktop(int argc,char** argv) try {
 } catch(const std::exception& error){std::cerr<<"Interception prototype: "<<error.what()<<'\n';return 1;}
 
 int run_interception_library(const std::filesystem::path& assets,const std::filesystem::path& scenario,
-    const std::filesystem::path& data,bool resume) {
+    const std::filesystem::path& data,bool resume,unsigned touch_players) {
+    if(touch_players>3)throw std::invalid_argument("Invalid strategic touch ownership");
     const auto utf8=[](const auto& path){const auto value=path.u8string();return std::string(value.begin(),value.end());};
     const auto checkpoint=data/"interception-checkpoint.sfe";
     std::vector<std::string> options{"--interception",utf8(assets),"--scenario",utf8(scenario),"--checkpoint",utf8(checkpoint)};
+    constexpr std::array touch_names{"none","1","2","both"};
+    options.push_back("--touch-player");options.push_back(touch_names[touch_players]);
     if(resume){options.push_back("--load");options.push_back(utf8(checkpoint));}
     if(std::getenv("STARFOX_TEST_FRAMES")) {
         options.push_back("--hidden");options.push_back("--ticks");
@@ -382,7 +385,7 @@ int run_interception_library(const std::filesystem::path& assets,const std::file
         if(std::getenv("STARFOX_TEST_INTERCEPTION_VERIFY"))options.push_back("--verify-demo");
     }
     std::vector<char*> args;for(auto& option:options)args.push_back(option.data());
-    std::cout<<"interception_library resume="<<resume<<" data="<<utf8(data)<<'\n';
+    std::cout<<"interception_library resume="<<resume<<" touch_players="<<touch_players<<" data="<<utf8(data)<<'\n';
     return run_interception_desktop(static_cast<int>(args.size()),args.data());
 }
 }

@@ -79,10 +79,20 @@ int main() try {
     check(scenario.data_directory!=app::campaign_data_directory(root/"data",*scenario.pack));
     app::CampaignMenu scenario_menu{scenarios};scenario_menu.select(2);scenario_menu.input(A::accept);
     const auto strategic_launch=scenario_menu.input(A::accept);check(strategic_launch && strategic_launch->interception==strategic/"patrol.SFEI" && strategic_launch->players==2);
+    check(strategic_launch->touch_players==0 && scenario_menu.action_count()==5);
+    scenario_menu.select_action(3);
+    for(unsigned mask=1;mask<=3;++mask){scenario_menu.input(A::accept);check(scenario_menu.touch_players()==mask);}
+    scenario_menu.input(A::right);check(scenario_menu.touch_players()==0);
+    scenario_menu.input(A::left);check(scenario_menu.touch_players()==3);
+    scenario_menu.select_action(0);check(scenario_menu.input(A::accept)->touch_players==3);
     std::filesystem::create_directories(scenario.data_directory);std::ofstream(scenario.data_directory/"campaign-checkpoint.sfe")<<"native";
     check(!app::scan_campaigns(strategic,root/"data").entries[2].checkpoint);
     std::ofstream(scenario.data_directory/"interception-checkpoint.sfe")<<"strategic";
     check(app::scan_campaigns(strategic,root/"data").entries[2].checkpoint);
+    app::CampaignMenu resume_touch{app::scan_campaigns(strategic,root/"data")};resume_touch.select(2);resume_touch.input(A::accept);
+    resume_touch.select_action(3);resume_touch.input(A::right);resume_touch.input(A::right);resume_touch.select_action(1);
+    const auto resumed_touch=resume_touch.input(A::accept);check(resumed_touch && resumed_touch->resume && resumed_touch->players==0 && resumed_touch->touch_players==2);
+    resume_touch.select(0);check(resume_touch.touch_players()==0 && resume_touch.action_count()==4);
     std::ofstream(strategic/"broken.sfei")<<"invalid";
     scenarios=app::scan_campaigns(strategic,root/"data");check(scenarios.entries.size()==4 && !scenarios.entries[2].error.empty());
     const auto locked=root/"locked";std::filesystem::create_directories(locked);interception_fixture(locked/"locked.sfei",true);

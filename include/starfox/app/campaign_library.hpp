@@ -79,6 +79,7 @@ struct CampaignLaunch {
     std::filesystem::path interception;
     std::filesystem::path speech_cache;
     unsigned speech_volume{100};
+    unsigned touch_players{}; // Per-launch ownership mask, not saved gameplay.
 };
 enum class CampaignAction {up,down,left,right,accept,back,import_pack};
 class CampaignMenu {
@@ -94,12 +95,14 @@ public:
     bool speech_available() const noexcept {return !entry().speech_cache.empty();}
     bool cached_speech() const noexcept {return cached_speech_;}
     unsigned speech_volume() const noexcept {return speech_volume_;}
-    unsigned action_count() const noexcept {return speech_available()?6U:4U;}
+    unsigned touch_players() const noexcept {return touch_players_;}
+    unsigned action_count() const noexcept {return speech_available()?6U:entry().interception?5U:4U;}
+    unsigned action_spacing() const noexcept {return action_count()>4?14U:16U;}
     bool details() const noexcept {return details_;}
     bool cancelled() const noexcept {return cancelled_;}
     bool take_import_request() noexcept {return std::exchange(import_requested_,false);}
     const std::string& message() const noexcept {return message_;}
-    void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;cached_speech_=false;speech_volume_=100;message_.clear();}}
+    void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;cached_speech_=false;speech_volume_=100;touch_players_=0;message_.clear();}}
     void select_action(unsigned row) {if(row<action_count()) {action_=row;message_.clear();}}
     std::optional<CampaignLaunch> input(CampaignAction input) {
         message_.clear();
@@ -109,16 +112,17 @@ public:
             const int delta=input==CampaignAction::down?1:-1;
             if(details_) action_=static_cast<unsigned>((int(action_)+delta+int(action_count()))%int(action_count()));
             else select((selected_+catalog_.entries.size()+delta)%catalog_.entries.size());
-        } else if(details_ && (input==CampaignAction::left || input==CampaignAction::right || (input==CampaignAction::accept && (action_==2 || (speech_available() && (action_==3 || action_==4)))))) {
+        } else if(details_ && (input==CampaignAction::left || input==CampaignAction::right || (input==CampaignAction::accept && (action_==2 || (entry().interception && action_==3) || (speech_available() && (action_==3 || action_==4)))))) {
             if(action_==2 && entry().allows(3-players_)) players_=3-players_;
             else if(speech_available() && action_==3)cached_speech_=!cached_speech_;
             else if(speech_available() && action_==4)speech_volume_=static_cast<unsigned>(std::clamp(int(speech_volume_)+(input==CampaignAction::left?-10:10),0,100));
+            else if(entry().interception && action_==3)touch_players_=(touch_players_+(input==CampaignAction::left?3:1))%4;
         } else if(input==CampaignAction::accept) {
             if(!details_) {details_=true;action_=0;players_=entry().allows(1)?1:2;}
             else if(action_==action_count()-1) details_=false;
             else if(!entry().error.empty()) message_=entry().error;
             else if(action_==1 && !entry().checkpoint) message_="No mission checkpoint has been saved yet.";
-            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{},cached_speech_?entry().speech_cache:std::filesystem::path{},speech_volume_};
+            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{},cached_speech_?entry().speech_cache:std::filesystem::path{},speech_volume_,touch_players_};
         }
         return {};
     }
@@ -129,6 +133,7 @@ private:
     bool details_{},cancelled_{},import_requested_{};
     bool cached_speech_{};
     unsigned speech_volume_{100};
+    unsigned touch_players_{};
     std::string message_;
 };
 } // namespace starfox::app

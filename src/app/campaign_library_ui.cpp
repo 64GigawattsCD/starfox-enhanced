@@ -186,8 +186,12 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 labels.push_back(std::string("RADIO VOICE: ")+(menu.cached_speech()?"CACHED":"ORIGINAL"));
                 labels.push_back("< SPEECH VOLUME: "+std::to_string(menu.speech_volume())+"% >");
             }
+            if(entry.interception) {
+                constexpr std::array names{"NONE","P1","P2","BOTH"};
+                labels.push_back(std::string("TOUCH PILOTS: ")+names[menu.touch_players()]);
+            }
             labels.push_back("BACK");
-            const auto spacing=menu.speech_available()?14:16;
+            const auto spacing=menu.action_spacing();
             for(unsigned i=0;i<labels.size();++i) {
                 if(menu.action()==i) rectangle(8,100+int(i)*spacing,304,14,2);
                 text((menu.action()==i?"> ":"  ")+labels[i],12,103+int(i)*spacing,
@@ -197,7 +201,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 entry.interception?"Shared fleet, two pilots. Autosaves during play and on exit. Continue starts paused.":
                 entry.checkpoint?"Continue keeps saved players. New game replaces the checkpoint after your next clear.":
                 "Separate settings and progress. Checkpoints appear after a mission clear.";
-            text(message,12,menu.speech_available()?190:178,entry.error.empty()?4:6,menu.speech_available()?2:3);
+            text(message,12,menu.action_count()>4?190:178,entry.error.empty()?4:6,menu.action_count()>4?2:3);
         }
         rectangle(0,224,320,16,1);
         if(!menu.details()) {text("< PAGE",12,228,menu.selected()>=8?3:4);text("PAGE >",116,228,(menu.selected()/8+1)*8<menu.catalog().entries.size()?3:4);}
