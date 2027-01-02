@@ -2,7 +2,7 @@
 
 Current product direction: [Enhanced SF1](ENHANCED-SF1-CAMPAIGN-DIRECTION.md) is
 the main campaign, Vanilla SF1/Vanilla SF2/EX are separate menu choices, and
-SF2 material feeds authored rail stages. Vanilla SF2 needs a real runtime adapter. [Dockable vehicles](DOCKABLE-VEHICLES-DESIGN.md) replace
+SF2 material feeds authored rail stages. Vanilla SF2 now has a [Windows host adapter](VANILLA-SF2-INTEGRATION.md); full campaign and mobile validation remain open. [Dockable vehicles](DOCKABLE-VEHICLES-DESIGN.md) replace
 the production folding-walker target. Historical prototype evidence below does
 not establish completion of these expanded requirements.
 

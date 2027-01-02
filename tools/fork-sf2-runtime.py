@@ -6,7 +6,10 @@ def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('exe','rom','output','script'):parser.add_argument('--'+key,type=Path,required=True)
-    args=parser.parse_args();exe,rom,output,script=(getattr(args,k).resolve() for k in ('exe','rom','output','script'))
+    parser.add_argument('--frames',type=int,default=3600,help='Scripted session length, 600..12000')
+    args=parser.parse_args()
+    if not 600<=args.frames<=12000:parser.error('--frames must be 600..12000')
+    exe,rom,output,script=(getattr(args,k).resolve() for k in ('exe','rom','output','script'))
     if not all(p.is_file() for p in (exe,rom,script)):parser.error('Existing executable, ROM and script required')
     if output.exists():parser.error('Use a fresh output directory; existing results are preserved')
     output.mkdir(parents=True);data=output/'data';packs=output/'packs';packs.mkdir()
@@ -17,7 +20,7 @@ def main():
         p=data/'campaigns'/mode/'pregame.cfg';p.parent.mkdir();p.write_text('SF2 isolation sentinel '+mode,encoding='utf-8');siblings.append(p)
     protected={str(p):digest(p) for p in [rom,*siblings,sf2/'rom-path.txt']}
     runs=[]
-    for label,frames,unpaced in [('scripted',3600,True),('reopen',120,False)]:
+    for label,frames,unpaced in [('scripted',args.frames,True),('reopen',120,False)]:
         folder=output/label;folder.mkdir();env=os.environ.copy()
         for key in list(env):
             if key.startswith(('STARFOX_TEST_','STARFOX_CAPTURE_')) or key=='STARFOX_SF2_ROM':env.pop(key)
@@ -32,7 +35,7 @@ def main():
         started=time.monotonic()
         with (folder/'stdout.log').open('w',encoding='utf-8') as stdout,(folder/'stderr.log').open('w',encoding='utf-8') as stderr:
             run=subprocess.run([str(exe),'--campaign-library',str(packs)],cwd=exe.parent,env=env,stdout=stdout,stderr=stderr,
-                timeout=180,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+                timeout=max(180,frames/20+30),creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         log=(folder/'stderr.log').read_text(encoding='utf-8',errors='replace')
         match=re.search(r'sf2-host frames=(\d+) clock=(\d+) video=([0-9a-f]+) battery=([0-9a-f]+) audio_frames=(\d+) return_library=1',log)
         passed=run.returncode==0 and bool(match) and int(match[1])==frames and 'campaign-library returned=builtin-sf2' in log

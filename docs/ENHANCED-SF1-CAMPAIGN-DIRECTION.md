@@ -70,5 +70,7 @@ runtime candidates before choosing an adapter; the current SF1/EX companion
 does not establish SF2 availability. No downloadable game data is assumed.
 
 Existing custom all-range/walker/interception prototypes are not Vanilla SF2
-and must not be presented under that label. Vanilla SF2 integration is currently
-unimplemented/unverified; adding this menu choice expands the remaining work.
+and must not be presented under that label. The Windows desktop SF2 host now
+launches from the campaign library, reaches the original difficulty screen, persists isolated battery data and returns to
+the library. See [integration evidence](VANILLA-SF2-INTEGRATION.md). Full
+campaign/control acceptance and phone/TV integration remain open.

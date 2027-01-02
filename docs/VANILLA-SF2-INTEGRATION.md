@@ -20,7 +20,7 @@ of the original MIT Arwing 2 runtime, not an external RetroArch launch.
 license are imported. The interpreter path needs no generated game instruction
 tables or disassembly. Game code/data are read solely from the local ROM.
 HD rendering, interpolation, slowdown removal and high-quality audio changes
-are disabled for vanilla validation. No host audio device or window is opened.
+are disabled for vanilla validation. Raw probes open no host audio device or window.
 
 ## Reproducible probe
 
@@ -159,3 +159,21 @@ configuration and sibling settings hashes remained unchanged. The separate
 `sf2-original-ex-smoke` batch passed 120-frame Original and EX software launches
 with captures. These checks establish desktop wiring and persistence, not a
 completed SF2 mission, audible acceptance, physical controls or mobile support.
+
+
+The longer raw probe now reaches the native strategic map: the 8000-frame
+Start-confirmation sequence (`sf2-gameplay-start`) restores and replays its
+last 4000 frames with identical serialized state, clock 2859608292 and full
+framebuffer CRC 79b48480. A 12000-frame sequence (`sf2-gameplay-flight`) also
+matches its final 6000-frame replay (clock 4289080284, full framebuffer CRC
+63a7fae6), but its inspected capture remains on the map/status display. Despite
+the scratch folder name, this does not establish flight or mission-clear coverage.
+A-button confirmation alone remained at difficulty selection; the native menu
+requires Start. Subsequent destination navigation uses the displayed B prompt.
+
+`tools/fork-sf2-runtime.py --frames N` supports bounded longer desktop checks
+(600..12000 frames). `tools/drive-sf2-session.py` accepts bounded JSON-line
+commands to advance the actual shared session without restarting it, drain audio
+silently and optionally capture a fresh BMP. This tool opens no window/audio
+device and writes no battery or emulator-state files; it supports efficient
+input-script development, not interactive player acceptance.
