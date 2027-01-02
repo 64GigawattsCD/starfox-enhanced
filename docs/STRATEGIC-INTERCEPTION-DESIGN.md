@@ -23,6 +23,33 @@ exits. The prototype is silent and defaults to software rendering. Arena combat
 uses the shared interpolated presentation. Optional GPU geometry is described
 below; touch controls and physical-controller acceptance remain unverified here.
 
+Authored scenarios may opt into independent [lock-on](ARENA-LOCK-ON.md) using
+`"lock_on": true` in their source or the editor's **lock_on: enabled** setting.
+P1 holds B, P2 holds G, or each gamepad holds right shoulder while firing. The
+setting belongs to the whole scenario and survives contacts, map transitions,
+library checkpoints and Continue. Omission/false preserves legacy behavior.
+The scripted demo driver uses held locks only when the authored rule enables it.
+
+Enabled scenarios compile as `SFEINT03`, with two ship IDs after the magic and
+the unchanged scenario payload. Combined checkpoint version/rules 3 uses the
+same class prefix and implies enabled targeting; active encounters use arena
+version 9. Encounter-bank definitions remain canonical without live targeting
+state. Restore rejects a changed rule or an active arena whose mode disagrees
+with its scenario. Disabled scenarios retain version-1/2 formats byte-for-byte.
+Seeded variants preserve the rule. Boss cost estimates do not price its effect
+on combat time or human difficulty.
+
+The full desktop build, 25 baseline suites and 12 hidden editor checks pass.
+`interception-lock/runtime/receipt.json` records two co-op clears at tick 600,
+home health 70 and state `9266f93b58c3e852`; 30/60/120 FPS and fresh-process
+continuation from tick 400 produce the same final save. The inspected midfight
+capture shows independent part locks with both walkers. The library receipt in
+`interception-lock/library` confirms New Game, automatic checkpoints, Continue,
+changed-definition rejection without save modification, and Original/EX startup.
+`changed-rules.json` also rejects a checkpoint after disabling targeting in the
+scenario. `legacy/receipt.json` retains the historical mixed-class route save
+byte-for-byte. These are silent desktop checks, not mobile/human acceptance.
+
 The fixed demo scenario has three inbound threats and two encounter definitions:
 the default sentry and the two-part shield boss. `--save NEW_FILE` writes the
 combined checkpoint on exit; `--load FILE` validates it against the demo's exact
@@ -411,7 +438,8 @@ build is recorded in `interception-library-build.log`.
 
 ## Remaining integration
 
-1. Add encounter preview and measured scenario balancing to the authoring workflow.
+1. Calibrate scenario difficulty through measured combat and human playtests;
+   isolated encounter previews and budget reports are already available.
 2. Extend the shared-clock session to native-stage encounters; authored arena
    transitions, results and home loss are integrated.
 3. Extend menu-level checkpoint coverage to travel, retreat, victory and home-loss

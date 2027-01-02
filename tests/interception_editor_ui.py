@@ -14,6 +14,16 @@ from interception_project import example,encode
 from project import ProjectError
 
 class ScenarioUiTests(unittest.TestCase):
+    def test_lock_on_apply_undo_compile_and_reopen(self):
+        e=self.editor;legacy=encode(e.doc.source,b'fixture',42)
+        e.settings['lock_on'][0].set('enabled');self.assertTrue(e.pending)
+        e.apply_all();self.assertTrue(e.doc.source['lock_on'])
+        self.assertEqual(encode(e.doc.source,b'fixture',42)[:10],b'SFEINT03'+bytes([0,0]))
+        e.undo();self.assertEqual(encode(e.doc.source,b'fixture',42),legacy)
+        e.redo();e.path=self.folder/'lock.json';e.save();e.open_path(e.path)
+        self.assertEqual(e.settings['lock_on'][0].get(),'enabled')
+        e.settings['lock_on'][0].set('disabled');e.apply_all()
+        self.assertEqual(encode(e.doc.source,b'fixture',42),legacy)
     def setUp(self):
         original=tk.Toplevel
         class HiddenWindow(original):

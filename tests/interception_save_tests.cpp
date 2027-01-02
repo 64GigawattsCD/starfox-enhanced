@@ -19,7 +19,7 @@ void check_interception_save(const InterceptionSessionState& state) {
     check(encode_interception_save(decode_interception_save(bytes,manifest),manifest)==bytes,"interception encoding not canonical");
     for(std::size_t size=0;size<bytes.size();++size)rejects([&]{decode_interception_save(std::span{bytes}.first(size),manifest);});
     rejects([&]{decode_interception_save(bytes,manifest+1);});
-    const unsigned shift=bytes[8]==2?2:0;
+    const unsigned shift=bytes[8]>=2?2:0;
     auto bad=bytes;bad[8]=255;rejects([&]{decode_interception_save(bad,manifest);});
     bad=bytes;bad[12]=255;rejects([&]{decode_interception_save(bad,manifest);});
     bad=bytes;bad.back()^=1;rejects([&]{decode_interception_save(bad,manifest);});
@@ -34,7 +34,7 @@ void check_interception_save(const InterceptionSessionState& state) {
     bad.resize(interception_save_limit+1);rejects([&]{decode_interception_save(bad,manifest);});
     if(shift) {
         bad=bytes;bad[24]=255;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
-        bad=bytes;bad[24]=bad[25]=0;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
+        if(bytes[8]==2){bad=bytes;bad[24]=bad[25]=0;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});}
     }
     auto invalid=state;invalid.strategy.home_health=65535;rejects([&]{encode_interception_save(invalid,manifest);});
     invalid=state;invalid.missions[0].id=0;rejects([&]{encode_interception_save(invalid,manifest);});

@@ -41,8 +41,8 @@ void validate(const InterceptionSessionState& state) {
 }
 std::vector<std::uint8_t> encode_interception_save(const InterceptionSessionState& state,std::uint32_t manifest) {
     validate(state);Writer payload;const auto& s=state.strategy;const auto& d=s.definition;
-    const unsigned version=d.ships==ArenaShips{}?1:2;
-    if(version==2)for(const auto ship:d.ships)payload.word(static_cast<unsigned>(ship),1);
+    const unsigned version=d.lock_on?3:d.ships==ArenaShips{}?1:2;
+    if(version>=2)for(const auto ship:d.ships)payload.word(static_cast<unsigned>(ship),1);
     payload.point(d.home);payload.point(d.fleet_start);
     payload.word(d.home_health,2);payload.word(d.fleet_speed,2);payload.word(d.contact_radius,2);
     payload.word(d.threats.size(),1);
@@ -69,14 +69,15 @@ std::vector<std::uint8_t> encode_interception_save(const InterceptionSessionStat
 InterceptionSessionState decode_interception_save(std::span<const std::uint8_t> bytes,std::uint32_t manifest) {
     require(bytes.size()>=32 && bytes.size()<=interception_save_limit,"invalid interception save size");
     require(std::equal(magic.begin(),magic.end(),bytes.begin()),"invalid interception save header");
-    Reader header{bytes,8};const auto version=header.word(4);require((version==1 || version==2) && header.word(4)==version,"unsupported interception version/rules");
+    Reader header{bytes,8};const auto version=header.word(4);require((version>=1 && version<=3) && header.word(4)==version,"unsupported interception version/rules");
     require(header.word(4)==manifest,"interception save asset manifest mismatch");
     require(header.word(4)==bytes.size()-32,"interception payload size mismatch");
     Reader trailer{bytes.last(8)};require(trailer.word(8)==checksum(bytes.first(bytes.size()-8)),"interception checksum mismatch");
     Reader in{bytes.subspan(24,bytes.size()-32)};InterceptionSessionState state;auto& s=state.strategy;auto& d=s.definition;
-    if(version==2) {
+    d.lock_on=version==3;
+    if(version>=2) {
         for(auto& ship:d.ships){ship=static_cast<ArenaShip>(in.word(1));static_cast<void>(handling(ship));}
-        require(d.ships!=ArenaShips{},"redundant interception ship save version");
+        require(d.lock_on || d.ships!=ArenaShips{},"redundant interception ship save version");
     }
     d.home=in.point();d.fleet_start=in.point();d.home_health=in.short_word();d.fleet_speed=in.short_word();d.contact_radius=in.short_word();
     const auto threats=in.word(1);require(threats>=1 && threats<=64,"invalid saved threat count");

@@ -41,8 +41,8 @@ def generate(source,identity,seed,max_cost,patrol=False,shields=False):
                 source_sha256=source_digest(source),result_sha256=source_digest(result),
                 options=dict(max_cost=max_cost,patrol=patrol,shields=shields),
                 selections=choices,budget=dict(maximum=max_cost,used=max_cost-remaining),pressure=pressure_report(result),
-                scope='Boss programs vary on referenced encounters; schedules, geometry, fleet classes and unused encounters are preserved. '
-                      'Costs count each scheduled threat once, exclude retries and are estimates, not measured difficulty.')
+                scope='Boss programs vary on referenced encounters; schedules, geometry, fleet classes, targeting rules and unused encounters are preserved. '
+                      'Costs count each scheduled threat once, exclude lock-on effects/retries and are estimates, not measured difficulty.')
     return result,report
 
 

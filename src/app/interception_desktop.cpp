@@ -41,6 +41,8 @@ std::array<input::ButtonMask,2> keyboard() {
         {SDL_SCANCODE_A,SDL_SCANCODE_D,SDL_SCANCODE_W,SDL_SCANCODE_S,SDL_SCANCODE_LSHIFT,SDL_SCANCODE_LCTRL,SDL_SCANCODE_SPACE,SDL_SCANCODE_F}}};
     constexpr std::array<ButtonMask,8> bits{left,right,up,down,x,y,b,a};
     for(unsigned p=0;p<2;++p)for(unsigned i=0;i<bits.size();++i)if(keys[bindings[p][i]])masks[p]|=bits[i];
+    if(keys[SDL_SCANCODE_B])masks[0]|=right_shoulder;
+    if(keys[SDL_SCANCODE_G])masks[1]|=right_shoulder;
     if(keys[SDL_SCANCODE_RETURN])masks[0]|=b;return masks;
 }
 struct Surface {
@@ -237,7 +239,9 @@ int run_interception_desktop(int argc,char** argv) try {
                 }
             } else if(verify) {
                 controls={};firing={true,true};const auto step=game.arena()->state().flight.ticks;
-                if(game.arena()->state().boss_program)for(unsigned p=0;p<2;++p) {
+                if(game.strategy().definition.lock_on)for(auto& control:controls) {
+                    control.transform=step==0;control.brake=true;control.lock=true;
+                } else if(game.arena()->state().boss_program)for(unsigned p=0;p<2;++p) {
                     controls[p].transform=step==0;controls[p].brake=step>=15;
                     if(step>=15 && step<23+p)controls[p].pitch=-1;
                 } else controls[0].brake=true;

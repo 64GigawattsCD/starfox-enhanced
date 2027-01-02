@@ -121,7 +121,7 @@ class Editor:
         notebook=ttk.Notebook(window);notebook.pack(fill='both',expand=True,padx=8,pady=8)
         settings=ttk.Frame(notebook,padding=10);threats=ttk.Frame(notebook,padding=10);missions=ttk.Frame(notebook,padding=10)
         for frame,label in [(settings,'Scenario'),(threats,'Threat schedule'),(missions,'Encounters')]:notebook.add(frame,text=label)
-        self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius','p1_ship','p2_ship'],{'p1_ship':SHIP_CLASSES,'p2_ship':SHIP_CLASSES})
+        self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius','p1_ship','p2_ship','lock_on'],{'p1_ship':SHIP_CLASSES,'p2_ship':SHIP_CLASSES,'lock_on':('disabled','enabled')})
         ttk.Button(settings,text='Apply all form edits',command=lambda:self.safe(self.apply_settings)).pack(anchor='w',pady=8)
         ttk.Button(settings,text='Pressure and boss estimates',command=lambda:self.safe(self.report)).pack(anchor='w')
         ttk.Button(settings,text='Generate boss variant',command=lambda:self.safe(self.generate_variant)).pack(anchor='w')
@@ -281,6 +281,7 @@ class Editor:
         source=self.doc.source;self.baselines={};self.loaded_ids={}
         values={key:source[key] for key in ('id','title','revision','home_health','fleet_speed','contact_radius')}
         classes=source.get('ship_classes',['balanced','balanced']);values.update(p1_ship=classes[0],p2_ship=classes[1])
+        values['lock_on']='enabled' if source.get('lock_on',False) else 'disabled'
         values.update(home_x=source['home'][0],home_y=source['home'][1],fleet_x=source['fleet_start'][0],fleet_y=source['fleet_start'][1]);self.fill(self.settings,values);self.baselines['settings']=self.values(self.settings)
         old=self.threat_list.selection();self.threat_list.delete(*self.threat_list.get_children())
         for t in source['threats']:self.threat_list.insert('', 'end',iid=str(t['id']),text=t['id'],values=(t['mission'],t['launch_tick'],t['speed'],t['damage']))
@@ -307,11 +308,14 @@ class Editor:
         updated.update({key:int(v[key]) for key in ('revision','home_health','fleet_speed','contact_radius')})
         updated.update(home=[int(v['home_x']),int(v['home_y'])],fleet_start=[int(v['fleet_x']),int(v['fleet_y'])])
         classes=[v['p1_ship'],v['p2_ship']]
+        require(v['lock_on'] in ('disabled','enabled'),'lock_on','select disabled or enabled')
         t=self.values(self.threat_fields);threat={k:int(t[k]) for k in ('id','launch_tick','speed','damage')}
         threat.update(mission=t['mission'],start=[int(t['x']),int(t['y'])])
         m=self.values(self.mission_fields);old_threat=int(self.threat_list.selection()[0]);old_mission=self.mission_list.selection()[0]
         def action(source):
             source.update(updated)
+            if v['lock_on']=='enabled':source['lock_on']=True
+            else:source.pop('lock_on',None)
             if classes==['balanced','balanced']:source.pop('ship_classes',None)
             else:source['ship_classes']=classes
             source['threats'][next(i for i,t in enumerate(source['threats']) if t['id']==old_threat)]=threat

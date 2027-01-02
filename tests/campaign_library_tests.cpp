@@ -12,7 +12,7 @@ void fixture(const std::filesystem::path& path,std::string_view id,unsigned revi
     if(route){word(data,0);word(data,1);text(data,"stage");text(data,"LEVEL1_1");word(data,1);text(data,"clear");word(data,campaign::ending);}
     word(data,assets::crc32(data));std::ofstream stream(path,std::ios::binary);stream.write(reinterpret_cast<const char*>(data.data()),data.size());check(bool(stream));
 }
-void interception_fixture(const std::filesystem::path& path) {
+void interception_fixture(const std::filesystem::path& path,bool lock_on=false) {
     std::vector<std::uint8_t> pack{'S','F','E','C','P','K','0','7'};
     word(pack,123);word(pack,0);word(pack,8);word(pack,1);word(pack,1);word(pack,2);
     text(pack,"interception-test");text(pack,"Interception test");text(pack,"LEVEL1_1");
@@ -20,6 +20,7 @@ void interception_fixture(const std::filesystem::path& path) {
     text(pack,"arena");word(pack,1);text(pack,"");word(pack,1);text(pack,"clear");word(pack,campaign::ending);word(pack,0);
     word(pack,assets::crc32(pack));
     std::vector<std::uint8_t> bytes{'S','F','E','I','N','T','0','1'};
+    if(lock_on){bytes[7]='3';bytes.push_back(0);bytes.push_back(0);}
     const auto half=[&](unsigned n){bytes.push_back(n&255);bytes.push_back(n>>8);};
     word(bytes,0);word(bytes,0);word(bytes,0);word(bytes,0);half(100);half(8);half(16);bytes.push_back(1);
     half(1);half(1);word(bytes,1000);word(bytes,0);word(bytes,0);half(1);half(10);
@@ -74,5 +75,8 @@ int main() try {
     check(app::scan_campaigns(strategic,root/"data").entries[2].checkpoint);
     std::ofstream(strategic/"broken.sfei")<<"invalid";
     scenarios=app::scan_campaigns(strategic,root/"data");check(scenarios.entries.size()==4 && !scenarios.entries[2].error.empty());
+    const auto locked=root/"locked";std::filesystem::create_directories(locked);interception_fixture(locked/"locked.sfei",true);
+    check(campaign::load_interception_pack(locked/"locked.sfei").strategy.lock_on);
+    check(app::scan_campaigns(locked,root/"data").entries[2].error.empty());
     std::cout<<"Campaign library checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

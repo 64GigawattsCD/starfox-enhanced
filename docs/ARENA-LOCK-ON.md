@@ -44,9 +44,10 @@ state before changing live state. Invalid disabled-mode targeting metadata canno
 be silently discarded by encoding. Replay identities append `_LOCK_V1` after any
 ship-class suffix. Diagnostic hashes include targeting only when enabled.
 
-Native campaign and strategic scenario formats do not yet declare this mode.
-Their checkpoint adapters reject an injected lock-enabled arena until that
-authoring integration is implemented. Mobile controls, target reticles and human
+Strategic scenarios declare this mode through their source/editor and preserve
+it in combined checkpoints; see [strategic integration](STRATEGIC-INTERCEPTION-DESIGN.md).
+Native linear/branching campaign formats do not yet declare this mode and reject
+injected lock-enabled arena saves. Mobile controls, target reticles and human
 balance review remain open.
 
 ## Validation

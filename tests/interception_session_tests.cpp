@@ -27,7 +27,9 @@ std::array<AllRangeControls,2> controls(const InterceptionSession& session) {
     std::array<AllRangeControls,2> result{};
     if(!session.arena())return result;
     const auto step=session.arena()->state().flight.ticks;
-    if(session.arena()->state().boss_program) {
+    if(session.strategy().definition.lock_on) {
+        for(auto& control:result){control.lock=true;control.brake=true;control.transform=step==0;}
+    } else if(session.arena()->state().boss_program) {
         for(unsigned p=0;p<2;++p) {
             result[p].transform=step==0;result[p].brake=step>=15;
             if(step>=15 && step<23+p)result[p].pitch=-1;
@@ -135,6 +137,30 @@ int main() try {
     rejects([&]{mixed_copy.restore(foreign);});check(mixed_copy.snapshot()==preserved,"rejected class restore changed live session");
     rejects([&]{game.restore(decode_interception_save(mixed_bytes,1234));});
     mixed_definition.ships[0]=static_cast<ArenaShip>(255);rejects([&]{InterceptionSession invalid(mixed_definition,missions);});
+    for(const auto ships:{ArenaShips{},ArenaShips{ArenaShip::interceptor,ArenaShip::sentinel}}) {
+        auto enabled=definition;enabled.lock_on=true;enabled.ships=ships;
+        InterceptionSession locked(enabled,missions);locked.tick({}, {},trig);locked.select(1);
+        while(!locked.arena())locked.tick({}, {},trig);
+        check(locked.arena()->state().lock_on,"contact lost authored targeting rules");
+        for(unsigned i=0;i<11;++i)locked.tick(controls(locked),{true,true},trig);
+        const auto checkpoint=locked.snapshot();check_interception_save(checkpoint);
+        const auto bytes=encode_interception_save(checkpoint,1234);
+        check(bytes[8]==3 && bytes[12]==3,"targeting rules missing from combined save version");
+        InterceptionSession copy(enabled,missions);copy.restore(decode_interception_save(bytes,1234));
+        auto wrong=checkpoint;wrong.arena->lock_on=false;
+        rejects([&]{copy.restore(wrong);});check(copy.snapshot()==checkpoint,"bad targeting restore mutated session");
+        rejects([&]{game.restore(checkpoint);});
+        unsigned victories=0;
+        for(unsigned i=0;i<2000 && !locked.strategy().won && !locked.strategy().lost;++i) {
+            if(!locked.arena()){locked.select(3);copy.select(3);}
+            const auto input=controls(locked);
+            const auto first=locked.tick(input,{true,true},trig),second=copy.tick(input,{true,true},trig);
+            check(first==second && locked.snapshot()==copy.snapshot(),"authored targeting save continuation diverged");
+            if(first && first->outcome==InterceptionOutcome::cleared){++victories;check(first->damage[0] && first->damage[1],"lock-on clear lost co-op contribution");}
+        }
+        check(locked.strategy().won && victories==2,"lock-on strategic route did not win both encounters");
+        check_interception_save(locked.snapshot());
+    }
     std::cout<<"interception session checks passed: two co-op boss clears, concurrent home damage, natural team defeat, simultaneous contact/loss, pause and complete snapshot continuation\n";
     return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

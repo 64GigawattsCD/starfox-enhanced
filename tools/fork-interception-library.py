@@ -35,7 +35,7 @@ def main():
         if partial==expected:raise RuntimeError('New game did not replace checkpoint with active encounter')
         if run('continue',600,True)!=expected:raise RuntimeError('Continue differs from uninterrupted game')
         if list((output/'data').rglob('campaign-checkpoint.sfe')):raise RuntimeError('Strategic mode wrote a native checkpoint')
-        changed=bytearray(args.scenario.read_bytes());struct.pack_into('<H',changed,49+(2 if changed[7]==ord('2') else 0),21)
+        changed=bytearray(args.scenario.read_bytes());struct.pack_into('<H',changed,49+(2 if changed[7] in (ord('2'),ord('3')) else 0),21)
         (library/'patrol.sfei').write_bytes(changed);env['STARFOX_TEST_INTERCEPTION_TICKS']='601'
         failed=subprocess.run([str(args.exe.resolve()),'--campaign-library',str(library)],cwd=args.exe.parent,env=env,capture_output=True,text=True,timeout=60,creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         diagnostic=failed.stdout+failed.stderr;(output/'changed-continue.log').write_text(diagnostic)

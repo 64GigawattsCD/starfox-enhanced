@@ -8,6 +8,19 @@ from interception_project import example,validate,encode,pressure_report
 from project import ProjectError
 
 class InterceptionProjectTests(unittest.TestCase):
+    def test_lock_on_format_and_variation_preservation(self):
+        from interception_variation import generate
+        source=example();legacy=encode(source,b'fixture',42)
+        source['lock_on']=False;self.assertEqual(encode(source,b'fixture',42),legacy)
+        source['lock_on']=True;packed=encode(source,b'fixture',42)
+        self.assertEqual(packed[:10],b'SFEINT03'+bytes([0,0]));self.assertEqual(packed[10:],legacy[8:])
+        source['ship_classes']=['interceptor','sentinel']
+        self.assertEqual(encode(source,b'fixture',42)[:10],b'SFEINT03'+bytes([1,2]))
+        variant,report=generate(source,'locked-variant',2,8,True,True)
+        self.assertTrue(variant['lock_on']);self.assertIn('lock-on',report['pressure']['scope'])
+        for value in (0,1,'true',None,[]):
+            source['lock_on']=value
+            with self.assertRaises(ProjectError):validate(source)
     def test_seeded_boss_budget_counts_each_threat(self):
         from interception_variation import generate
         source=example();before=copy.deepcopy(source);variants=set()

@@ -21,7 +21,8 @@ def point(value,path):
 
 def validate(source):
     require(type(source) is dict,'interception','expected object')
-    obj(source,'format_version id title revision home fleet_start home_health fleet_speed contact_radius threats missions'+(' ship_classes' if 'ship_classes' in source else ''),'interception')
+    obj(source,'format_version id title revision home fleet_start home_health fleet_speed contact_radius threats missions'+''.join(' '+k for k in ('ship_classes','lock_on') if k in source),'interception')
+    if 'lock_on' in source:require(type(source['lock_on']) is bool,'lock_on','expected boolean')
     if 'ship_classes' in source:
         classes=source['ship_classes'];array(classes,'ship_classes',2)
         require(len(classes)==2 and all(type(ship) is str and ship in SHIP_CLASSES for ship in classes),'ship_classes','select two known ship classes')
@@ -69,8 +70,9 @@ def encode(source,image,manifest,symbols=None):
     validate_campaign(project);pack=encode_campaign(project,image,manifest,symbols)
     indices={mission['id']:i+1 for i,mission in enumerate(missions)}
     classes=tuple(SHIP_CLASSES.index(ship) for ship in source.get('ship_classes',['balanced','balanced']))
-    output=bytearray(b'SFEINT02' if any(classes) else b'SFEINT01')
-    if any(classes):output.extend(classes)
+    lock_on=source.get('lock_on',False)
+    output=bytearray(b'SFEINT03' if lock_on else b'SFEINT02' if any(classes) else b'SFEINT01')
+    if lock_on or any(classes):output.extend(classes)
     output.extend(struct.pack('<4i3HB',*source['home'],*source['fleet_start'],source['home_health'],source['fleet_speed'],source['contact_radius'],len(source['threats'])))
     for threat in sorted(source['threats'],key=lambda t:t['id']):
         output.extend(struct.pack('<HH2iIHH',threat['id'],indices[threat['mission']],*threat['start'],threat['launch_tick'],threat['speed'],threat['damage']))
@@ -119,7 +121,7 @@ def pressure_report(source):
                 unused_encounters=sorted(set(costs)-{row['mission'] for row in arrivals}),
                 scope='Arrival deadlines assume no interceptions and include threats scheduled after a possible home loss. '
                       'Boss cost is per scheduled threat using existing preset estimates; custom programs are unpriced. '
-                      'Travel, geometry, ship handling, combat time and retries are not priced. This is not a playability guarantee.')
+                      'Travel, geometry, ship handling, lock-on, combat time and retries are not priced. This is not a playability guarantee.')
 
 
 def main():

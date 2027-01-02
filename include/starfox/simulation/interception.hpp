@@ -18,6 +18,7 @@ struct InterceptionDefinition {
     std::uint16_t home_health{100},fleet_speed{8},contact_radius{16};
     std::vector<InterceptionThreat> threats;
     ArenaShips ships{};
+    bool lock_on{};
     bool operator==(const InterceptionDefinition&) const = default;
 };
 enum class ThreatStatus : std::uint8_t { dormant,approaching,engaged,destroyed,impacted };
