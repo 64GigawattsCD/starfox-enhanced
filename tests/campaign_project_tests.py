@@ -21,6 +21,21 @@ def fixture():
                                       {"id": "opaque-1", "offset": 7, "source": IMAGE[7:].hex(), "fields": []}]}]}
 
 class CampaignProjectTests(unittest.TestCase):
+    def test_lock_on_capability_format_and_legacy_bytes(self):
+        from compile import encode
+        p=fixture();p['players']=[2];p['required_mechanics']+=['native-route','arena-sentry']
+        p['missions'][0].update(kind='arena-sentry',start_symbol='',records=[])
+        legacy=encode(p,IMAGE,123);p['missions'][0]['lock_on']=False
+        self.assertEqual(encode(p,IMAGE,123),legacy)
+        p['missions'][0]['lock_on']=True
+        with self.assertRaises(project.ProjectError):project.validate(p)
+        p['required_mechanics'].append('arena-lock-on');project.validate(p)
+        self.assertEqual(encode(p,IMAGE,123)[:8],b'SFECPK13')
+        for value in (1,0,None,'true'):
+            bad=copy.deepcopy(p);bad['missions'][0]['lock_on']=value
+            with self.assertRaises(project.ProjectError):project.validate(bad)
+        native=fixture();native['missions'][0]['lock_on']=False
+        with self.assertRaises(project.ProjectError):project.validate(native)
     def test_arena_mission_contract_and_version7(self):
         from compile import encode
         p=fixture()

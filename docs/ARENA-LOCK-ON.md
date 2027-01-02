@@ -46,9 +46,50 @@ ship-class suffix. Diagnostic hashes include targeting only when enabled.
 
 Strategic scenarios declare this mode through their source/editor and preserve
 it in combined checkpoints; see [strategic integration](STRATEGIC-INTERCEPTION-DESIGN.md).
-Native linear/branching campaign formats do not yet declare this mode and reject
-injected lock-enabled arena saves. Mobile controls, target reticles and human
-balance review remain open.
+Native linear/branching routes can enable it for individual arena missions as
+described below. Mobile controls, target reticles and human balance review remain
+open.
+
+## Native campaign routes
+
+The Routes editor exposes **Enable independent lock-on** for sentry arenas.
+Store and Apply commit the choice with its `arena-lock-on` dependency, preserving
+undo/redo, renamed missions, imported records and bulk route edits. Source JSON
+uses the optional boolean `lock_on`; native rail missions cannot declare it.
+Omission/false keeps the old pack layout. The arena example recipe accepts
+`--lock-on`, including with `--shield-sentry`.
+
+Packs with enabled missions use `SFECPK13`: the version-12 mission layout followed
+by a 32-bit targeting boolean before the start-symbol string. Empty terrain,
+interior, phase, patrol and part fields remain explicit in this layout. Feature
+bit 32 declares targeting; bits for terrain/interior/programs must still match
+the actual content. A redundant version-13 pack without an enabled arena is
+rejected. Strategic encounter banks reject these mission-local declarations;
+their targeting rule belongs to the strategic scenario instead.
+
+The native campaign host uses its existing mapped **R button + fire**, including
+custom keyboard/controller bindings. Its HUD displays that button-level hint.
+Standalone and strategic desktop modes retain B/C and G/Space. Entry and retry
+read the owning mission's rule, and checkpoints reject a mode mismatch before
+changing live play. Transitioning into an ordinary arena restores ordinary fire.
+Existing boss-cost estimates do not account for guided damage or human handling.
+
+Native integration validation uses `native-lock` in the local validation folder.
+The asset-backed `starfox_campaign_arena_check` passes guided checkpoint equality,
+changed-rule rejection and transition to an ordinary arena, along with its
+existing route tests. The generated 1035-byte pack enters the arena at route tick
+647, clears its shield boss at tick 780 with 220/220 damage, and completes both
+missions at tick 781. Software/GPU host runs have eight matching trace checkpoints
+and final `f395c16d97ed91a6`, without path or checkpoint errors. The native host's
+arena scene itself remains software-rendered; this is not GPU arena geometry
+or lighting acceptance. A fresh process resumes the saved route tick 658
+(arena tick 11) and matches the uninterrupted trace. The inspected capture shows
+independent targets and native R-button hints. Original/EX startup checks pass.
+
+Build logs are `native-lock-game-build.log` and `native-lock-baseline-build.log`;
+all 25 baseline suites pass. Authoring tests cover 15 project checks, 41 document
+checks and four hidden boss/route editor workflows. The format-3 strategic
+rejection harness was also updated and rejects 22 malformed scenarios.
 
 ## Validation
 

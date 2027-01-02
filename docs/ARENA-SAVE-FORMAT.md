@@ -145,5 +145,16 @@ flat preset is 3825 bytes; eight phases and 32 solids occupy 4343 bytes, within
 the unchanged 8192-byte limit. All fields are validated before live restoration.
 Unprogrammed states retain their existing canonical version-1..4 encoding.
 Standalone saves own their program; input replay identity additionally includes
-the program definition. Campaign restoration currently rejects these programs
-until mission records can verify exact ownership.
+the program definition. Campaign restoration verifies the exact owning mission's
+program, terrain and interior before accepting live combat state.
+
+## Later optional extensions
+
+Versions 6/7 add patrol and independently damageable parts; see
+[boss authoring](ARENA-BOSS-AUTHORING.md). Version 8 wraps the underlying
+version-1–7 layout with two [ship classes](ARENA-SHIP-CLASSES.md). Version 9 adds
+opt-in [independent targeting](ARENA-LOCK-ON.md), retaining the class/layout prefix
+and appending each pilot's target/charge plus projectile target IDs. Its version
+implies enabled targeting and is accepted only in combat mode. Campaign restores
+also require its targeting mode to match the mission/scenario declaration.
+States that do not use these extensions keep their historical encoding.

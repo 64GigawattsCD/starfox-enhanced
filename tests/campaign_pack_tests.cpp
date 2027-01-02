@@ -226,27 +226,39 @@ int main(int argc,char** argv) try {
     rejected([&]{(void)starfox::campaign::decode(version9(bad));});
     for(std::size_t length=0;length<v9.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v9).first(length));});
-    const auto version10=[&](std::vector<std::array<unsigned,8>> phases,unsigned features=16,unsigned kind=1,unsigned extent=0,unsigned period=0,std::vector<starfox::simulation::ArenaBossWeakPoint> parts={}) {
-        std::vector<std::uint8_t> data{'S','F','E','C','P','K','1',static_cast<std::uint8_t>(!parts.empty()?'2':extent || period?'1':'0')};
+    const auto version10=[&](std::vector<std::array<unsigned,8>> phases,unsigned features=16,unsigned kind=1,unsigned extent=0,unsigned period=0,std::vector<starfox::simulation::ArenaBossWeakPoint> parts={},int lock=-1) {
+        std::vector<std::uint8_t> data{'S','F','E','C','P','K','1',static_cast<std::uint8_t>(lock>=0?'3':!parts.empty()?'2':extent || period?'1':'0')};
         word(data,123);word(data,starfox::assets::crc32(source));word(data,static_cast<unsigned>(source.size()));
         word(data,1);word(data,1);word(data,2);text(data,"pulse");text(data,"Pulse");text(data,"LEVEL1_1");
         word(data,0);word(data,0);word(data,1);word(data,0);word(data,1);
         text(data,"stage");word(data,kind);word(data,0);word(data,0);
         word(data,static_cast<unsigned>(phases.size()));
         for(const auto& phase:phases)for(auto value:phase)word(data,value);
-        if(extent || period || !parts.empty()){word(data,extent);word(data,period);}
-        if(!parts.empty()) {
+        if(extent || period || !parts.empty() || lock>=0){word(data,extent);word(data,period);}
+        if(!parts.empty() || lock>=0) {
             word(data,static_cast<unsigned>(parts.size()));
             for(const auto& part:parts) {
                 word(data,part.id);word(data,part.health);word(data,part.radius);
                 for(auto v:part.offset)word(data,static_cast<std::uint32_t>(static_cast<std::int32_t>(v)));
             }
         }
+        if(lock>=0)word(data,static_cast<unsigned>(lock));
         text(data,kind==1?"":"LEVEL1_1");word(data,1);text(data,"clear");word(data,starfox::campaign::ending);
         word(data,features);word(data,starfox::assets::crc32(data));return data;
     };
     const std::vector<std::array<unsigned,8>> phases{{1,360,16,20,32,0,1,1},{2,240,12,16,40,128,3,1},{3,120,8,12,48,128,5,1}};
     const auto shield=starfox::simulation::shield_sentry_program();
+    const auto v13=version10({},32,1,0,0,{},1);
+    const auto locked=starfox::campaign::decode(v13);
+    check(locked.route->has_lock_on() && !locked.route->has_boss_program());
+    check(starfox::campaign::decode(version10(phases,48,1,0,0,shield.weak_points,1)).route->has_lock_on());
+    for(unsigned flags:{0U,16U,34U,36U,40U,48U,64U}) {
+        rejected([&]{(void)starfox::campaign::decode(version10({},flags,1,0,0,{},1));});
+    }
+    rejected([&]{(void)starfox::campaign::decode(version10({},32,0,0,0,{},1));});
+    for(int flag:{0,2,255})rejected([&]{(void)starfox::campaign::decode(version10({},32,1,0,0,{},flag));});
+    for(std::size_t length=0;length<v13.size();++length)
+        rejected([&]{(void)starfox::campaign::decode(std::span(v13).first(length));});
     const auto v12=version10(phases,16,1,0,0,shield.weak_points);
     check(starfox::campaign::decode(v12).route->missions[0].boss_program==shield);
     auto moving_shield=shield;moving_shield.patrol=starfox::simulation::ArenaBossPatrol{96,120};

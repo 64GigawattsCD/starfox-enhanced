@@ -36,7 +36,7 @@ inline InterceptionPack decode_interception_pack(std::span<const std::uint8_t> b
     require(pack.ex && pack.route && pack.supports_players(2) && !pack.supports_players(1) && pack.patches.empty() && pack.dialogue.empty());
     require(pack.route->missions.size()<=64);
     for(const auto& mission:pack.route->missions) {
-        require(mission.kind==MissionKind::arena_sentry);
+        require(mission.kind==MissionKind::arena_sentry && !mission.lock_on);
         result.missions.push_back({static_cast<std::uint16_t>(result.missions.size()+1),simulation::ArenaTerrain{mission.terrain},mission.interior,mission.boss_program});
     }
     const simulation::InterceptionSession checked(d,result.missions);

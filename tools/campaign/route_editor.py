@@ -19,6 +19,7 @@ def route_settings(project, missions):
     if any('terrain' in m for m in missions) and 'arena-terrain' not in mechanics:mechanics.append('arena-terrain')
     if any('interior' in m for m in missions) and 'arena-interior' not in mechanics:mechanics.append('arena-interior')
     if any('boss_program' in m for m in missions) and 'arena-boss-program' not in mechanics:mechanics.append('arena-boss-program')
+    if any(m.get('lock_on',False) for m in missions) and 'arena-lock-on' not in mechanics:mechanics.append('arena-lock-on')
     return {'required_mechanics':mechanics,'players':players}
 
 class RouteDraft:
@@ -61,6 +62,12 @@ class RouteDraft:
             for pool in self.boss_pools:
                 pool['targets']=[new_id if mid==old_id else mid for mid in pool['targets']]
             if self.entry==old_id:self.entry=new_id
+
+    def set_lock_on(self, mid, enabled):
+        mission=self.mission(mid)
+        require(mission.get('kind')=='arena-sentry' and type(enabled) is bool,mid,'lock-on requires an arena and boolean')
+        if enabled:mission['lock_on']=True
+        else:mission.pop('lock_on',None)
 
     def set_terrain(self, mid, heights):
         mission=self.mission(mid)
@@ -159,6 +166,9 @@ class RouteEditor:
         self.interior_button.pack(fill='x',pady=6)
         self.boss_button=ttk.Button(right,text='Edit boss phases',command=lambda:editor.safe(self.edit_boss))
         self.boss_button.pack(fill='x',pady=6)
+        self.lock_on=self.tk.BooleanVar()
+        self.lock_button=ttk.Checkbutton(right,text='Enable independent lock-on',variable=self.lock_on)
+        self.lock_button.pack(anchor='w',pady=4)
         ttk.Label(right,text='Exit → destination').pack(anchor='w',pady=(10,0))
         self.exit_form=ttk.Frame(right);self.exit_form.pack(fill='x')
         self.exit_values={};self.loaded=None;self.snapshot=None
@@ -181,7 +191,7 @@ class RouteEditor:
         selected=self.missions.selection()
         return selected[0] if selected else None
 
-    def state(self):return (self.mid.get(),self.start.get(),{k:v.get() for k,v in self.exit_values.items()})
+    def state(self):return (self.mid.get(),self.start.get(),{k:v.get() for k,v in self.exit_values.items()},self.lock_on.get())
 
     def dirty(self):return self.snapshot is not None and self.state()!=self.snapshot
 
@@ -211,6 +221,7 @@ class RouteEditor:
         self.terrain_button.configure(state='normal' if arena else 'disabled')
         self.interior_button.configure(state='normal' if arena else 'disabled')
         self.boss_button.configure(state='normal' if arena else 'disabled')
+        self.lock_button.configure(state='normal' if arena else 'disabled');self.lock_on.set(mission.get('lock_on',False))
         self.exit_choice.configure(state='disabled' if arena else 'readonly')
         self.exit_button.configure(state='disabled' if arena else 'normal')
         self.mid.set(mid);self.start.set(mission['start_symbol'])
@@ -441,6 +452,7 @@ class RouteEditor:
         self.draft.entry=self.entry.get()
         self.draft.update(self.loaded,self.mid.get(),self.start.get(),
                           {name:None if value.get()==ENDING else value.get() for name,value in self.exit_values.items()})
+        if self.draft.mission(self.mid.get()).get('kind')=='arena-sentry':self.draft.set_lock_on(self.mid.get(),self.lock_on.get())
         self.refresh(self.mid.get());self.message.set('Mission stored in draft. Validate and apply to update the project.')
 
     def revert(self):

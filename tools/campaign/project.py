@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior", "arena-boss-program"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior", "arena-boss-program", "arena-lock-on"}}
 
 class ProjectError(ValueError):
     pass
@@ -102,9 +102,12 @@ def validate(project):
     routed='native-route' in mechanics
     ids, spans = set(), []
     for mission in missions:
-        obj(mission, "id start_symbol exits records" + (" kind" if 'kind' in mission else "") + (" terrain" if 'terrain' in mission else "") + (" interior" if 'interior' in mission else "") + (" boss_program" if 'boss_program' in mission else ""), "mission")
+        obj(mission, "id start_symbol exits records" + ''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on') if key in mission), "mission")
         kind=mission.get('kind','native')
         require(kind in ('native','arena-sentry'), 'mission.kind', 'unsupported mission adapter')
+        if 'lock_on' in mission:
+            require(kind=='arena-sentry' and type(mission['lock_on']) is bool,'mission.lock_on','expected a boolean on an arena mission')
+            require(not mission['lock_on'] or 'arena-lock-on' in mechanics,'mission.lock_on','requires arena-lock-on capability')
         mid = mission["id"]
         ident(mid, "mission.id")
         require(mid not in ids, mid, "duplicate mission ID")

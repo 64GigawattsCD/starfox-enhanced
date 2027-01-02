@@ -23,6 +23,19 @@ class BossEditorUI(unittest.TestCase):
                 super().__init__(*args,**kwargs);self.withdraw()
         patcher=patch.object(tk,'Toplevel',HiddenWindow);patcher.start();self.addCleanup(patcher.stop)
 
+    def test_lock_on_checkbox_dirty_store_and_undo(self):
+        from editor import Editor
+        from route_editor import RouteDraft
+        root=tk.Tk();root.withdraw();self.addCleanup(lambda:(root.update_idletasks(),root.destroy()))
+        editor=Editor(root);editor.safe=lambda fn:fn();editor.doc=Document(fixture())
+        draft=RouteDraft(editor.doc);mid=draft.add('arena-sentry');draft.update('stage','stage','LEVEL1_1',{'clear':mid});draft.apply()
+        before=copy.deepcopy(editor.doc.project);route=RouteEditor(editor)
+        self.assertEqual(str(route.lock_button['state']),'disabled')
+        route.missions.selection_set(mid);route.select();route.lock_on.set(True)
+        self.assertTrue(route.dirty());route.store();route.apply()
+        self.assertTrue(editor.doc.project['missions'][1]['lock_on'])
+        editor.doc.undo();self.assertEqual(editor.doc.project,before)
+
     def test_boss_pool_editor_and_seeded_review(self):
         import json
         from editor import Editor

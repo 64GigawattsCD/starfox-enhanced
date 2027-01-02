@@ -13,7 +13,8 @@ public:
     using DrawView=std::function<void(const AllRangeView&,Framebuffer&,unsigned)>;
     void draw(const simulation::AllRangeState&,const simulation::ArenaCombatState*,
         const simulation::TrigTables&,Framebuffer& split,bool paused,
-        std::string_view outcome_hint={},const DrawView& draw_view={},const ArenaVisualState* visual=nullptr) const;
+        std::string_view outcome_hint={},const DrawView& draw_view={},const ArenaVisualState* visual=nullptr,
+        std::string_view lock_hint={}) const;
 private:
     assets::Shape ship_,grid_,sentry_,laser_,enemy_shot_;
     ScaledTextRenderer text_;

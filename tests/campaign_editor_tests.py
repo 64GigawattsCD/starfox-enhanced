@@ -311,6 +311,22 @@ class RouteDraftTests(unittest.TestCase):
         draft.mission(mid)['interior']=[dict(id=1,minimum=[200,-300,-20],maximum=[220,-200,20])]
         with self.assertRaisesRegex(ProjectError,'patrol intersects'):draft.set_boss_program(mid,patrol_sentry())
 
+    def test_lock_on_draft_rename_bulk_undo_and_disable(self):
+        from route_editor import RouteDraft
+        from compile import encode
+        from campaign_project_tests import IMAGE
+        doc=Document(fixture());before=copy.deepcopy(doc.project);draft=RouteDraft(doc)
+        mid=draft.add('arena-sentry');draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        with self.assertRaises(ProjectError):draft.set_lock_on('stage',True)
+        draft.set_lock_on(mid,True);draft.update(mid,'locked','',{'clear':None});draft.apply()
+        changed=copy.deepcopy(doc.project);self.assertTrue(changed['missions'][1]['lock_on'])
+        self.assertIn('arena-lock-on',changed['required_mechanics']);self.assertEqual(encode(changed,IMAGE,123)[:8],b'SFECPK13')
+        doc.undo();self.assertEqual(doc.project,before);doc.redo()
+        doc.replace_routes('stage',[{k:m[k] for k in ('id','start_symbol','exits')} for m in changed['missions']])
+        self.assertEqual(doc.project,changed)
+        draft=RouteDraft(doc);draft.set_lock_on('locked',False);draft.apply()
+        self.assertEqual(encode(doc.project,IMAGE,123)[:8],b'SFECPK07')
+
     def test_boss_phases_atomic_undo_bulk_and_legacy_preservation(self):
         from route_editor import RouteDraft
         from arena_boss import pulse_sentry

@@ -43,7 +43,7 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     if (!std::equal(magic.begin(), magic.end(), data.begin())
         || data[6]<'0' || data[6]>'9' || data[7]<'0' || data[7]>'9') fail();
     const unsigned version=(data[6]-'0')*10+data[7]-'0';
-    if(version<1 || version>12)fail();
+    if(version<1 || version>13)fail();
     const bool version2=version>=2;
     const bool version3=version==3;
     const bool version4=version>=4;
@@ -54,7 +54,8 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     const bool version9=version>=9;
     const bool version10=version>=10;
     const bool version11=version>=11;
-    const bool version12=version==12;
+    const bool version12=version>=12;
+    const bool version13=version==13;
     std::size_t cursor = 8;
     const auto u32 = [&]() {
         if (cursor > data.size()-4 || data.size()-4-cursor < 4) fail();
@@ -186,6 +187,7 @@ inline Pack decode(std::span<const std::uint8_t> data) {
                     m.boss_program->weak_points.push_back(part);
                 }
             }
+            if(version13){const auto lock=u32();if(lock>1)fail();m.lock_on=lock!=0;}
             m.start_symbol=text(128,m.kind==MissionKind::arena_sentry);
             if(m.kind==MissionKind::native && (!(lower(m.start_symbol[0])||upper(m.start_symbol[0])||m.start_symbol[0]=='_')
                 || !std::all_of(m.start_symbol.begin(),m.start_symbol.end(),[&](char c) {
@@ -200,14 +202,19 @@ inline Pack decode(std::span<const std::uint8_t> data) {
         if(version7 && (!route.has_arena() || pack.player_counts!=2)) fail();
         if(version8 && !version9 && !route.has_terrain()) fail();
         if(version9 && !version10 && !route.has_interior())fail();
-        if(version10 && !route.has_boss_program())fail();
+        if(version10 && !version13 && !route.has_boss_program())fail();
         if(version11 && !version12 && !std::any_of(route.missions.begin(),route.missions.end(),[](const auto& m){return m.boss_program && m.boss_program->patrol;}))fail();
-        if(version12 && !std::any_of(route.missions.begin(),route.missions.end(),[](const auto& m){return m.boss_program && !m.boss_program->weak_points.empty();}))fail();
+        if(version12 && !version13 && !std::any_of(route.missions.begin(),route.missions.end(),[](const auto& m){return m.boss_program && !m.boss_program->weak_points.empty();}))fail();
+        if(version13 && !route.has_lock_on())fail();
         pack.route=std::move(route);
     }
     if(version5) {
         const auto features=u32();
-        if(version10) {
+        if(version13) {
+            if(!pack.route || !(features&32) || features>63 || ((features&2) && !(features&1))
+                || bool(features&4)!=pack.route->has_terrain() || bool(features&8)!=pack.route->has_interior()
+                || bool(features&16)!=pack.route->has_boss_program())fail();
+        } else if(version10) {
             if(!pack.route || !(features&16) || features>31 || ((features&2) && !(features&1))
                 || bool(features&4)!=pack.route->has_terrain()
                 || bool(features&8)!=pack.route->has_interior())fail();

@@ -188,8 +188,8 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
             if(expected) {
                 result->campaign_arena_.emplace();
                 result->campaign_arena_->restore(std::get<ArenaCombatState>(decode_arena_save(arena,campaign_route_->identity,true)));
-                if(result->campaign_arena_->state().lock_on)
-                    throw std::runtime_error("This campaign mission does not declare lock-on combat");
+                if(result->campaign_arena_->state().lock_on!=campaign_route_->missions[result->campaign_mission_].lock_on)
+                    throw std::runtime_error("Saved arena targeting rules do not match this mission");
                 if(result->campaign_arena_->state().flight.terrain.elevations!=campaign_route_->missions[result->campaign_mission_].terrain)
                     throw std::runtime_error("Saved arena terrain does not match this mission");
                 if(result->campaign_arena_->state().boss_program!=campaign_route_->missions[result->campaign_mission_].boss_program)

@@ -8,7 +8,7 @@ from native import read_bundle
 from project import require
 
 
-def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, pulse=False, patrol=False,shields=False):
+def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, pulse=False, patrol=False,shields=False,lock_on=False):
     require(sum(bool(v) for v in (pulse,patrol,shields))<=1,'preset','choose one boss preset')
     require(not (terrain and interior),'preset','choose hills or the flat training room')
     project, _, report = build_stage(bundle, campaign_id)
@@ -19,6 +19,8 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, p
         project['missions'][0]['exits'][name] = 'sentry-arena'
     project['missions'].append(dict(id='sentry-arena', kind='arena-sentry', start_symbol='',
                                     exits={'clear': None}, records=[]))
+    if lock_on:
+        project['required_mechanics'].append('arena-lock-on');project['missions'][-1]['lock_on']=True
     if terrain:
         project['required_mechanics'].append('arena-terrain')
         project['missions'][-1]['terrain']=[(4-abs(x-4))*48+(4-abs(z-4))*64 for z in range(9) for x in range(9)]
@@ -37,6 +39,7 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, p
         scope='One authored native stage followed by the original sentry arena; not the full campaign goal.')
     if patrol:metadata['patrol']=True
     if shields:metadata['shields']=True
+    if lock_on:metadata['lock_on']=True
     return project,packed,metadata
 
 
@@ -50,10 +53,11 @@ def main():
     parser.add_argument('--pulse-sentry', action='store_true', help='Author three telegraphed boss phases')
     parser.add_argument('--patrol-sentry', action='store_true', help='Author moving telegraphed boss phases')
     parser.add_argument('--shield-sentry', action='store_true', help='Author independently damageable shield parts')
+    parser.add_argument('--lock-on', action='store_true', help='Enable independent targeting for the arena mission')
     args = parser.parse_args()
     try:
         require(not args.output.exists(), 'output', 'choose a new directory')
-        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior, args.pulse_sentry, args.patrol_sentry, args.shield_sentry)
+        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior, args.pulse_sentry, args.patrol_sentry, args.shield_sentry,args.lock_on)
         args.output.mkdir(parents=True)
         (args.output / 'project.json').write_text(json.dumps(project, indent=2)+'\n', encoding='utf-8')
         (args.output / 'report.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')

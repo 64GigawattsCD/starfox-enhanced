@@ -14,7 +14,7 @@ namespace starfox::campaign {
 inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
 struct Exit {std::string name;std::uint32_t target{ending};};
 enum class MissionKind : std::uint8_t {native,arena_sentry};
-struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;bool lock_on{};};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
@@ -34,6 +34,9 @@ struct Route {
     [[nodiscard]] bool has_boss_program() const noexcept {
         return std::any_of(missions.begin(),missions.end(),[](const auto& m){return m.boss_program.has_value();});
     }
+    [[nodiscard]] bool has_lock_on() const noexcept {
+        return std::any_of(missions.begin(),missions.end(),[](const auto& m){return m.lock_on;});
+    }
     static bool valid_id(const std::string& id) {
         return !id.empty() && id.size()<=64 && id[0]>='a' && id[0]<='z'
             && std::all_of(id.begin(),id.end(),[](char c) {return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-';});
@@ -51,6 +54,7 @@ struct Route {
         std::vector<bool> reached(missions.size()),finishes(missions.size());
         for(std::size_t i=0;i<missions.size();++i) {
             const auto& m=missions[i];
+            if(m.lock_on && m.kind!=MissionKind::arena_sentry)fail();
             if(m.boss_program) {
                 if(m.kind!=MissionKind::arena_sentry)fail();
                 try {m.boss_program->validate();}catch(const std::invalid_argument&){fail();}

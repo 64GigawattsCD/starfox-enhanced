@@ -66,7 +66,14 @@ int main(int argc,char** argv) try {
                 masks={input::b|input::y,input::b};
                 const auto& authored=pack->route->missions[game->campaign_mission()].terrain;
                 check(arena->state().flight.terrain.elevations==authored,"campaign did not load authored terrain");
-                if(!arena->state().flight.interior.solids.empty()) {
+                if(arena->state().lock_on) {
+                    const auto step=arena->state().flight.ticks;
+                    for(auto& mask:masks)mask=input::right_shoulder|input::b|input::y|(step==0?input::a:0);
+                    if(step==11) {
+                        auto saved=game->restored_state(game->save_state());
+                        check(saved->campaign_arena()->state()==arena->state(),"lock-on campaign checkpoint lost guided combat");
+                    }
+                } else if(!arena->state().flight.interior.solids.empty()) {
                     const auto step=arena->state().flight.ticks;
                     for(unsigned p=0;p<2;++p) {
                         const auto start=15+p*4,stop=145+p*4;masks[p]=step==0?input::a:0;
@@ -109,6 +116,24 @@ int main(int argc,char** argv) try {
     route.missions={{"first","",{{"clear",1}},campaign::MissionKind::arena_sentry},
                     {"finale","",{{"clear",campaign::ending}},campaign::MissionKind::arena_sentry}};
     route.validate();
+    {
+        auto locked_route=route;locked_route.missions[0].lock_on=true;
+        locked_route.missions[0].boss_program=simulation::shield_sentry_program();
+        auto locked=make();locked->configure_campaign_route(locked_route);locked->configure_local_players(2);
+        const auto held=input::right_shoulder|input::b|input::y;
+        for(unsigned i=0;i<11;++i)tick(*locked,held|(i==0?input::a:0),held|(i==0?input::a:0));
+        const auto snapshot=locked->save_state();auto copy=locked->restored_state(snapshot);
+        check(copy->campaign_arena()->state()==locked->campaign_arena()->state(),"native checkpoint lost lock-on state");
+        auto other=make();locked_route.missions[0].lock_on=false;other->configure_campaign_route(locked_route);
+        bool rejected=false;try{static_cast<void>(other->restored_state(snapshot));}
+        catch(const std::runtime_error& error){rejected=std::string(error.what()).find("targeting rules")!=std::string::npos;}
+        check(rejected,"native checkpoint accepted changed targeting rules");
+        for(unsigned i=0;i<400 && !locked->campaign_arena()->state().clear_tick;++i){tick(*locked,held,held);tick(*copy,held,held);}
+        const auto& state=locked->campaign_arena()->state();
+        check(state.clear_tick && state.damage_dealt[0] && state.damage_dealt[1] && state==copy->campaign_arena()->state(),"native guided co-op continuation failed");
+        tick(*locked,0,0,input::start);
+        check(locked->campaign_mission()==1 && !locked->campaign_arena()->state().lock_on,"mission transition leaked targeting rules");
+    }
     {
         auto terrain_route=route;terrain_route.missions[0].terrain.fill(128);terrain_route.missions[1].terrain.fill(256);
         auto terrain_game=make();terrain_game->configure_campaign_route(terrain_route);

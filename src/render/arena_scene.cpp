@@ -36,7 +36,7 @@ ArenaScene::ArenaScene(const assets::RomImage& rom,const assets::SymbolMap& symb
  :ship_(assets::ShapeDecoder{rom,symbols}.decode_by_name(symbols,"P1SHPARWING")),grid_(arena_grid()),
   sentry_(arena_crystal(120,8)),laser_(arena_crystal(8,14)),enemy_shot_(arena_crystal(10,9)),text_(rom,symbols) {}
 void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::ArenaCombatState* combat,
- const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view,const ArenaVisualState* visual) const {
+ const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view,const ArenaVisualState* visual,std::string_view lock_hint) const {
  if(split.width()!=448 || split.height()!=192 || split.draw_scale()!=1 || split.command_buffer())
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
         const auto& poses=visual?visual->flight:flight;
@@ -140,7 +140,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                     const auto& lock=combat->locks[p];
                     const auto target=lock.target==1?std::string("CORE"):"PART "+std::to_string(lock.target-1);
                     text_.draw_ascii(lock.target?"LOCK "+target+" "+(lock.charge==simulation::arena_lock_ticks?std::string("READY"):std::to_string(lock.charge)+"/10"):"LOCK NONE",4,160,view,14,0);
-                    text_.draw_ascii(p?"G:LOCK SPACE:FIRE":"B:LOCK C:FIRE",4,177,view,14,0);
+                    text_.draw_ascii(lock_hint.empty()?std::string_view{p?"G:LOCK SPACE:FIRE":"B:LOCK C:FIRE"}:lock_hint,4,177,view,14,0);
                 }
                 text_.draw_ascii("HP "+std::to_string((*combat).health[p])+"  LIVES "+std::to_string((*combat).reserves[p]),4,30,view,14,0);
                 text_.draw_ascii("SENTRY "+std::to_string((*combat).boss_health),4,43,view,14,0);

@@ -12519,7 +12519,7 @@ int main(int argc, char** argv) {
                 const auto arena_alpha=(snap_arena || coop_replay_finished)?1.:game.logic_interpolation_alpha(raster_batch.phase_fraction);
                 const auto arena_visual=campaign_arena_presentation.sample(arena_alpha);
                 campaign_arena_scene->draw(arena.flight,&arena,trigonometry,campaign_arena_frame,game.paused(),
-                    arena.clear_tick?"START TO CONTINUE":"START TO RETRY",{},&arena_visual);
+                    arena.clear_tick?"START TO CONTINUE":"START TO RETRY",{},&arena_visual,"R BUTTON:LOCK + FIRE");
                 if(exit_confirmation || state_slot_window) {
                     text_renderer.draw_ascii(exit_confirmation?(library_confirmation?"CAMPAIGNS?":"EXIT GAME?"):"SAVE SLOT "+std::to_string(state_slot),
                         176,110,campaign_arena_frame,14,0);

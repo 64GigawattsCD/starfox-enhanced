@@ -79,7 +79,7 @@ class Document:
         previous={m['id']:m for m in self.project['missions']}
         updated=[]
         for mission in missions:
-            obj(mission,'id start_symbol exits'+''.join(' '+key for key in ('kind','terrain','interior','boss_program') if isinstance(mission,dict) and key in mission),'route mission')
+            obj(mission,'id start_symbol exits'+''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on') if isinstance(mission,dict) and key in mission),'route mission')
             item=copy.deepcopy(mission)
             ident(item['id'],'route mission.id')
             item['records']=previous.get(item['id'],{}).get('records',[])
@@ -91,6 +91,8 @@ class Document:
                 item['interior']=copy.deepcopy(previous[item['id']]['interior'])
             if 'boss_program' not in item and 'boss_program' in previous.get(item['id'],{}):
                 item['boss_program']=copy.deepcopy(previous[item['id']]['boss_program'])
+            if 'lock_on' not in item and 'lock_on' in previous.get(item['id'],{}):
+                item['lock_on']=previous[item['id']]['lock_on']
             updated.append(item)
         settings=route_settings(self.project,updated)
         self.commit([(self.project,'entry',self.project['entry'],entry),
@@ -644,7 +646,7 @@ class Editor:
         ttk.Label(dialog,text='Edit entry and mission links. clear is the default exit; native-N selects a native completion signal. null ends the campaign. Existing source records stay attached to their mission IDs. Sentry arenas use kind arena-sentry, an empty start symbol and only clear; applying them makes the campaign two-player only.',wraplength=720,padding=10).pack(fill='x')
         text=self.tk.Text(dialog,wrap='none',undo=True);text.pack(fill='both',expand=True,padx=10)
         value={'entry':self.doc.project['entry'],'missions':[
-            {k:m[k] for k in ('id','start_symbol','exits','kind','terrain','interior','boss_program') if k in m} for m in self.doc.project['missions']]}
+            {k:m[k] for k in ('id','start_symbol','exits','kind','terrain','interior','boss_program','lock_on') if k in m} for m in self.doc.project['missions']]}
         text.insert('1.0',json.dumps(value,indent=2))
         def apply():
             from project import obj
