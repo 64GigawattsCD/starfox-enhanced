@@ -211,3 +211,39 @@ was inspected. The existing three-case pack-import/strategic-launch batch also
 passes in `speech-import-campaign-regression/receipt.json`, retaining the exact
 reference checkpoint SHA-256
 `658e109728c2bf9a00c7d05cf5fee334d3c4eb80fba7e81dbfc07e16af985209`.
+
+## Player briefings in the library
+
+Native campaign details expose **MISSION BRIEFINGS** when the pack contains
+player briefing text. The viewer lists authored missions in route order, omits
+missions without text, wraps at word boundaries (splitting only overlong words)
+and paginates ten lines at a time. Page numbers and the mission ID remain visible.
+Arrow keys/controller directions and the touch footer change pages; Back or
+Accept returns to the same campaign action without launching or changing its
+player/speech settings. Import is ignored while viewing. Touch releases are
+cancelled if keyboard/controller navigation changed the page or view in between.
+
+With both cached speech and briefings, the detail rows use twelve-pixel spacing
+to fit the existing screen. Campaigns without briefings retain their prior menu
+layout. The viewer changes no gameplay/checkpoint files. This is an optional
+pre-launch library viewer, not an automatic briefing at each mission transition.
+
+Menu unit checks cover wrapping, long words, blank-line pagination, boundary
+navigation, touch page controls, stale touch rejection, Back/Accept return,
+import suppression and the combined speech/briefing menu. The installed Android
+version 24 still predates the briefing format and screen.
+
+Validation: `briefing-menu-tests.log` passes the library suite; the full desktop
+build passes in `briefing-ui-build.log`. Both Android UI objects compile in
+`android/briefing-ui-arm64-v8a.log` and `android/briefing-ui-armeabi-v7a.log`.
+`tools/fork-campaign-briefings.py` passes three hidden/silent UI cases in
+`briefing-ui-runtime/receipt.json`: touch first page, touch next page and keyboard
+first page. First-page captures match exactly across input methods; both pages
+were visually inspected and are readable. Campaign bytes/timestamp and existing
+progress remain unchanged. The test-only `STARFOX_TEST_CAMPAIGN_CAPTURE_FRAME`
+allows a bounded intermediate-page capture without changing navigation.
+
+Physical controller/touch ergonomics, Android lifecycle and gameplay acceptance
+for briefing-bearing packs remain pending. The library viewer is implemented;
+authoring controls and automatic mission-transition presentation are separate
+remaining work.

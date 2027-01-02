@@ -78,6 +78,12 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             script.push_back({static_cast<unsigned>(number),code});
         }
     }
+    std::optional<unsigned> capture_tick;
+    if(const auto* value=testing?std::getenv("STARFOX_TEST_CAMPAIGN_CAPTURE_FRAME"):nullptr) {
+        std::size_t used{};const std::string raw{value};const auto n=std::stoul(raw,&used);
+        if(used!=raw.size() || n>600)throw std::runtime_error("Invalid campaign capture frame");
+        capture_tick=static_cast<unsigned>(n);
+    }
     std::optional<CampaignLaunch> launch;
     CampaignTouch touch;
     std::shared_ptr<CampaignDialog> pending_import;std::string import_message;
@@ -166,7 +172,12 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             pending_import.reset();
         }
         frame.clear(0);rectangle(0,0,320,24,1);text("STAR FOX ENHANCED",12,6,5,1,12);
-        if(!menu.details()) {
+        if(menu.briefing()) {
+            const auto& page=menu.briefing_pages().at(menu.briefing_page());
+            text("MISSION BRIEFING",12,32,5);text(page.mission,12,49,4,2);
+            for(std::size_t i=0;i<page.lines.size();++i)text(page.lines[i],12,79+int(i)*11,3);
+            text("PAGE "+std::to_string(menu.briefing_page()+1)+" / "+std::to_string(menu.briefing_pages().size()),12,204,4);
+        } else if(!menu.details()) {
             text("CAMPAIGNS",12,32,3);text(std::to_string(menu.selected()+1)+" / "+std::to_string(menu.catalog().entries.size()),116,32,4);
             text("IMPORT I",216,32,pending_import?4:3);
             const auto start=(menu.selected()/8)*8;
@@ -190,6 +201,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 constexpr std::array names{"NONE","P1","P2","BOTH"};
                 labels.push_back(std::string("TOUCH PILOTS: ")+names[menu.touch_players()]);
             }
+            if(menu.briefing_available())labels.push_back("MISSION BRIEFINGS");
             labels.push_back("BACK");
             const auto spacing=menu.action_spacing();
             for(unsigned i=0;i<labels.size();++i) {
@@ -204,11 +216,12 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             text(message,12,menu.action_count()>4?190:178,entry.error.empty()?4:6,menu.action_count()>4?2:3);
         }
         rectangle(0,224,320,16,1);
-        if(!menu.details()) {text("< PAGE",12,228,menu.selected()>=8?3:4);text("PAGE >",116,228,(menu.selected()/8+1)*8<menu.catalog().entries.size()?3:4);}
+        if(menu.briefing()) {text("< PAGE",12,228,menu.briefing_page()?3:4);text("PAGE >",116,228,menu.briefing_page()+1<menu.briefing_pages().size()?3:4);}
+        else if(!menu.details()) {text("< PAGE",12,228,menu.selected()>=8?3:4);text("PAGE >",116,228,(menu.selected()/8+1)*8<menu.catalog().entries.size()?3:4);}
         text("BACK",228,228,3);
         const auto pixels=frame.pixels();for(std::size_t i=0;i<pixels.size();++i) {const auto colour=palette[pixels[i]];rgba[i*4]=colour.r;rgba[i*4+1]=colour.g;rgba[i*4+2]=colour.b;rgba[i*4+3]=255;}
         check(SDL_UpdateTexture(ui.texture,nullptr,rgba.data(),640*4));check(SDL_RenderClear(ui.renderer));check(SDL_RenderTexture(ui.renderer,ui.texture,nullptr,nullptr));check(SDL_RenderPresent(ui.renderer));
-        if(testing && (launch || menu.cancelled())) if(const auto* capture=std::getenv("STARFOX_TEST_CAMPAIGN_CAPTURE_PATH"))
+        if(testing && (capture_tick?tick==*capture_tick:bool(launch) || menu.cancelled())) if(const auto* capture=std::getenv("STARFOX_TEST_CAMPAIGN_CAPTURE_PATH"))
             render::write_bmp(frame,std::filesystem::u8path(capture),palette);
         if(launch || menu.cancelled()) return launch;
         if(!testing || !std::getenv("STARFOX_TEST_UNPACED")) SDL_Delay(16);

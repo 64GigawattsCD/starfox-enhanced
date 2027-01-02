@@ -1049,3 +1049,8 @@ Python-compiled relay decodes in C++ with six mission entries and an embedded
 gameplay payload byte-identical to the verified original relay
 (`player-briefing-cross-language/receipt.json`). This is not UI or gameplay
 acceptance for the new format.
+
+The desktop library now exposes a paginated, read-only **MISSION BRIEFINGS**
+action for packs using this contract. See [viewer behavior and validation](ANDROID-CAMPAIGN-LIBRARY.md#player-briefings-in-the-library).
+This supersedes the earlier format milestone's missing-screen status; Android
+packages and automatic in-mission presentation have not yet been updated.

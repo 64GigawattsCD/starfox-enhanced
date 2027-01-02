@@ -194,5 +194,27 @@ int main() try {
     fixture(voice_folder/"duplicate.sfcp","voiced",1,3,true,true);reject_voice(voice);
     app::campaign_activate(tapped,app::campaign_hit(tapped,230,32));check(!tapped.take_import_request()); // details cannot import
     tapped.input(A::back);app::campaign_activate(tapped,app::campaign_hit(tapped,230,32));check(tapped.take_import_request() && !tapped.take_import_request());
+    auto briefing_catalog=app::scan_campaigns(imported,root/"data");
+    auto& briefing_pack=*briefing_catalog.entries[2].pack;
+    briefing_pack.mission_briefings={"BLOCKADE\nKeep both pilots firing.\n"+std::string(80,'X')};
+    auto briefing_pages=app::campaign_briefing_pages(briefing_pack);
+    check(briefing_pages.size()==1 && briefing_pages[0].lines.size()==5);
+    for(const auto& line:briefing_pages[0].lines)check(line.size()<=36);
+    briefing_pack.mission_briefings[0]=std::string(20,'\n')+"FINAL LINE";
+    check(app::campaign_briefing_pages(briefing_pack).size()==3);
+    app::CampaignMenu briefs{briefing_catalog};briefs.select(2);briefs.input(A::accept);
+    check(briefs.action_count()==5);briefs.select_action(3);check(!briefs.input(A::accept) && briefs.briefing());
+    check(briefs.briefing_pages().size()==3 && briefs.briefing_page()==0);
+    check(!app::campaign_activate(briefs,app::campaign_hit(briefs,120,230)) && briefs.briefing_page()==1);
+    briefs.input(A::right);briefs.input(A::right);check(briefs.briefing_page()==2);
+    app::CampaignTouch briefing_touch;briefing_touch.down(briefs,1,1,20,230);
+    briefs.input(A::left);briefing_touch.up(briefs,1,1,20,230);check(briefs.briefing_page()==1);
+    check(app::campaign_hit(briefs,30,115).kind==app::CampaignHitKind::none);
+    briefs.input(A::import_pack);check(!briefs.take_import_request());
+    briefs.input(A::back);check(!briefs.briefing() && briefs.details() && briefs.action()==3);
+    briefs.input(A::accept);check(briefs.briefing_page()==0);briefs.input(A::accept);check(!briefs.briefing());
+    briefing_catalog.entries[2].speech_cache="test.sfevoice";
+    app::CampaignMenu combined{briefing_catalog};combined.select(2);check(combined.action_count()==7 && combined.action_spacing()==12);
+    combined.input(A::accept);combined.select_action(5);combined.input(A::accept);check(combined.briefing());
     std::cout<<"Campaign library, import policy, touch navigation and mobile storage checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

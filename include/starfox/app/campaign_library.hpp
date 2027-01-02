@@ -1,5 +1,6 @@
 #pragma once
 #include "starfox/campaign/pack.hpp"
+#include "starfox/app/campaign_briefings.hpp"
 #include "starfox/campaign/interception_pack.hpp"
 #include <cctype>
 #include <optional>
@@ -109,16 +110,26 @@ public:
     bool cached_speech() const noexcept {return cached_speech_;}
     unsigned speech_volume() const noexcept {return speech_volume_;}
     unsigned touch_players() const noexcept {return touch_players_;}
-    unsigned action_count() const noexcept {return speech_available()?6U:entry().interception?5U:4U;}
-    unsigned action_spacing() const noexcept {return action_count()>4?14U:16U;}
+    bool briefing_available() const noexcept {return !entry().interception && entry().pack && !entry().pack->mission_briefings.empty();}
+    bool briefing() const noexcept {return briefing_;}
+    std::size_t briefing_page() const noexcept {return briefing_page_;}
+    const std::vector<CampaignBriefingPage>& briefing_pages() const noexcept {return briefing_pages_;}
+    unsigned action_count() const noexcept {return (speech_available()?6U:entry().interception?5U:4U)+(briefing_available()?1U:0U);}
+    unsigned action_spacing() const noexcept {return action_count()>6?12U:action_count()>4?14U:16U;}
     bool details() const noexcept {return details_;}
     bool cancelled() const noexcept {return cancelled_;}
     bool take_import_request() noexcept {return std::exchange(import_requested_,false);}
     const std::string& message() const noexcept {return message_;}
-    void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;cached_speech_=false;speech_volume_=100;touch_players_=0;message_.clear();}}
+    void select(std::size_t row) {if(row<catalog_.entries.size()) {selected_=row;players_=entry().allows(1)?1:2;cached_speech_=false;speech_volume_=100;touch_players_=0;briefing_=false;briefing_page_=0;briefing_pages_.clear();message_.clear();}}
     void select_action(unsigned row) {if(row<action_count()) {action_=row;message_.clear();}}
     std::optional<CampaignLaunch> input(CampaignAction input) {
         message_.clear();
+        if(briefing_) {
+            if(input==CampaignAction::back || input==CampaignAction::accept)briefing_=false;
+            else if((input==CampaignAction::left || input==CampaignAction::up) && briefing_page_)--briefing_page_;
+            else if((input==CampaignAction::right || input==CampaignAction::down) && briefing_page_+1<briefing_pages_.size())++briefing_page_;
+            return {};
+        }
         if(input==CampaignAction::import_pack) {if(!details_)import_requested_=true;return {};}
         if(input==CampaignAction::back) {if(details_) details_=false;else cancelled_=true;return {};}
         if(input==CampaignAction::up || input==CampaignAction::down) {
@@ -134,6 +145,9 @@ public:
             if(!details_) {details_=true;action_=0;players_=entry().allows(1)?1:2;}
             else if(action_==action_count()-1) details_=false;
             else if(!entry().error.empty()) message_=entry().error;
+            else if(briefing_available() && action_==action_count()-2) {
+                briefing_pages_=campaign_briefing_pages(*entry().pack);briefing_page_=0;briefing_=!briefing_pages_.empty();
+            }
             else if(action_==1 && !entry().checkpoint) message_="No mission checkpoint has been saved yet.";
             else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{},cached_speech_?entry().speech_cache:std::filesystem::path{},speech_volume_,touch_players_};
         }
@@ -148,5 +162,6 @@ private:
     unsigned speech_volume_{100};
     unsigned touch_players_{};
     std::string message_;
+    bool briefing_{};std::size_t briefing_page_{};std::vector<CampaignBriefingPage> briefing_pages_;
 };
 } // namespace starfox::app
