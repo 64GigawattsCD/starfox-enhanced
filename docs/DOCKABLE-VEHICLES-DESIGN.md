@@ -76,9 +76,27 @@ and TV control/readability checks. Human handling review remains required.
 
 The existing `ArenaVehicle` states (flight, landing, walker, taking_off), shared
 ship/walker geometry and transform button belong to the earlier prototype.
-There is currently no persistent dockable body registry, tank or submarine
-adapter, socket/ejection behavior, or completed content for this requirement.
-This document records the expanded target; it is not an implementation claim.
+An opt-in ownership foundation now exists in
+`include/starfox/simulation/dockable_vehicles.hpp`: up to 32 stable body IDs,
+mech/tank/sub kinds, separate body/core health, independent pilot occupancy,
+ejection-before-docking transactions and P1 arbitration for simultaneous
+requests. Disconnection retains ownership, pause does not advance the source
+tick, redocking never heals, and destroying a core releases its body. A wreck
+retains a living core until a stage adapter approves a safe ejection.
+
+Component save version 1 uses explicit little-endian fields and binds the full
+sorted ID/kind/maximum-health layout. Restore rejects duplicate occupancy,
+unknown bodies, invalid health/players, truncated/trailing data and changed
+layouts before changing live state. The targeted C++ suite passes mixed-body,
+competition/handoff, damage, pause/disconnection and 80-tick resumed/uninterrupted
+comparisons, plus every truncation of the component save.
+
+This is not wired into `AllRangeFlight`, campaign saves or player controls yet.
+Requests must represent geometry-confirmed transactions; the ownership class
+cannot authorize an approach, move a core, bypass a blocked socket or approve
+underwater flight. Persistent world poses, swept socket capture, safe egress,
+retry/respawn, body movement, rendering, editor/mobile integration and completed
+content remain open. The foundation does not close vehicle acceptance.
 
 ## Aquas and Zoness: upper and lower routes
 
