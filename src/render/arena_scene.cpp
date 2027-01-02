@@ -1,6 +1,7 @@
 #include "starfox/render/arena_scene.hpp"
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/render/walker_model.hpp"
+#include "starfox/render/dockable_mech_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
 #include "starfox/render/arena_interior.hpp"
 #include <stdexcept>
@@ -30,23 +31,6 @@ assets::Shape arena_crystal(int radius,std::uint8_t colour) {
         {2,0,5},{1,2,5},{3,1,5},{0,3,5}}})
         shape.faces.push_back({-1,0,{0,0,127},{triangle[0],triangle[1],triangle[2]}});
     return shape;
-}
-// Separate persistent chassis, including empty and wrecked bodies. This original
-// block mesh fits the upright collision envelope; the Arwing remains its own actor.
-assets::Shape mech_chassis(const simulation::DockSite& site,unsigned occupant,bool wreck) {
-    assets::Shape shape;shape.colour_words={static_cast<std::uint16_t>(0xc000|(wreck?8:occupant==1?3:occupant==2?9:7)),0xc00e};
-    const int w=site.half_extent[0],h=site.half_extent[1],d=site.half_extent[2];
-    const auto box=[&](int x,int y,int z,int rx,int ry,int rz,unsigned colour) {
-        const auto first=static_cast<std::uint8_t>(shape.vertices.size());
-        shape.vertices.insert(shape.vertices.end(),{{x-rx,y-ry,z-rz},{x+rx,y-ry,z-rz},{x+rx,y+ry,z-rz},{x-rx,y+ry,z-rz},
-            {x-rx,y-ry,z+rz},{x+rx,y-ry,z+rz},{x+rx,y+ry,z+rz},{x-rx,y+ry,z+rz}});
-        for(auto face:std::array<std::array<std::uint8_t,4>,6>{{{0,3,2,1},{4,5,6,7},{0,4,7,3},{1,2,6,5},{0,1,5,4},{3,7,6,2}}}) {
-            for(auto& v:face)v+=first;shape.faces.push_back({-1,static_cast<std::uint8_t>(colour),{0,0,127},{face[0],face[1],face[2],face[3]}});
-        }
-    };
-    box(0,-h/2,0,w/2,h/2,d/2,0);
-    for(int side:{-1,1}) {box(side*w/3,h/3,0,std::max(1,w/6),h/3,std::max(1,d/5),1);box(side*w/3,h-h/12,0,w/4,std::max(1,h/12),d/2,0);}
-    shape.word_coordinates.resize(shape.vertices.size(),true);return shape;
 }
 
 }
@@ -123,7 +107,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             const auto& world=mechs->world();
             for(unsigned i=0;i<world.sites().size();++i) {
                 unsigned occupant=0;for(unsigned p=0;p<2;++p)if(world.ownership().cores[p].body==world.sites()[i].body.id)occupant=p+1;
-                chassis.push_back(mech_chassis(world.sites()[i],occupant,!world.ownership().bodies[i].health));
+                chassis.push_back(dockable_mech_model(world.sites()[i],occupant,!world.ownership().bodies[i].health));
                 simulation::AllRangePilot pose;pose.position=world.body_positions()[i];pose.yaw=mechs->drives()[i].yaw;
                 if(visual)for(const auto& body:visual->mechs)if(body.id==world.sites()[i].body.id){pose.position=body.position;pose.yaw=body.yaw;}
                 actors.push_back(all_range_pilot_instance(chassis.back(),2000+i,pose));
@@ -179,6 +163,20 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 }
             }
             const auto prepared=render::prepare_all_range_view(camera,actors,trig,&flight.terrain,&flight.interior,p+1);
+            // The chassis is a multipart model. Sort its own triangles for
+            // this camera before either renderer consumes the shared mesh.
+            for(const auto& draw:prepared.draws)if(draw.id>=2000 && draw.id<2000+chassis.size()) {
+                auto& mesh=chassis[draw.id-2000];
+                const auto depth=[&](const assets::Face& face) {
+                    std::int64_t sum{};for(const auto index:face.vertex_indices) {
+                        const auto& v=mesh.vertices[index];const auto& m=draw.pose.rotation_matrix;
+                        sum+=std::int64_t{v.x}*m[2]+std::int64_t{v.y}*m[5]+std::int64_t{v.z}*m[8];
+                    }return sum;
+                };
+                std::sort(mesh.faces.begin(),mesh.faces.end(),[&](const auto& a,const auto& b) {
+                    const auto da=depth(a),db=depth(b);return da!=db?da>db:a.visibility_index<b.visibility_index;
+                });
+            }
             if(draw_view) draw_view(prepared,view,p);else draw_all_range_view(prepared,view);
             const auto mode=flight.pilots[p].vehicle;
             const auto body=mechs?mechs->world().ownership().cores[p].body:0;

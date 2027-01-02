@@ -1644,3 +1644,11 @@ bytes are unchanged. Moving and mixed-mode captures were inspected.
 the library and completes the rail-to-mech route with all eight previous gameplay
 checkpoints unchanged (tick 705, state `5b7ff9ef34e36ca7`). No phone/TV deployment
 or human handling acceptance is claimed.
+
+
+The original Kestrel dockable mech mesh replaces the block placeholder through
+an editable JSON -> native header workflow and matching background Blender
+preview. All 34 baseline suites and 12 hidden runtime cases pass; every gameplay
+save matches the previous art. See [the chassis art evidence](DOCKABLE-VEHICLES-DESIGN.md#original-kestrel-chassis-art-pass).
+This is a first art pass; articulation, socket visual alignment, campaign scene
+production and mobile/human acceptance remain open.

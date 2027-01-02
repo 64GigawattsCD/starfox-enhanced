@@ -1,6 +1,7 @@
 #include "starfox/render/all_range_view.hpp"
 #include "starfox/render/arena_presentation.hpp"
 #include "starfox/render/walker_model.hpp"
+#include "starfox/render/dockable_mech_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
 #include "starfox/render/arena_interior.hpp"
 #include <limits>
@@ -311,6 +312,17 @@ void mech_presentation_checks(const simulation::TrigTables& trig) {
     DockSite a{{10,DockBodyKind::mech,100}},b;
     a.position={-48,-104,-1400};a.half_extent={32,104,32};a.socket_offset={0,-152,0};a.egress_offset={0,-224,0};
     b=a;b.body.id=20;b.position[0]=48;
+    const auto original_site=a;
+    const auto empty=render::dockable_mech_model(a,0,false),occupied=render::dockable_mech_model(a,1,false),wreck=render::dockable_mech_model(a,1,true);
+    require(empty.vertices.size()==224 && empty.faces.size()==368,"native chassis mesh budget changed");
+    require(empty.vertices==occupied.vertices && empty.vertices==wreck.vertices,"occupancy changed physical model silhouette");
+    require(empty.colour_words!=occupied.colour_words && wreck.colour_words!=occupied.colour_words,"chassis states lack distinct materials");
+    for(const auto& point:empty.vertices)require(std::abs(point.x)<=32 && std::abs(point.y)<=104 && std::abs(point.z)<=32,"chassis art escapes collision envelope");
+    for(const auto& face:empty.faces) {
+        require(face.vertex_indices.size()==3 && face.visibility_index>=0 && unsigned(face.visibility_index)<empty.visibilities.size(),"chassis facing data missing");
+        for(const auto index:face.vertex_indices)require(index<empty.vertices.size(),"native chassis vertex index overflow");
+    }
+    require(a==original_site,"chassis art changed authored geometry");
     ArenaCombat game{{},{},std::nullopt,{},false,{a,b}};
     render::ArenaPresentation view;view.observe(game.state().flight,&game.state());
     std::array<AllRangeControls,2> input{};input[0].transform=input[1].transform=true;

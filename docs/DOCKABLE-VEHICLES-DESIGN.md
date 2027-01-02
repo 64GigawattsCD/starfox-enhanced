@@ -283,8 +283,8 @@ render in the same arena scene, with separate chassis/core health in the HUD.
 Docked boost displays the chassis reserve. Its camera frames the tall body and
 stays level during weapon elevation. A checked outer-shoulder offset and longer
 view frame the body without covering the boss; free Arwings retain their flight camera.
-The initial original block mesh is a geometry placeholder; it does not fold the
-Arwing or replace it with a walker. Chassis-aware presentation now blends continuous body poses and keeps each
+The initial block placeholder is superseded by the original Kestrel chassis
+art pass described below; it does not fold the Arwing or replace it with a walker. Chassis-aware presentation now blends continuous body poses and keeps each
 attached core at the displayed socket. Dock/eject, occupancy/layout changes and
 discontinuous history snap. Terrain contact is recomputed and conservative
 wall/other-body/core checks reject unsafe blends. Free cores resume the existing
@@ -375,3 +375,36 @@ bytes are unchanged. Moving and mixed-mode captures were inspected.
 the library and completes the rail-to-mech route with all eight previous gameplay
 checkpoints unchanged (tick 705, state `5b7ff9ef34e36ca7`). No phone/TV deployment
 or human handling acceptance is claimed.
+
+
+## Original Kestrel chassis art pass
+
+`assets/models/dockable_mech/chassis.json` now supplies an original MIT-licensed
+mesh with an open cradle, beveled chest/shoulders, separate leg armor, broad feet
+and side/rear pods. The Arwing remains the existing separate core actor. The
+mesh stays within the authored hull bounds and uses 224 vertices and 368 native
+triangles; per-face visibility and per-camera depth ordering serve the existing
+software/GPU render paths. Occupied P1/P2, empty and wrecked bodies have distinct
+material roles. This changes no collision, weapons, save bytes or source timing.
+
+`tools/generate_dockable_mech.py --check` validates bounded coordinates, native
+indices, nondegenerate triangles and the generated header. The source hash is
+canonical JSON for cross-platform checkout stability. The baseline now includes
+34 suites, all passing in `mech-chassis-art-baseline-tests.log`. The desktop
+build passed in `mech-chassis-art-runtime-build.log`. The later source-hash change
+only changes the generated header's comment; its mesh tables are unchanged.
+
+`tools/dockable_mech_blender.py` imports the exact triangulation into a separate
+Blender scene. `mech-chassis-art/preview.png` was inspected along with runtime
+fight and mixed Arwing/mech captures. `mech-chassis-art/runtime/receipt.json`
+passes all 12 hidden/silent software/GPU, 60/120/240 FPS, saved continuation,
+retry, pause/stall and sub-tick capture cases. `save-compatibility.json` confirms
+all 12 saves are byte-identical to the prior art. The boss still clears at tick
+58 with 120 damage per pilot and final state `216cc1b5b2262241`.
+
+This is a first original model pass, not full vehicle-art acceptance. Leg and
+weapon articulation, damage geometry, tighter visual socket support/alignment
+(the existing training socket leaves a visible vertical gap above the cradle),
+scene art, mobile performance/readability and human review remain open. Side pods
+are visual geometry; they do not yet originate shots. Small integer-scaled
+bodies and intersecting polygons retain native/painter rendering limitations.

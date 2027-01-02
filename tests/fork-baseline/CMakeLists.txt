@@ -92,6 +92,7 @@ if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME starfox_fork_dockable_mech_generated COMMAND "${Python3_EXECUTABLE}" "${STARFOX_ROOT}/tools/generate_dockable_mech.py" --check)
 add_executable(starfox_fork_arena_touch_tests "${STARFOX_ROOT}/tests/arena_touch_tests.cpp")
 target_include_directories(starfox_fork_arena_touch_tests PRIVATE "${STARFOX_ROOT}/include")
 target_compile_features(starfox_fork_arena_touch_tests PRIVATE cxx_std_20)
