@@ -26,8 +26,8 @@ void tick(simulation::GameSimulation& game,input::ButtonMask p1=input::b|input::
 }
 int main(int argc,char** argv) try {
     const bool expect_failed_gates=argc==6 && std::string_view{argv[5]}=="--expect-failed-gates";
-    const bool redock_mechs=argc==6 && std::string_view{argv[5]}=="--redock-mechs";
-    if(argc!=2 && argc!=5 && !expect_failed_gates && !redock_mechs) throw std::runtime_error("usage: starfox_campaign_arena_check ASSETS.BIN [PACK NATIVE_INPUTS NEW_RECORDING [--expect-failed-gates | --redock-mechs]]");
+    const bool redock_mechs=argc==6 && (std::string_view{argv[5]}=="--redock-mechs" || std::string_view{argv[5]}=="--redock-ground");
+    if(argc!=2 && argc!=5 && !expect_failed_gates && !redock_mechs) throw std::runtime_error("usage: starfox_campaign_arena_check ASSETS.BIN [PACK NATIVE_INPUTS NEW_RECORDING [--expect-failed-gates | --redock-mechs | --redock-ground]]");
     if(std::filesystem::file_size(argv[1])>64*1024*1024) throw std::runtime_error("asset companion too large");
     std::ifstream file(argv[1],std::ios::binary);
     const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file),{}};
@@ -98,7 +98,7 @@ int main(int argc,char** argv) try {
                     }
                     if(redock_mechs && returning_player<2) {
                         const auto& state=arena->state();const auto& definition=*state.mechs;
-                        simulation::DockableMechs driven{simulation::DockableWorld(definition.sites,state.flight.interior,definition.spawn),state.flight.terrain};
+                        simulation::ArenaGroundController driven{simulation::DockableWorld(definition.sites,state.flight.interior,definition.spawn),state.flight.terrain};
                         driven.load_state(definition.controller);const auto& world=driven.world();
                         check(world.sites().size()==2 && world.sites()[0].body.id==10 && world.sites()[1].body.id==20,"redock probe requires the two authored training bays");
                         masks={input::y,input::y};
@@ -121,11 +121,13 @@ int main(int argc,char** argv) try {
                                 check(!world.ownership().cores[p].body,"return flight failed to eject");departed=true;
                                 check(step-return_start<600,"return flight exceeded tick budget");
                                 const auto& pilot=state.flight.pilots[p];simulation::DockPoint target{};
+                                const auto& site=world.sites()[p];
+                                const int approach=parked[1]+(site.socket_offset[1]-std::min(40,std::max(0,site.capture_half_extent-8)))*256;
                                 double dx{},dz{};
                                 do {
-                                    target={parked[0]+(p?400:-400)*256,-280*256,parked[2]-350*256};
-                                    if(return_waypoint==1)target={parked[0],-280*256,parked[2]-350*256};
-                                    if(return_waypoint==2)target={parked[0],-256*256,parked[2]};
+                                    target={parked[0]+(p?400:-400)*256,approach-24*256,parked[2]-350*256};
+                                    if(return_waypoint==1)target={parked[0],approach-24*256,parked[2]-350*256};
+                                    if(return_waypoint==2)target={parked[0],approach,parked[2]};
                                     dx=double(target[0])-pilot.position[0];dz=double(target[2])-pilot.position[2];
                                     if(return_waypoint<2 && std::hypot(dx,dz)<80*256)++return_waypoint;else break;
                                 } while(true);
@@ -135,11 +137,15 @@ int main(int argc,char** argv) try {
                                 const auto& profile=simulation::handling(pilot.ship);
                                 if(std::abs(turn)>profile.yaw/2)masks[p]|=turn>0?input::right:input::left;
                                 if(std::abs(pitch-pilot.pitch)>profile.pitch/2)masks[p]|=pitch>pilot.pitch?input::down:input::up;
-                                const bool docking=return_waypoint==2 && std::abs(dx)<48*256 && std::abs(dz)<48*256
-                                    && std::abs(pilot.position[1]-parked[1]-world.sites()[p].socket_offset[1]*256)<48*256 && !transform_held;
+                                const bool docking=return_waypoint==2 && std::abs(dx)<site.capture_half_extent*256 && std::abs(dz)<site.capture_half_extent*256
+                                    && std::abs(pilot.position[1]-parked[1]-world.sites()[p].socket_offset[1]*256)<site.capture_half_extent*256 && !transform_held;
                                 if(docking)masks[p]|=input::a;transform_held=docking;
                             }
                         }
+                    }
+                    if(redock_mechs && returning_player==2)for(unsigned p=0;p<2;++p) {
+                        const auto& site=arena->state().mechs->sites[p];
+                        if(site.body.kind==simulation::DockBodyKind::tank && arena->state().flight.pilots[p].pitch>-1536)masks[p]|=input::aim_up;
                     }
                     if(step==30) {
                         auto saved=game->restored_state(game->save_state());

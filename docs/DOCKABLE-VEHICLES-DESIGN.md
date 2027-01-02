@@ -715,3 +715,26 @@ arena frame was inspected. `ground-campaign/legacy-runtime/receipt.json` matches
 the prior mech campaign's complete reference trace and final `68bf9349dec8b8ac`.
 The build receipt is `ground-campaign-build.log`. No mobile deployment or full
 campaign-content completion is claimed.
+
+
+### Real-flight mixed redocking acceptance slice
+
+`check_campaign_arena --redock-ground` now derives return heights and capture
+checks from authored sockets and capture extents, and reconstructs the shared
+ground controller. It uses ordinary yaw, pitch, brake and Transform input to
+eject and fly each pilot around a return circuit before firing at the sentry.
+No pilot pose writes, teleports or synthetic movement endpoints are used.
+
+`ground-campaign/redock-check.log` proves P1 mech redocking at arena tick 165
+(163 flight ticks) and P2 tank redocking at tick 331 (165 flight ticks). Both
+cores retain 100 health and both reserves; the tank returns with 52 hull health.
+Assertions check parked position, no healing and unchanged partner occupancy.
+A mid-flight whole-game restore matches 364 continuation ticks. Both players
+then clear the boss with 130/110 damage; the route completes at global tick 1041.
+
+`ground-campaign/redock-runtime/receipt.json` matches all 11 software/GPU
+checkpoints, final `4528b706659ae6d0`. The inspected frame at presentation 2700
+shows P2's free Arwing and the parked tank while P1 remains docked in the mech.
+The existing `--redock-mechs` alias remains supported; the earlier mech-only
+recording is byte-identical (`legacy-redock-comparison.json`). Mobile touch aim,
+physical-controller handling acceptance and production stage content remain open.
