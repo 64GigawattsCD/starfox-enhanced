@@ -1139,3 +1139,64 @@ number (1..16 excluding 8, 9, 10). No extra word follows an absent mission.
 The inner pack is still limited to v1..14, and the outer checksum remains the
 route identity used by whole-game saves. Plans without rules retain v15 bytes.
 This is a reusable gate-only rule, not the Corneria rescue-and-gates conjunction.
+
+
+## Dockable mech layouts (SFECPK17)
+
+An `arena-sentry` mission may contain a nonempty `mechs` array when the project
+requires `dockable-mechs`. Existing arena requirements still apply: EX base,
+`native-route`, `arena-sentry`, and exactly two players. Each body is persistent;
+its Arwing pilot can dock, drive, eject and return without repairing the hull.
+The authored layout supplies spawn geometry, not current occupancy or damage.
+
+```json
+"mechs": [
+  {
+    "id": 10,
+    "health": 100,
+    "position": [-48, -104, -1400],
+    "half_extent": [32, 104, 32],
+    "socket_offset": [0, -152, 0],
+    "egress_offset": [0, -224, 0],
+    "capture_half_extent": 16
+  }
+]
+```
+
+Positions and dimensions are integer world units, with negative Y up. IDs are
+unique nonzero u32 values; health is 1–10000; there are at most 32 bodies per
+mission. Half extents are 1–128 and horizontal X/Z extents must match. The body
+must rest exactly on the authored terrain and stay inside the arena bounds.
+Socket/egress offsets are central in X/Z; the socket is at or above the hull top,
+and egress extends at least 24 units farther upward. Socket offsets are bounded
+to ±256, egress offsets to ±512, and capture half extent to 1–64. Height ceiling,
+world bounds, body/body and body/interior overlap, entry/respawn volumes and boss
+layout clearance are validated in Python and C++. Other vehicle kinds are not
+encoded by this feature; tank/submarine authoring will require their own handling.
+
+Routes > Edit dockable mech bodies provides typed numeric fields, row add/update/
+delete, a starting pair and removal. Store layout changes the route draft;
+Validate and apply commits it with ordinary undo. Bulk route edits preserve an
+omitted existing mech layout. Use the dedicated removal action to remove it.
+Terrain/interior/boss changes are revalidated with the complete mission on apply.
+
+SFECPK17 wraps a complete v1–16 pack: magic, u32 inner byte length, inner pack,
+u32 mission count, then one u32 body count per mission. Bodies are sorted by ID.
+Each record is u32 ID, u32 maximum health, four XYZ signed-i32 triplets in the
+order position/half extent/socket offset/egress offset, and u32 capture half
+extent. Integers are little-endian. The final u32 CRC32 covers the envelope and
+becomes route identity. At least one body must exist; nested v17 envelopes,
+non-arena bodies, duplicate/unsorted IDs, malformed geometry and trailing data
+reject. The complete pack remains limited to 1 MiB. Projects without mechs keep
+their previous canonical pack bytes, including briefing and flight-gate wrappers.
+
+Campaign entry/retry constructs the same `ArenaCombat` mech controller as the
+standalone host. Transform uses the shared nearby-socket selection; geometry
+still decides whether approach or ejection is safe. Whole-game checkpoints retain
+arena v10 data and bind the exact sorted authored layout and fixed entry spawns
+in addition to terrain, interior, targeting and boss program. A changed body ID,
+health limit or geometry is not accepted as the same saved mission.
+
+Installed Android v25 does not yet read SFECPK17. Production mech art, smooth
+body/core presentation, tank/submarine systems and Aquas/Zoness transfers remain
+separate roadmap gates.

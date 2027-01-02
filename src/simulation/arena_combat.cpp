@@ -166,6 +166,20 @@ bool ArenaCombat::spawn(ArenaShot shot) {
     for(auto& slot:state_.shots) if(!slot.life) {slot=shot;return true;}
     return false;
 }
+std::array<std::uint32_t,2> ArenaCombat::dock_targets() const {
+    std::array<std::uint32_t,2> targets{};if(!mechs_)return targets;
+    const auto& world=mechs_->world();
+    for(unsigned p=0;p<2;++p)if(!world.ownership().cores[p].body) {
+        std::int64_t nearest=std::int64_t{160*256}*(160*256);
+        for(unsigned i=0;i<world.sites().size();++i) {
+            const auto& site=world.sites()[i];if(!world.ownership().bodies[i].health)continue;
+            std::int64_t distance=0;
+            for(unsigned a=0;a<3;++a){const auto delta=std::int64_t{world.cores()[p][a]}-world.body_positions()[i][a]-site.socket_offset[a]*256;distance+=delta*delta;}
+            if(distance<nearest){nearest=distance;targets[p]=site.body.id;}
+        }
+    }
+    return targets;
+}
 void ArenaCombat::sync_mechs() {
     if(!mechs_)return;
     state_.mechs->controller=mechs_->save_state();

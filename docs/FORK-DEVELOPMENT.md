@@ -1589,3 +1589,31 @@ views preserve the boss sightline. The final bounded-query build resumes to
 identical save/image bytes (`mech-combat-bounds/receipt.json`); Original/EX
 120-frame hidden smoke checks pass. This does not close production campaign,
 art, interpolation, tank/submarine or mobile acceptance.
+
+
+## Authored campaign mech integration
+
+Mission projects now accept bounded `mechs` layouts through the typed Routes
+editor, with automatic `dockable-mechs` capability tracking, undo and preservation
+in bulk edits. SFECPK17 wraps the existing campaign format; legacy packs retain
+their bytes. Campaign arenas share desktop socket selection and the existing
+combat/scene path. Whole-game saves bind chassis geometry, health limits and
+entry spawns to the selected mission and reject incompatible layouts.
+
+The `arena_example.py --mechs` recipe creates a selectable Dockable Mech Assault
+prototype: an existing native rail fixture followed by the two-player sentry.
+`campaign-mechs/route-check.log` records entry at tick 647, both pilots dealing
+120 damage, clear at 704 and campaign completion at 705. A checkpoint at 677
+continues identically for 28 checks; changed chassis definitions reject.
+`campaign-mechs/runtime/receipt.json` records hidden, silent software/GPU-window
+library selections with eight identical gameplay checkpoints and final state
+`5b7ff9ef34e36ca7`. The fight capture was inspected: both mech HUDs, chassis and
+sentry are visible. Campaign arena geometry remains software-rendered in either
+window backend. All 33 baseline suites pass in `campaign-mechs-baseline-tests.log`;
+the real hidden Tk edit/store/undo check is `campaign-mechs/editor-receipt.json`.
+The full desktop/probe build is `campaign-mechs-runtime-build.log`.
+
+This closes the prototype campaign/editor connection, not production SF2 rail
+content. Chassis art/interpolation, tank/submarine drivers, Aquas/Zoness routes,
+human handling and mobile integration remain open. Installed Android v25 accepts
+packs only through SFECPK14; this pack has not been deployed to phone or TV.

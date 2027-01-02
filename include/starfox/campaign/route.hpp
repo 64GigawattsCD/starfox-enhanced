@@ -11,6 +11,7 @@
 #include "starfox/simulation/arena_terrain.hpp"
 #include "starfox/simulation/arena_boss.hpp"
 #include "starfox/simulation/flight_gates.hpp"
+#include "starfox/simulation/dockable_mech.hpp"
 namespace starfox::campaign {
 inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
 struct Exit {std::string name;std::uint32_t target{ending};};
@@ -22,7 +23,7 @@ struct FlightGates {
     std::uint8_t completion_exit{}; // Zero preserves native routing; otherwise selects a declared exit.
     simulation::AuthoredFlightGates create() const {return {origin_cursor,origin_wait,gates,maximum_step};}
 };
-struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;bool lock_on{};std::optional<FlightGates> flight_gates;};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;bool lock_on{};std::optional<FlightGates> flight_gates;std::vector<simulation::DockSite> mechs;};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
@@ -72,6 +73,21 @@ struct Route {
                     if(!valid_exit(name) || std::none_of(m.exits.begin(),m.exits.end(),[&](const auto& e){return e.name==name;}))fail();
                 }
                 try {static_cast<void>(m.flight_gates->create());}catch(const std::invalid_argument&){fail();}
+            }
+            if(!m.mechs.empty()) {
+                if(m.kind!=MissionKind::arena_sentry)fail();
+                const simulation::ArenaTerrain terrain{m.terrain};
+                std::array<simulation::DockPoint,2> spawn;
+                for(unsigned p=0;p<2;++p)spawn[p]={p?48*256:-48*256,terrain.surface_y(p?48*256:-48*256,-1400*256)-256*256,-1400*256};
+                try {
+                    simulation::DockableMechs checked{simulation::DockableWorld(m.mechs,m.interior,spawn),terrain};
+                    for(const auto& site:m.mechs) {
+                        simulation::ArenaSolid hull;hull.id=1;
+                        for(unsigned a=0;a<3;++a){hull.minimum[a]=site.position[a]-site.half_extent[a];hull.maximum[a]=site.position[a]+site.half_extent[a];}
+                        simulation::validate_arena_boss_layout(simulation::ArenaInterior{{hull}},terrain,m.boss_program);
+                    }
+                }
+                catch(const std::invalid_argument&){fail();}
             }
             if(m.lock_on && m.kind!=MissionKind::arena_sentry)fail();
             if(m.boss_program) {

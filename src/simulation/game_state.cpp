@@ -190,6 +190,16 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
             if(expected) {
                 result->campaign_arena_.emplace();
                 result->campaign_arena_->restore(std::get<ArenaCombatState>(decode_arena_save(arena,campaign_route_->identity,true)));
+                auto expected_mechs=campaign_route_->missions[result->campaign_mission_].mechs;
+                std::sort(expected_mechs.begin(),expected_mechs.end(),[](const auto& a,const auto& b){return a.body.id<b.body.id;});
+                const auto& saved_mechs=result->campaign_arena_->state().mechs;
+                if(bool(saved_mechs)!=!expected_mechs.empty() || (saved_mechs && saved_mechs->sites!=expected_mechs))
+                    throw std::runtime_error("Saved chassis layout does not match this mission");
+                if(saved_mechs)for(unsigned p=0;p<2;++p) {
+                    const auto x=p?48*256:-48*256;
+                    const auto y=result->campaign_arena_->state().flight.terrain.surface_y(x,-1400*256)-256*256;
+                    if(saved_mechs->spawn[p]!=DockPoint{x,y,-1400*256})throw std::runtime_error("Saved chassis spawn does not match this mission");
+                }
                 if(result->campaign_arena_->state().lock_on!=campaign_route_->missions[result->campaign_mission_].lock_on)
                     throw std::runtime_error("Saved arena targeting rules do not match this mission");
                 if(result->campaign_arena_->state().flight.terrain.elevations!=campaign_route_->missions[result->campaign_mission_].terrain)

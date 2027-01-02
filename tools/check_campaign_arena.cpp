@@ -52,7 +52,8 @@ int main(int argc,char** argv) try {
         recording<<"SFE_COOP_INPUT_V1 "<<pack->start_symbol<<' '<<manifest<<'\n';
         std::array<input::InputLatch,2> latches;
         bool arena_seen=false,native_seen=false;unsigned last_mission=campaign::ending;
-        std::unique_ptr<simulation::GameSimulation> gate_reference;
+        std::unique_ptr<simulation::GameSimulation> gate_reference,mech_reference;
+        bool mech_reference_started=false;unsigned mech_continuation_checks{};
         if(pack->route->has_flight_gates()) {
             gate_reference=make();gate_reference->configure_campaign_route(*pack->route);gate_reference->configure_local_players(2);
         }
@@ -82,7 +83,20 @@ int main(int argc,char** argv) try {
                 masks={input::b|input::y,input::b};
                 const auto& authored=pack->route->missions[game->campaign_mission()].terrain;
                 check(arena->state().flight.terrain.elevations==authored,"campaign did not load authored terrain");
-                if(arena->state().lock_on) {
+                if(arena->state().mechs) {
+                    const auto step=arena->state().flight.ticks;
+                    for(auto& mask:masks)mask=input::b|input::y|(step==0?input::a:0);
+                    if(step==30) {
+                        auto saved=game->restored_state(game->save_state());
+                        check(saved->campaign_arena()->state()==arena->state(),"campaign checkpoint lost mech state");
+                        auto altered=*pack->route;altered.missions[game->campaign_mission()].mechs[0].body.maximum_health+=1;
+                        auto incompatible=make();incompatible->configure_campaign_route(altered);incompatible->configure_local_players(2);bool rejected=false;
+                        try{static_cast<void>(incompatible->restored_state(game->save_state()));}catch(const std::runtime_error&){rejected=true;}
+                        check(rejected,"campaign checkpoint accepted changed chassis layout");
+                        mech_reference=std::move(saved);mech_reference_started=true;
+                        std::cout<<"mech-game-checkpoint tick="<<tick<<" layout-mismatch=rejected\n";
+                    }
+                } else if(arena->state().lock_on) {
                     const auto step=arena->state().flight.ticks;
                     for(auto& mask:masks)mask=input::right_shoulder|input::b|input::y|(step==0?input::a:0);
                     if(step==11) {
@@ -121,6 +135,17 @@ int main(int argc,char** argv) try {
             const std::array secondary{latches[1].consume()};game->set_secondary_inputs(secondary);
             const auto primary=latches[0].consume();
             static_cast<void>(game->tick(primary));
+            if(mech_reference) {
+                if(!mech_reference_started)for(unsigned n=0;n<phases;++n)mech_reference->present_frame();
+                mech_reference_started=false;
+                check(mech_reference->logic_tick_ready(),"mech checkpoint changed source timing");
+                mech_reference->set_secondary_inputs(secondary);static_cast<void>(mech_reference->tick(primary));
+                check(game->campaign_mission()==mech_reference->campaign_mission() && game->campaign_clears()==mech_reference->campaign_clears()
+                    && game->campaign_complete()==mech_reference->campaign_complete(),"mech checkpoint changed progression");
+                check(bool(game->campaign_arena())==bool(mech_reference->campaign_arena()) && (!game->campaign_arena()
+                    || game->campaign_arena()->state()==mech_reference->campaign_arena()->state()),"mech checkpoint continuation diverged");
+                ++mech_continuation_checks;
+            }
             if(gate_reference) {
                 for(unsigned n=0;n<phases;++n)gate_reference->present_frame();
                 check(gate_reference->logic_tick_ready(),"gate checkpoint changed source timing");
@@ -176,6 +201,7 @@ int main(int argc,char** argv) try {
                     if(gate_visited[n] && pack->route->missions[n].flight_gates)
                         check(gate_completed[n] && gate_saved[n],"visited mission gates did not activate, restore and reach the expected outcome");
                 if(pack->route->has_flight_gates())check(std::find(gate_completed.begin(),gate_completed.end(),true)!=gate_completed.end(),"no campaign gate outcomes observed");
+                if(mech_reference)std::cout<<"mech-game-continuation checks="<<mech_continuation_checks<<'\n';
                 if(gate_reference)std::cout<<"gate-game-continuation checks="<<gate_continuation_checks<<'\n';
                 std::cout<<"mixed-route complete=1 ticks="<<tick+1<<" clears="<<game->campaign_clears()<<'\n';return 0;
             }

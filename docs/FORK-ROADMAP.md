@@ -312,8 +312,10 @@ For each future mod candidate or implementation: goal IDs; URL; pinned revision;
 The dockable mech prototype now connects to the existing arena combat host:
 two independently controlled cores can occupy persistent chassis, fight the
 existing sentry, eject, and retain separate hull/core damage in version-10 arena
-saves. All 33 source-only suites pass. This advances G04; authored campaign/editor
-integration, tank/submarine handling, production models, smooth presentation and
+saves. All 33 source-only suites pass. This advances G04; prototype authored campaign/editor integration now passes
+through SFECPK17 with identical software/GPU-window route traces (tick 705,
+state `5b7ff9ef34e36ca7`). Production campaign content, tank/submarine handling,
+production models, smooth presentation and
 Aquas/Zoness dual routes remain open. See [the integration contract](DOCKABLE-VEHICLES-DESIGN.md#existing-arena-combat-and-desktop-integration).
 
 ## GitHub goal issues

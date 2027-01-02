@@ -163,6 +163,19 @@ def encode(project, image, manifest, symbols=None):
             if gate_routes:framed.extend(struct.pack('<I',int(plan['completion_exit'][7:]) if 'completion_exit' in plan else 0))
         require(len(framed)+4<=1024*1024,'pack','compiled pack exceeds 1 MiB')
         framed.extend(struct.pack('<I',zlib.crc32(framed)));output=framed
+    if any('mechs' in m for m in project['missions']):
+        from mechs import FIELDS
+        framed=bytearray(b'SFECPK17')+struct.pack('<I',len(output))+output
+        framed.extend(struct.pack('<I',len(project['missions'])))
+        for mission in project['missions']:
+            sites=sorted(mission.get('mechs',[]),key=lambda site:site['id'])
+            framed.extend(struct.pack('<I',len(sites)))
+            for site in sites:
+                framed.extend(struct.pack('<II',site['id'],site['health']))
+                for key in FIELDS:framed.extend(struct.pack('<3i',*site[key]))
+                framed.extend(struct.pack('<I',site['capture_half_extent']))
+        require(len(framed)+4<=1024*1024,'pack','compiled pack exceeds 1 MiB')
+        framed.extend(struct.pack('<I',zlib.crc32(framed)));output=framed
     return output
 
 def main():

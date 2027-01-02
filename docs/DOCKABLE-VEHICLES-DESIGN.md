@@ -296,9 +296,9 @@ prefixes and atomic rejection of mismatched clocks/health. The targeted three
 combat/save suites also pass after final-tick hull contacts and natural sentry
 chassis targeting were added (`mech-combat-hull-tests.log`).
 
-This is opt-in standalone host integration. It does not yet put mechs in a
-production campaign/menu, authorize arbitrary chassis layouts through the editor,
-implement tank/submarine handling, or close the Aquas/Zoness dual-route criteria.
+This milestone established opt-in standalone host integration. The authored
+campaign/editor extension is documented below. Production campaign content,
+tank/submarine handling and Aquas/Zoness dual-route criteria remain open.
 
 
 Desktop evidence: `mech-combat-framed/receipt.json` records seven hidden,
@@ -316,3 +316,31 @@ resumes the same fight to identical save/image bytes in
 `mech-combat-bounds/receipt.json`. `mech-original-ex-smoke/receipt.json` records
 successful 120-frame hidden Original and EX smoke runs. No phone/TV deployment or
 physical controller/audio acceptance is claimed for this milestone.
+
+
+## Authored campaign mech integration
+
+Mission projects now accept bounded `mechs` layouts through the typed Routes
+editor, with automatic `dockable-mechs` capability tracking, undo and preservation
+in bulk edits. SFECPK17 wraps the existing campaign format; legacy packs retain
+their bytes. Campaign arenas share desktop socket selection and the existing
+combat/scene path. Whole-game saves bind chassis geometry, health limits and
+entry spawns to the selected mission and reject incompatible layouts.
+
+The `arena_example.py --mechs` recipe creates a selectable Dockable Mech Assault
+prototype: an existing native rail fixture followed by the two-player sentry.
+`campaign-mechs/route-check.log` records entry at tick 647, both pilots dealing
+120 damage, clear at 704 and campaign completion at 705. A checkpoint at 677
+continues identically for 28 checks; changed chassis definitions reject.
+`campaign-mechs/runtime/receipt.json` records hidden, silent software/GPU-window
+library selections with eight identical gameplay checkpoints and final state
+`5b7ff9ef34e36ca7`. The fight capture was inspected: both mech HUDs, chassis and
+sentry are visible. Campaign arena geometry remains software-rendered in either
+window backend. All 33 baseline suites pass in `campaign-mechs-baseline-tests.log`;
+the real hidden Tk edit/store/undo check is `campaign-mechs/editor-receipt.json`.
+The full desktop/probe build is `campaign-mechs-runtime-build.log`.
+
+This closes the prototype campaign/editor connection, not production SF2 rail
+content. Chassis art/interpolation, tank/submarine drivers, Aquas/Zoness routes,
+human handling and mobile integration remain open. Installed Android v25 accepts
+packs only through SFECPK14; this pack has not been deployed to phone or TV.

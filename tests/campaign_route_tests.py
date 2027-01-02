@@ -16,6 +16,28 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
+    def test_mech_envelope_and_geometry(self):
+        import zlib
+        from mechs import training_pair
+        p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','dockable-mechs']
+        arena=p['missions'][1];arena.update(kind='arena-sentry',start_symbol='')
+        base=encode(p,IMAGE,123);arena['mechs']=training_pair();validate(p)
+        data=encode(p,IMAGE,123);self.assertEqual(data[:8],b'SFECPK17')
+        size=struct.unpack_from('<I',data,8)[0];self.assertEqual(data[12:12+size],base)
+        self.assertEqual(struct.unpack_from('<I',data,len(data)-4)[0],zlib.crc32(data[:-4]))
+        arena['mechs'].reverse();self.assertEqual(encode(p,IMAGE,123),data)
+        arena['briefing']='DOCK INTO THE MECHS';self.assertEqual(encode(p,IMAGE,123)[12:20],b'SFECPK14')
+        for change in (lambda a:a['mechs'][0].update(id=0),lambda a:a['mechs'][0].update(health=True),
+                       lambda a:a['mechs'][0]['position'].__setitem__(1,-100),
+                       lambda a:a['mechs'][0]['half_extent'].__setitem__(2,31),
+                       lambda a:a['mechs'][0]['egress_offset'].__setitem__(1,-160),
+                       lambda a:a.update(mechs=[]),lambda a:a['mechs'].append(copy.deepcopy(a['mechs'][0]))):
+            bad=copy.deepcopy(p);change(bad['missions'][1])
+            with self.assertRaises(ProjectError):validate(bad)
+        bad=copy.deepcopy(p);bad['missions'][0]['mechs']=training_pair()
+        with self.assertRaises(ProjectError):validate(bad)
+        del arena['mechs'];del arena['briefing'];self.assertEqual(encode(p,IMAGE,123),base)
+
     def test_player_briefing_envelope_and_legacy_payload(self):
         import zlib
         p=routed();base=encode(p,IMAGE,123)

@@ -21,6 +21,7 @@ def route_settings(project, missions):
     if any('boss_program' in m for m in missions) and 'arena-boss-program' not in mechanics:mechanics.append('arena-boss-program')
     if any(m.get('lock_on',False) for m in missions) and 'arena-lock-on' not in mechanics:mechanics.append('arena-lock-on')
     if any('flight_gates' in m for m in missions) and 'native-flight-gates' not in mechanics:mechanics.append('native-flight-gates')
+    if any('mechs' in m for m in missions) and 'dockable-mechs' not in mechanics:mechanics.append('dockable-mechs')
     return {'required_mechanics':mechanics,'players':players}
 
 class RouteDraft:
@@ -63,6 +64,12 @@ class RouteDraft:
             for pool in self.boss_pools:
                 pool['targets']=[new_id if mid==old_id else mid for mid in pool['targets']]
             if self.entry==old_id:self.entry=new_id
+
+    def set_mechs(self, mid, sites):
+        mission=self.mission(mid)
+        if sites is None:mission.pop('mechs',None);return
+        from mechs import validate
+        validate(sites,mission,mid+'.mechs');mission['mechs']=copy.deepcopy(sites)
 
     def set_lock_on(self, mid, enabled):
         mission=self.mission(mid)
@@ -193,6 +200,8 @@ class RouteEditor:
         self.terrain_button.pack(fill='x',pady=6)
         self.interior_button=ttk.Button(right,text='Edit interior solids',command=lambda:editor.safe(self.edit_interior))
         self.interior_button.pack(fill='x',pady=6)
+        self.mech_button=ttk.Button(right,text='Edit dockable mech bodies',command=lambda:editor.safe(self.edit_mechs))
+        self.mech_button.pack(fill='x',pady=6)
         self.boss_button=ttk.Button(right,text='Edit boss phases',command=lambda:editor.safe(self.edit_boss))
         self.boss_button.pack(fill='x',pady=6)
         self.lock_on=self.tk.BooleanVar()
@@ -250,6 +259,7 @@ class RouteEditor:
         self.gates_button.configure(state='normal' if not arena and self.editor.doc.project['base']['experience']=='ex' else 'disabled')
         self.terrain_button.configure(state='normal' if arena else 'disabled')
         self.interior_button.configure(state='normal' if arena else 'disabled')
+        self.mech_button.configure(state='normal' if arena else 'disabled')
         self.boss_button.configure(state='normal' if arena else 'disabled')
         self.lock_button.configure(state='normal' if arena else 'disabled');self.lock_on.set(mission.get('lock_on',False))
         self.exit_choice.configure(state='disabled' if arena else 'readonly')
@@ -261,6 +271,12 @@ class RouteEditor:
         self.render_exits();self.snapshot=self.state()
 
     def restore_grab(self):self.window.grab_set()
+
+    def edit_mechs(self):
+        if self.loaded is None:return
+        if self.dirty():self.store()
+        from mech_editor import MechEditor
+        return MechEditor(self)
 
     def edit_flight_gates(self):
         if self.loaded is None:return

@@ -54,6 +54,7 @@ public:
               const std::array<std::uint32_t,2>& dock_targets = {});
     [[nodiscard]] const ArenaCombatState& state() const noexcept { return state_; }
     void restore(const ArenaCombatState& state);
+    [[nodiscard]] std::array<std::uint32_t,2> dock_targets() const;
     [[nodiscard]] const std::array<ArenaMotion,2>& motions() const noexcept { return motions_; }
 private:
     AllRangeFlight flight_;

@@ -8,8 +8,9 @@ from native import read_bundle
 from project import require
 
 
-def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, pulse=False, patrol=False,shields=False,lock_on=False):
+def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, pulse=False, patrol=False,shields=False,lock_on=False,mechs=False):
     require(sum(bool(v) for v in (pulse,patrol,shields))<=1,'preset','choose one boss preset')
+    require(not (mechs and (terrain or interior)),'preset','starting mech pair needs flat open ground; author other layouts in Routes')
     require(not (terrain and interior),'preset','choose hills or the flat training room')
     project, _, report = build_stage(bundle, campaign_id)
     project['title'] = 'Co-op rail and arena route'
@@ -19,6 +20,11 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, p
         project['missions'][0]['exits'][name] = 'sentry-arena'
     project['missions'].append(dict(id='sentry-arena', kind='arena-sentry', start_symbol='',
                                     exits={'clear': None}, records=[]))
+    if mechs:
+        from mechs import training_pair
+        project['required_mechanics'].append('dockable-mechs');project['missions'][-1]['mechs']=training_pair()
+        project['title']='Dockable Mech Assault'
+        project['missions'][-1]['briefing']='Dock into a mech with Transform. Defeat the sentry together. Eject with Transform to fly independently.'
     if lock_on:
         project['required_mechanics'].append('arena-lock-on');project['missions'][-1]['lock_on']=True
     if terrain:
@@ -40,6 +46,7 @@ def build(bundle, campaign_id='ex-arena-route', terrain=False, interior=False, p
     if patrol:metadata['patrol']=True
     if shields:metadata['shields']=True
     if lock_on:metadata['lock_on']=True
+    if mechs:metadata['mechs']=True
     return project,packed,metadata
 
 
@@ -53,11 +60,12 @@ def main():
     parser.add_argument('--pulse-sentry', action='store_true', help='Author three telegraphed boss phases')
     parser.add_argument('--patrol-sentry', action='store_true', help='Author moving telegraphed boss phases')
     parser.add_argument('--shield-sentry', action='store_true', help='Author independently damageable shield parts')
+    parser.add_argument('--mechs',action='store_true',help='Author two persistent dockable mech bodies')
     parser.add_argument('--lock-on', action='store_true', help='Enable independent targeting for the arena mission')
     args = parser.parse_args()
     try:
         require(not args.output.exists(), 'output', 'choose a new directory')
-        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior, args.pulse_sentry, args.patrol_sentry, args.shield_sentry,args.lock_on)
+        project, packed, report = build(args.bundle, args.id, args.terrain, args.interior, args.pulse_sentry, args.patrol_sentry, args.shield_sentry,args.lock_on,args.mechs)
         args.output.mkdir(parents=True)
         (args.output / 'project.json').write_text(json.dumps(project, indent=2)+'\n', encoding='utf-8')
         (args.output / 'report.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')

@@ -413,3 +413,18 @@ pack passes seven hidden library navigation cases, with all six pages visually
 inspected (`relay-player-briefings/library/receipt.json`). No saves or campaign
 files were changed by viewing. These packs require the updated desktop build;
 installed Android version 24 does not support them yet.
+
+
+### Native stage into dockable mechs
+
+`python tools/campaign/arena_example.py ASSETS.BIN NEW_DIRECTORY --mechs`
+produces an editable native rail-stage → two-player mech/sentry route using the
+existing local asset companion. The example starts two tall persistent bodies
+below the normal Arwing entry points. Transform docks into a nearby bay; the
+same action ejects a docked core. Health and boost belong separately to each
+body and core, and empty bodies remain where they were left.
+
+The starting-pair recipe uses flat open ground; author other geometry in Routes
+> Edit dockable mech bodies. It may be combined with an authored boss preset or
+lock-on. This route exercises campaign handoff/checkpoint integration; it is not
+a completed SF2-derived production rail stage. It requires SFECPK17 support.

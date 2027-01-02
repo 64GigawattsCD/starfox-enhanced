@@ -360,5 +360,32 @@ int main(int argc,char** argv) try {
     }
     for(std::size_t length=0;length<v10.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v10).first(length));});
+    const auto mech_pack=[&](std::vector<std::uint8_t> base,std::vector<starfox::simulation::DockSite> sites) {
+        std::vector<std::uint8_t> data{'S','F','E','C','P','K','1','7'};
+        word(data,static_cast<unsigned>(base.size()));data.insert(data.end(),base.begin(),base.end());word(data,1);word(data,static_cast<unsigned>(sites.size()));
+        for(const auto& site:sites) {
+            word(data,site.body.id);word(data,site.body.maximum_health);
+            for(const auto point:{site.position,site.half_extent,site.socket_offset,site.egress_offset})for(auto v:point)word(data,static_cast<std::uint32_t>(v));
+            word(data,site.capture_half_extent);
+        }
+        word(data,starfox::assets::crc32(data));return data;
+    };
+    starfox::simulation::DockSite mech{{10,starfox::simulation::DockBodyKind::mech,100}};
+    mech.position={-48,-104,-1400};mech.half_extent={32,104,32};mech.socket_offset={0,-152,0};mech.egress_offset={0,-224,0};
+    const auto v17=mech_pack(v13,{mech});const auto docked=starfox::campaign::decode(v17);
+    check(docked.route->missions[0].mechs==std::vector{mech} && docked.route->has_lock_on());
+    rejected([&]{(void)starfox::campaign::decode(mech_pack(v17,{mech}));});
+    rejected([&]{(void)starfox::campaign::decode(mech_pack(v13,{}));});
+    rejected([&]{(void)starfox::campaign::decode(mech_pack(v13,{mech,mech}));});
+    for(unsigned kind=0;kind<5;++kind) {
+        auto bad=mech;
+        if(kind==0)bad.position[1]=0;
+        if(kind==1)bad.body.id=0;
+        if(kind==2)bad.egress_offset[1]=-160;
+        if(kind==3)bad.half_extent[2]=31;
+        if(kind==4)bad.position={0,-104,0};
+        rejected([&]{(void)starfox::campaign::decode(mech_pack(v13,{bad}));});
+    }
+    for(std::size_t length=0;length<v17.size();++length)rejected([&]{(void)starfox::campaign::decode(std::span(v17).first(length));});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

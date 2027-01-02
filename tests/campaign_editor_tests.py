@@ -10,6 +10,21 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_mech_route_transactions_preserve_and_undo(self):
+        from route_editor import RouteDraft
+        from mechs import training_pair
+        doc=Document(fixture());draft=RouteDraft(doc);mid=draft.add('arena-sentry')
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid});draft.set_mechs(mid,training_pair());draft.apply()
+        authored=copy.deepcopy(doc.project);self.assertIn('dockable-mechs',authored['required_mechanics'])
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'mechs.json';doc.save(path);self.assertEqual(load(path),authored)
+        doc.replace_routes('stage',[{'id':m['id'],'start_symbol':m['start_symbol'],'exits':m['exits']} for m in authored['missions']])
+        self.assertEqual(doc.project,authored)
+        draft=RouteDraft(doc);bad=training_pair();bad[0]['position'][1]=0
+        with self.assertRaises(ProjectError):draft.set_mechs(mid,bad)
+        self.assertEqual(draft.missions,authored['missions'])
+        draft.set_mechs(mid,None);draft.apply();self.assertNotIn('mechs',doc.project['missions'][1]);doc.undo();self.assertEqual(doc.project,authored)
+
     def test_flight_gates_preserve_rename_remove_save_and_undo(self):
         import zlib
         from campaign_flight_gates_tests import fixture as gate_fixture

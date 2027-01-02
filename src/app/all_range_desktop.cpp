@@ -398,22 +398,7 @@ int run_all_range_desktop(int argc,char** argv) try {
                 const std::array controls{input::all_range_controls(held[0]),input::all_range_controls(held[1])};
                 if(options.boss) {
                     const auto before=combat.state().health;
-                    std::array<std::uint32_t,2> targets{};
-                    if(combat.state().mechs) {
-                        const auto& saved=*combat.state().mechs;
-                        simulation::DockableMechs mechs{simulation::DockableWorld(saved.sites,current().interior,saved.spawn),current().terrain};
-                        mechs.load_state(saved.controller);const auto& world=mechs.world();
-                        for(unsigned p=0;p<2;++p)if(controls[p].transform && !world.ownership().cores[p].body) {
-                            std::int64_t nearest=std::int64_t{160*256}*(160*256);
-                            for(unsigned i=0;i<world.sites().size();++i) {
-                                const auto& site=world.sites()[i];if(!world.ownership().bodies[i].health)continue;
-                                std::int64_t distance=0;
-                                for(unsigned a=0;a<3;++a){const auto delta=std::int64_t{world.cores()[p][a]}-world.body_positions()[i][a]-site.socket_offset[a]*256;distance+=delta*delta;}
-                                if(distance<nearest){nearest=distance;targets[p]=site.body.id;}
-                            }
-                        }
-                    }
-                    combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig,false,targets);
+                    combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig,false,combat.dock_targets());
                     for(unsigned p=0;p<2;++p) {
                         const bool down=before[p] && !combat.state().health[p];
                         const bool rejoined=!before[p] && combat.state().health[p];
