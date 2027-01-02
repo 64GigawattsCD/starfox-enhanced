@@ -194,3 +194,14 @@ add_executable(starfox_fork_dockable_world_tests
 target_include_directories(starfox_fork_dockable_world_tests PRIVATE "${STARFOX_ROOT}/include")
 target_compile_features(starfox_fork_dockable_world_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_dockable_world_tests COMMAND starfox_fork_dockable_world_tests)
+
+add_executable(starfox_fork_dockable_mech_tests
+    "${STARFOX_ROOT}/tests/dockable_mech_tests.cpp"
+    "${STARFOX_ROOT}/src/simulation/all_range.cpp"
+    "${STARFOX_ROOT}/src/simulation/math.cpp"
+    "${STARFOX_ROOT}/src/assets/rom.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp")
+target_include_directories(starfox_fork_dockable_mech_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_dockable_mech_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_dockable_mech_tests COMMAND starfox_fork_dockable_mech_tests)

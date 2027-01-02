@@ -38,6 +38,11 @@ struct AllRangePilot {
     bool operator==(const AllRangePilot&) const = default;
 };
 
+// Shared source-tick ground handling for the legacy walker and docked mech
+// controllers. The pilot is a validated ground-contact proxy, not a transform.
+void advance_ground_controls(AllRangePilot& pilot,const AllRangeControls& input,
+    const TrigTables& trig,std::int32_t horizontal_limit_q8,const ArenaTerrain& terrain);
+
 struct AllRangeState {
     std::array<AllRangePilot, 2> pilots{};
     std::uint64_t ticks{};

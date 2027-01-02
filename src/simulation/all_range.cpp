@@ -56,6 +56,18 @@ void ground_tick(AllRangePilot& pilot,const AllRangeControls& input,
 }
 }
 
+void advance_ground_controls(AllRangePilot& pilot,const AllRangeControls& input,
+    const TrigTables& trig,std::int32_t limit,const ArenaTerrain& terrain) {
+    terrain.validate();const auto& profile=handling(pilot.ship);
+    if(pilot.vehicle!=ArenaVehicle::walker || limit<unit || limit>8192*unit
+        || pilot.position[0]<-limit || pilot.position[0]>limit || pilot.position[2]<-limit || pilot.position[2]>limit
+        || pilot.position[1]!=terrain.surface_y(pilot.position[0],pilot.position[2])-24*unit
+        || pilot.speed< -profile.walk*unit || pilot.speed>profile.sprint*unit
+        || pilot.pitch< -pitch_limit || pilot.pitch>pitch_limit || pilot.bank || pilot.boost_energy>40)
+        throw std::invalid_argument("invalid ground-control proxy");
+    ground_tick(pilot,input.connected?input:AllRangeControls{},trig,limit,terrain);
+}
+
 AllRangeFlight::AllRangeFlight(unsigned players, AllRangeBounds bounds, ArenaTerrain terrain,ArenaInterior interior,ArenaShips ships)
     : players_(players), bounds_(bounds) {
     if (players < 1 || players > 2 || bounds.half_width < 64

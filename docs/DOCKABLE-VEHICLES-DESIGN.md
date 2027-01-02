@@ -91,7 +91,8 @@ layouts before changing live state. The targeted C++ suite passes mixed-body,
 competition/handoff, damage, pause/disconnection and 80-tick resumed/uninterrupted
 comparisons, plus every truncation of the component save.
 
-This is not wired into `AllRangeFlight`, campaign saves or player controls yet.
+The desktop/combat host and campaign saves do not select these components yet.
+The source-tick mech controller described below now accepts normal movement controls.
 Requests must represent geometry-confirmed transactions; the ownership class
 cannot authorize an approach, move a core, bypass a blocked socket or approve
 underwater flight. The world adapter below supplies authored body spawns, mutable body/core
@@ -202,6 +203,47 @@ movement, carried core, moved-body ejection/redocking, pause/disconnection/wreck
 rules, independent hull/core obstacles, opposing chassis arbitration, resumed
 movement, legacy-v1 migration into an already moved world, malformed/overlapping
 v2 poses and atomic failure. These tests establish the world movement contract,
-not a playable mech controller or grounded tank simulation. The next integration
-must feed proposals from the real source-tick movement/terrain logic and expose
-body/core poses to combat and rendering.
+not a playable mech controller or grounded tank simulation. The mech controller below now feeds proposals from shared source-tick
+ground handling. The combat host and renderer still need to consume its body/core
+poses and retain its complete save state.
+
+
+### Mech source-control integration
+
+`include/starfox/simulation/dockable_mech.hpp` adds `DockableMechs`, consuming the
+existing `AllRangeControls` type. Its `advance_ground_controls` entry point in
+`all_range.cpp` calls the same ground routine used by the legacy walker; the
+legacy path itself remains unchanged. The initial mech tuning uses the balanced
+ground profile: forward/reverse acceleration, independent yaw, boost energy and
+brake-held vertical aiming. The body's center follows the existing triangular
+terrain contact rule, accounting for its authored half-height.
+
+Drive state belongs to each body: heading, aim, speed and boost energy persist
+independently of the pilot. Empty bodies park with zero speed while retaining
+heading/aim/energy. Disconnects stop driving; reconnecting with Transform held
+does not create a fresh docking/ejection press. Transform edges are per pilot;
+a free core uses an explicit selected body ID, while a docked core requests
+checked ejection. A held press cannot immediately undo its successful action.
+
+The controller supplies Q8 chassis proposals to `DockableWorld`, retaining its
+hull/core collision checks. Blocked movement resets chassis speed. Free-flight
+endpoints remain the flight controller's input and are constrained by bounds,
+height and swept terrain clearance here. Tanks and submarines are rejected by
+this mech-specific driver. The initial mech collider is an upright square
+horizontal envelope with a central upward socket/egress; the eventual rendered
+mesh must fit that envelope at every heading.
+
+Controller save version 1 contains bounds, terrain, the complete world save,
+per-body drive state and per-pilot input-edge/reconnection history. Restore
+validates all fields before changing live state. It does not overwrite a
+changed terrain/configuration or accept inconsistent disconnected input state.
+
+`dockable-mech-tests.log` records four suites passing, including the existing
+all-range movement suite. New coverage exercises two normal control streams,
+held-button/reconnect/restore edges, steering, boost, stationary aiming,
+parking/ejection/redocking, collision feedback, inclined terrain contact,
+mid-drive continuation, malformed saves and wrong chassis types. Tests are
+silent and asset-free. This establishes source-control integration, not desktop
+input-device, camera, combat, model or full-stage acceptance. Next, wire this
+controller into the existing arena/combat host and renderer rather than adding
+a separate demonstration game.
