@@ -85,6 +85,12 @@ mid-render device-loss failure has not been injected. Reproduce this batch using
 `tools/fork-interception-gpu.py` with the successful software presentation
 receipt directory as `--reference`.
 
+The [bounded renderer profile](INTERCEPTION-RENDER-PROFILE.md) finds the current
+Direct3D 12/readback path slower than software on the local RTX 3070. Software
+therefore remains the default; GPU previews remain opt-in. `--profile` records
+render-loop and arena draw counters without changing simulation. Submission and
+readback need separate profiling before lighting is added to this path.
+
 `InterceptionSession` now joins the strategy core to the production two-player
 `ArenaCombat` simulation. Its bounded mission table owns terrain, interiors and
 optional boss programs. Every threat reference must resolve to a validated
