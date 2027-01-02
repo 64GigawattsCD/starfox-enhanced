@@ -15,6 +15,7 @@ struct CampaignEntry {
     unsigned players{1};
     bool interception{};
     std::filesystem::path speech_cache;
+    bool sf2{};
     bool allows(unsigned count) const noexcept {
         return count>=1 && count<=2 && (players&(1U<<(count-1U)))!=0;
     }
@@ -40,7 +41,7 @@ inline const char* campaign_checkpoint_filename(bool strategic,bool builtin,bool
     return strategic?"interception-checkpoint.sfe":builtin && shared?
         (ex?"builtin-ex-checkpoint.sfe":"builtin-original-checkpoint.sfe"):"campaign-checkpoint.sfe";
 }
-inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const std::filesystem::path& data_root) {
+inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const std::filesystem::path& data_root,bool enable_sf2=false,const std::filesystem::path& sf2_rom={}) {
     CampaignCatalog result;
     result.data_root=data_root;
     result.entries.push_back({"Original",{}, {},builtin_campaign_data_directory(data_root,false,shared_builtin_campaign_storage),{},false,false,1});
@@ -79,8 +80,15 @@ inline CampaignCatalog scan_campaigns(const std::filesystem::path& library,const
             result.entries.push_back(std::move(entry));
         }
     } else if(ec) result.notice="Cannot read the campaign folder: "+ec.message();
+    if(enable_sf2) {
+        CampaignEntry entry;entry.title="Star Fox 2 (Vanilla)";entry.sf2=true;
+        entry.file=sf2_rom;entry.data_directory=data_root/"campaigns"/"builtin-sf2";
+        if(sf2_rom.empty() || !std::filesystem::is_regular_file(sf2_rom,ec))
+            entry.error="Configure your local SF2 ROM to play this campaign.";
+        result.entries.push_back(std::move(entry));
+    }
     for(auto& entry:result.entries) {
-        ec.clear();entry.checkpoint=entry.error.empty() && (!entry.pack || entry.pack->route)
+        ec.clear();entry.checkpoint=!entry.sf2 && entry.error.empty() && (!entry.pack || entry.pack->route)
             && std::filesystem::is_regular_file(entry.data_directory/campaign_checkpoint_filename(entry.interception,!entry.pack,entry.ex),ec);
     }
     return result;
@@ -94,6 +102,7 @@ struct CampaignLaunch {
     std::filesystem::path speech_cache;
     unsigned speech_volume{100};
     unsigned touch_players{}; // Per-launch ownership mask, not saved gameplay.
+    std::filesystem::path sf2;
 };
 enum class CampaignAction {up,down,left,right,accept,back,import_pack};
 class CampaignMenu {
@@ -114,7 +123,7 @@ public:
     bool briefing() const noexcept {return briefing_;}
     std::size_t briefing_page() const noexcept {return briefing_page_;}
     const std::vector<CampaignBriefingPage>& briefing_pages() const noexcept {return briefing_pages_;}
-    unsigned action_count() const noexcept {return (speech_available()?6U:entry().interception?5U:4U)+(briefing_available()?1U:0U);}
+    unsigned action_count() const noexcept {return entry().sf2?2U:(speech_available()?6U:entry().interception?5U:4U)+(briefing_available()?1U:0U);}
     unsigned action_spacing() const noexcept {return action_count()>6?12U:action_count()>4?14U:16U;}
     bool details() const noexcept {return details_;}
     bool cancelled() const noexcept {return cancelled_;}
@@ -149,7 +158,7 @@ public:
                 briefing_pages_=campaign_briefing_pages(*entry().pack);briefing_page_=0;briefing_=!briefing_pages_.empty();
             }
             else if(action_==1 && !entry().checkpoint) message_="No mission checkpoint has been saved yet.";
-            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{},cached_speech_?entry().speech_cache:std::filesystem::path{},speech_volume_,touch_players_};
+            else if(action_<2) return CampaignLaunch{entry().pack,entry().data_directory,entry().ex,action_==1,action_==1?0:players_,entry().interception?entry().file:std::filesystem::path{},cached_speech_?entry().speech_cache:std::filesystem::path{},speech_volume_,touch_players_,entry().sf2?entry().file:std::filesystem::path{}};
         }
         return {};
     }

@@ -108,3 +108,54 @@ invalid ROM/battery sizes, second ownership and closed access are rejected.
 The test opens no window/audio device and never writes the original game/save.
 This establishes repeatable module lifecycle and output, not a playable host
 menu entry, disk save policy, audible playback or Android ABI acceptance.
+
+## Windows desktop host and library
+
+Windows desktop builds now compile the isolated module through
+`cmake/StarfoxSF2.cmake` and link `sf2_desktop.cpp`. Keep
+`starfox_sf2_runtime.dll` beside `starfox_pc.exe`. Android and other platforms
+are not enabled by this host integration yet.
+
+The campaign library appends **Star Fox 2 (Vanilla)** after existing built-ins
+and authored packs, preserving existing pack indices. Its actions are **Play**
+and **Back**. Play boots the cartridge with its existing SF2 battery data; the
+native SF2 menus own new-game/difficulty/progression choices. It does not reuse
+SF1 mission-checkpoint actions or claim an SF2 emulator-state Continue feature.
+
+Configure the existing local ROM with a UTF-8 path in
+`campaigns/builtin-sf2/rom-path.txt` under the host data root, or override with
+`STARFOX_SF2_ROM`. Missing configuration disables launch with a useful message.
+The host validates the exact supported headerless 1 MiB ROM before starting.
+The ROM is read in place. Native battery bytes are loaded from and atomically
+saved to `campaigns/builtin-sf2/battery.srm`; malformed-size saves are rejected
+rather than overwritten. This first host saves on normal exit/return, not on
+arbitrary process termination. Original/EX settings and progress are separate.
+
+Keyboard: arrows move; Z/X are B/A, A/S are Y/X, Q/W are L/R, Enter is Start,
+right Shift is Select. Gamepad uses the corresponding face positions, D-pad or
+left stick, shoulders, Start and Back. Escape or the guide button returns to the
+library. Closing the game window exits the application. Physical-controller
+handling still requires acceptance; no user desktop/device is exercised by the
+hidden tests.
+
+The host displays native pixels with nearest scaling in a 4:3 letterboxed
+window, queues 48 kHz stereo audio, schedules at 21477272/357368 display frames
+per second, and pauses when an interactive window loses focus. It drains the
+session output on the owning thread. Device reconnect can replace the active
+pad. Hidden bounded tests use scripted masks and ignore live keyboard input.
+
+`tools/fork-sf2-runtime.py` exercises library selection, a 3600-frame scripted
+session, return to the library, and a fresh normally paced 120-frame launch with
+the saved battery file. All windows are hidden and audio uses the dummy device.
+The source ROM, path configuration and sibling Original/EX settings are hashed
+before/after; captures and receipts remain in the local validation directory.
+Windows desktop build and targeted campaign-library tests passed. Hidden
+`sf2-host-library/receipt.json` records both host checks passing: the scripted
+3600-frame run reached the original difficulty menu (clock 1286527428, visible
+video CRC c83a06df), returned to the library and wrote a 65536-byte battery file.
+The normally paced 120-frame reopen also returned successfully with the previous
+battery present. Both library/game captures were inspected. Protected ROM,
+configuration and sibling settings hashes remained unchanged. The separate
+`sf2-original-ex-smoke` batch passed 120-frame Original and EX software launches
+with captures. These checks establish desktop wiring and persistence, not a
+completed SF2 mission, audible acceptance, physical controls or mobile support.

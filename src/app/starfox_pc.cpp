@@ -1,3 +1,6 @@
+#if defined(STARFOX_HAS_SF2_HOST)
+#include "starfox/app/sf2_desktop.hpp"
+#endif
 #include "starfox/app/flight_gate_status.hpp"
 #include "starfox/render/arena_scene.hpp"
 #include "starfox/simulation/arena_save.hpp"
@@ -8100,10 +8103,24 @@ int main(int argc, char** argv) {
         const auto library_folder=campaign_library.value_or(executable_directory/"campaigns"/"packs");
 #endif
         if(!campaign_pack && launch_args.empty()) {
+            bool sf2_returned=false;
+            for(;;) {
+#if defined(STARFOX_HAS_SF2_HOST)
+            auto catalog=starfox::app::scan_campaigns(library_folder,campaign_data_root,true,starfox::app::configured_sf2_rom(campaign_data_root));
+#else
             auto catalog=starfox::app::scan_campaigns(library_folder,campaign_data_root);
+#endif
             if(campaign_menu_requested || (!std::getenv("STARFOX_TEST_FRAMES") && catalog.entries.size()>2)) {
-                auto selection=starfox::app::show_campaign_library(std::move(catalog),library_folder,reopen_library);
+                auto selection=starfox::app::show_campaign_library(std::move(catalog),library_folder,reopen_library || sf2_returned);
                 if(!selection) return 0;
+#if defined(STARFOX_HAS_SF2_HOST)
+                if(!selection->sf2.empty()) {
+                    std::cerr<<"campaign-library selected=builtin-sf2\n";
+                    if(!starfox::app::run_sf2_desktop(selection->sf2,selection->data_directory))return 0;
+                    sf2_returned=true;campaign_menu_requested=true;
+                    std::cerr<<"campaign-library returned=builtin-sf2\n";continue;
+                }
+#endif
                 if(!selection->interception.empty()) {
 #if defined(__ANDROID__)
                     starfox::app::seed_mobile_campaign_preferences(campaign_data_root,selection->data_directory);
@@ -8124,6 +8141,8 @@ int main(int argc, char** argv) {
                 std::filesystem::create_directories(data_directory);
                 std::cerr<<"campaign-library selected="<<(campaign_pack?campaign_pack->id:*library_experience?"builtin-ex":"builtin-original")
                     <<" resume="<<resume_campaign<<" players="<<campaign_players.value_or(0)<<'\n';
+            }
+            break;
             }
         }
 #else

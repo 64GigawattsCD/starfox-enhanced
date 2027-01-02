@@ -49,6 +49,17 @@ int main() try {
     check(std::string(app::campaign_checkpoint_filename(false,true,true,true))=="builtin-ex-checkpoint.sfe");
     check(std::string(app::campaign_checkpoint_filename(false,false,true,true))=="campaign-checkpoint.sfe");
     check(std::string(app::campaign_checkpoint_filename(true,false,true,true))=="interception-checkpoint.sfe");
+    const auto sf2_rom=root/"local-sf2.sfc";std::ofstream(sf2_rom)<<"local fixture";
+    auto sf2_catalog=app::scan_campaigns(root/"missing",root/"data",true,sf2_rom);
+    check(sf2_catalog.entries.size()==3 && sf2_catalog.entries.back().sf2 && !sf2_catalog.entries.back().checkpoint);
+    check(sf2_catalog.entries.back().data_directory==root/"data"/"campaigns"/"builtin-sf2");
+    app::CampaignMenu sf2_menu{std::move(sf2_catalog)};sf2_menu.select(2);
+    check(sf2_menu.action_count()==2);sf2_menu.input(app::CampaignAction::accept);
+    const auto sf2_launch=sf2_menu.input(app::CampaignAction::accept);
+    check(sf2_launch && sf2_launch->sf2==sf2_rom && sf2_launch->players==1 && !sf2_launch->pack);
+    app::CampaignMenu missing_sf2{app::scan_campaigns(root/"missing",root/"data",true)};
+    missing_sf2.select(2);missing_sf2.input(app::CampaignAction::accept);
+    check(!missing_sf2.input(app::CampaignAction::accept) && !missing_sf2.message().empty());
     check(empty.entries[0].allows(1) && !empty.entries[0].allows(2) && empty.entries[1].allows(2));
     const auto packs=root/std::filesystem::path{u8"campagnes-é"};std::filesystem::create_directories(packs/"nested");
     fixture(packs/"a.sfcp","alpha",1,2);fixture(packs/"b.SFCP","beta",2,1,false);

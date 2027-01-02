@@ -23,6 +23,9 @@ void campaign_dialog_callback(void* userdata,const char* const* files,int) {
 }
 std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,const std::filesystem::path& folder,bool reopening) {
     const auto data_root=catalog.data_root;
+    const auto sf2_entry=std::find_if(catalog.entries.begin(),catalog.entries.end(),[](const auto& e){return e.sf2;});
+    const bool sf2_enabled=sf2_entry!=catalog.entries.end();
+    const auto sf2_rom=sf2_enabled?sf2_entry->file:std::filesystem::path{};
     CampaignMenu menu{std::move(catalog)};
     const bool testing=std::getenv("STARFOX_TEST_FRAMES")!=nullptr;
     const bool hidden=testing && std::getenv("STARFOX_TEST_HIDDEN");
@@ -164,7 +167,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 if(!pending_import->error.empty())throw std::runtime_error(pending_import->error);
                 if(!pending_import->source.empty()) {
                     const auto installed=import_campaign(pending_import->source,folder,data_root);
-                    menu=CampaignMenu{scan_campaigns(folder,data_root)};touch.reset();
+                    menu=CampaignMenu{scan_campaigns(folder,data_root,sf2_enabled,sf2_rom)};touch.reset();
                     for(std::size_t i=0;i<menu.catalog().entries.size();++i)if((menu.catalog().entries[i].file==installed.destination || menu.catalog().entries[i].speech_cache==installed.destination)){menu.select(i);break;}
                     import_message=installed.already_installed?"This file is already installed":installed.speech?"Speech imported. Enable it in campaign details.":"Campaign imported. Select it to play.";
                 } else import_message.clear();
@@ -190,13 +193,14 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             else {const auto native=folder.u8string();text("Pack folder: "+std::string(native.begin(),native.end()),12,184,4,2);text(menu.catalog().notice,12,208,6,1);}
         } else {
             const auto& entry=menu.entry();text(entry.title,12,32,5,2,8);
-            text(std::string(entry.interception?"INTERCEPTION":entry.ex?"STAR FOX EX":"ORIGINAL")+"  |  "+(entry.players==3?"1 OR 2 PLAYERS":entry.players==2?"2 PLAYERS":"1 PLAYER"),12,65,4);
+            text(std::string(entry.sf2?"VANILLA SF2":entry.interception?"INTERCEPTION":entry.ex?"STAR FOX EX":"ORIGINAL")+"  |  "+(entry.players==3?"1 OR 2 PLAYERS":entry.players==2?"2 PLAYERS":"1 PLAYER"),12,65,4);
             if(entry.pack) text(entry.pack->id+"  REV "+std::to_string(entry.pack->revision),12,80,4);
             std::vector<std::string> labels{"NEW GAME",entry.checkpoint?"CONTINUE":"CONTINUE - NO CHECKPOINT","NEW GAME PLAYERS: "+std::to_string(menu.players())};
             if(menu.speech_available()) {
                 labels.push_back(std::string("RADIO VOICE: ")+(menu.cached_speech()?"CACHED":"ORIGINAL"));
                 labels.push_back("< SPEECH VOLUME: "+std::to_string(menu.speech_volume())+"% >");
             }
+            if(entry.sf2)labels={"PLAY"};
             if(entry.interception) {
                 constexpr std::array names{"NONE","P1","P2","BOTH"};
                 labels.push_back(std::string("TOUCH PILOTS: ")+names[menu.touch_players()]);
@@ -207,9 +211,10 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             for(unsigned i=0;i<labels.size();++i) {
                 if(menu.action()==i) rectangle(8,100+int(i)*spacing,304,14,2);
                 text((menu.action()==i?"> ":"  ")+labels[i],12,103+int(i)*spacing,
-                    (i<3 && !entry.error.empty()) || (i==1 && !entry.checkpoint)?4:3);
+                    (i<3 && !entry.error.empty()) || (i==1 && !entry.sf2 && !entry.checkpoint)?4:3);
             }
             const auto message=!menu.message().empty()?menu.message():!entry.error.empty()?entry.error:
+                entry.sf2?"Original SF2 with separate battery data. Escape returns to this library.":
                 entry.interception?"Shared fleet, two pilots. Autosaves during play and on exit. Continue starts paused.":
                 entry.checkpoint?"Continue keeps saved players. New game replaces the checkpoint after your next clear.":
                 "Separate settings and progress. Checkpoints appear after a mission clear.";
