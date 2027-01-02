@@ -1,5 +1,9 @@
 # Arena ship handling classes
 
+Production vehicle requirements now use a detachable Arwing docking into separate
+mech, tank and submarine bodies; see [Dockable vehicles](DOCKABLE-VEHICLES-DESIGN.md).
+The transformation behavior documented below is the existing legacy prototype.
+
 Three original handling profiles extend the opt-in two-player arena. They are not
 imports of SF2 code or exact SF2 tuning. Each pilot owns its selected class for
 flight, transformation, walker movement, respawn, retry and saved continuation.

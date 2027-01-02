@@ -1,0 +1,79 @@
+# Detachable Arwing and vehicle bodies
+
+The owner's expanded requirement replaces the planned production walker
+transformation with an Arwing that docks into a separate mech body. The same
+core-craft arrangement applies to a Landmaster-style tank and Blue Marine-style
+submarine. The Arwing can eject from each body and be controlled independently,
+in the manner of a detachable core fighter. This is an addition to G03/G04 and
+the existing full fork roadmap, not a replacement for other campaign work.
+
+## Required player behavior
+
+- Each pilot owns an independently controlled Arwing core. P1 may fly while P2
+  uses a mech, tank or submarine; shared vehicle mode is not acceptable.
+- Bodies are real persistent world objects with stable identities, docking
+  sockets, collision, health and occupancy. Docking changes which combined
+  vehicle the pilot controls; it does not fold the Arwing into a walker or
+  conjure a body at the pilot's location.
+- An empty usable body can be approached and docked with an explicit action.
+  Its type determines movement, weapons, camera, collision and environmental
+  constraints. The core remains visibly identifiable in its socket.
+- Manual ejection returns control to that same core, leaves the body in the
+  world, and supports later redocking. Body destruction and emergency ejection
+  need an explicit result; they must not create a second core or free health.
+- Ejection is collision checked. A blocked socket reports the obstruction and
+  keeps the pilot docked, rather than teleporting through a roof or wall.
+  The submarine needs a sealed core and limited underwater egress controls so
+  ejection is usable submerged; ordinary air-flight physics cannot apply there.
+- Both players may request the same body on the same source tick. A documented,
+  stable arbitration rule assigns at most one occupant. Disconnect/reconnect,
+  death, retry and a saved game must preserve ownership coherently.
+
+The first tuning assumption is separate core and body health, no healing on
+redock, and no automatic pilot death merely because body armor reaches zero.
+Emergency ejection succeeds only if the core is alive and a valid clearance
+path exists. These rules require playtesting before final balance acceptance.
+
+## Implementation sequence
+
+1. Add an opt-in dockable-vehicle simulation contract: bounded body registry,
+   stable IDs, per-pilot core/occupancy state and source-tick docking/ejection
+   requests. Preserve the existing walker prototype as a legacy compatibility
+   path; it no longer satisfies the production vehicle requirement.
+2. Implement swept socket approach and ejection clearance, simultaneous request
+   arbitration, body/core damage ownership and retry/respawn rules. Version saves
+   and replays, reject invalid duplicate occupancy, and bind state to authored
+   body layouts. No presentation frame may change a docking outcome.
+3. Reuse the walker movement/interior foundation for the separate mech body.
+   Replace the fold/unfold presentation with visibly entering/leaving its socket.
+   Author two available bodies in one room so both pilots can dock, fight a boss,
+   eject and redock independently.
+4. Add tank ground movement, turret aiming and terrain contact; add submarine
+   depth/buoyancy, underwater weapons and sealed-core egress. Each needs actual
+   stage geometry and objectives, not a reskinned walker.
+5. Extend mission packs and typed tools with bodies, socket orientation, safe
+   egress volumes, starting occupancy and environment. Validate body references,
+   impossible clearances and mission routes; support undo/reopen/preview.
+6. Integrate campaign acquisition/reuse and strategic encounters, gamepad and
+   mobile actions, per-pilot HUD/cameras, and capability-appropriate rendering.
+   Use original low-poly body meshes and clear socket silhouettes; generated
+   assets must be tested in the actual two-player scene.
+
+## Acceptance evidence
+
+For every body type, prove P1-only, P2-only and simultaneous operation; empty,
+occupied, destroyed and obstructed-body behavior; ejection/redocking; airborne,
+grounded and submerged boundary behavior as appropriate; damage/death and retry;
+save/continue during each transition; and frame-rate-independent replay under
+stalls. Test two different body types together and competing for the same body.
+Render both pilots and empty bodies correctly in software/GPU views, including
+interiors. Complete one appropriate stage and boss with both players, then phone
+and TV control/readability checks. Human handling review remains required.
+
+## Current implementation status
+
+The existing `ArenaVehicle` states (flight, landing, walker, taking_off), shared
+ship/walker geometry and transform button belong to the earlier prototype.
+There is currently no persistent dockable body registry, tank or submarine
+adapter, socket/ejection behavior, or completed content for this requirement.
+This document records the expanded target; it is not an implementation claim.

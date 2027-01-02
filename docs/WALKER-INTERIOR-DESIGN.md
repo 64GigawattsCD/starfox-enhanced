@@ -1,5 +1,9 @@
 # Walker interior integration
 
+Production vehicle requirements now use a detachable Arwing docking into separate
+mech, tank and submarine bodies; see [Dockable vehicles](DOCKABLE-VEHICLES-DESIGN.md).
+The transformation behavior documented below is the existing legacy prototype.
+
 This implements the existing M3 requirement for one co-op walker interior. The
 standalone prototype now includes a playable original two-entrance sentry room,
 solid collision, camera clearance and versioned flight/combat checkpoints.
