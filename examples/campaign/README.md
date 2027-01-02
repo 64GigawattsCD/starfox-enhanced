@@ -296,3 +296,34 @@ For a single native-to-arena route, use `arena_example.py ... --shield-sentry`.
 Open Routes > Boss phases > Weak points to edit the parts. Store the part draft,
 store the boss and apply the route to commit with undo. See
 [the boss contract and validation receipts](../../docs/ARENA-BOSS-AUTHORING.md).
+
+### Sentry Relay
+
+```powershell
+python tools/campaign/relay_example.py "E:/NativePorts/StarFoxSNES/game/Starfox-Assets.BIN" NEW_OUTPUT --id ex-sentry-relay --seed 0
+```
+
+This opt-in two-player campaign has six mission nodes and five visits per route:
+the authored opening, one of the two native branches, a two-door walker room,
+a raised-terrain arena and a final flat arena. Open `project.json` in the editor
+to change the route, terrain, room or boss programs. Load `campaign.sfcp` through
+the existing desktop campaign library. The supplied game bundle remains external.
+
+Three independent pools select room default/pulse (cost cap 3), ridge pulse/patrol
+(cap 5) and final patrol/shields (cap 6). Seed 0 chooses default, pulse and shields.
+The source, generated project and report remain editable; the report includes
+selected boss costs per route. Changing the seed also changes branch wiring, so
+replay fixtures must match the actual generated route.
+
+Seed 0's two branches finish at ticks 1886 and 1857 in native simulation, with
+both players damaging all three arena bosses. The first route's hidden, silent
+software/GPU-window checks match all 19 checkpoints and final state
+`652bb5ff4b50eee5`. Receipts are in local validation `sentry-relay-0`; its initial
+alternate route also passes software execution with 19 checkpoints and final
+state `a6543b32e3b1fde5`. All 151 campaign tests pass, including 32 seeds covering
+all eight relay boss combinations. Its initial
+`probe.log` used the wrong branch fixture and is superseded by
+`probe-verified.log` and `alternate-probe.log`. Arena geometry remains software
+inside either window backend. This is a playable short encounter relay using
+existing geometry, not the complete new-campaign or SF64-demake goal. Human
+handling, full campaign art, dialogue and balance acceptance remain open.
