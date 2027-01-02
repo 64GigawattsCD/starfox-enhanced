@@ -9,6 +9,7 @@
 #include "starfox/assets/decrunch.hpp"
 #include "starfox/input/buttons.hpp"
 #include "starfox/input/all_range_controls.hpp"
+#include "starfox/input/arena_aim.hpp"
 #include "starfox/localization/title_logos.hpp"
 
 #include <algorithm>
@@ -2958,7 +2959,7 @@ void GameSimulation::enter_campaign_arena() {
     reset_scene_transition_state();
     campaign_arena_.emplace(ArenaTerrain{campaign_route_->missions[campaign_mission_].terrain},
         campaign_route_->missions[campaign_mission_].interior,
-        campaign_route_->missions[campaign_mission_].boss_program,ArenaShips{},campaign_route_->missions[campaign_mission_].lock_on,campaign_route_->missions[campaign_mission_].mechs);
+        campaign_route_->missions[campaign_mission_].boss_program,ArenaShips{},campaign_route_->missions[campaign_mission_].lock_on,campaign_route_->missions[campaign_mission_].mechs,campaign_route_->missions[campaign_mission_].ground_entry);
     video_phases_since_tick_=0;current_tick_video_phases_=3;
     flow_state_=GameFlowState::gameplay;frontend_phase_=FrontendPhase::none;paused_=false;
     stage_hit_score_=0;pending_level_exit_=0;pending_end_game_=false;
@@ -2977,8 +2978,9 @@ GameTickResult GameSimulation::tick_campaign_arena(const input::TickInput& input
     if(paused_) return {};
     const std::array masks{static_cast<input::ButtonMask>(input.held|input.pressed),
         static_cast<input::ButtonMask>(secondary_inputs_[0].held|secondary_inputs_[0].pressed)};
+    const auto aim0=input::arena_aim(masks[0]),aim1=input::arena_aim(masks[1]);
     campaign_arena_->tick({input::all_range_controls(masks[0]),input::all_range_controls(masks[1])},
-        {bool(masks[0]&input::b),bool(masks[1]&input::b)},trigonometry_,false,campaign_arena_->dock_targets());
+        {bool(masks[0]&input::b),bool(masks[1]&input::b)},trigonometry_,false,campaign_arena_->dock_targets(),{ArenaTurretControls{aim0[0],aim0[1]},ArenaTurretControls{aim1[0],aim1[1]}});
     ++source_update_sequence_;
     return {};
 }

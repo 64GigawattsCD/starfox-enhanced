@@ -10,6 +10,22 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_mixed_ground_edit_preserve_save_and_undo(self):
+        from route_editor import RouteDraft
+        from mechs import ground_pair
+        doc=Document(fixture());draft=RouteDraft(doc);mid=draft.add('arena-sentry')
+        draft.update('stage','stage','LEVEL1_1',{'clear':mid})
+        sites,entry=ground_pair();draft.set_ground(mid,sites,entry);draft.apply()
+        authored=copy.deepcopy(doc.project);self.assertIn('dockable-ground',authored['required_mechanics'])
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'ground.json';doc.save(path);self.assertEqual(load(path),authored)
+        doc.replace_routes('stage',[{k:m[k] for k in ('id','start_symbol','exits')} for m in authored['missions']])
+        self.assertEqual(doc.project,authored)
+        draft=RouteDraft(doc);bad=copy.deepcopy(entry);bad[0]=bad[1]
+        with self.assertRaises(ProjectError):draft.set_ground(mid,sites,bad)
+        self.assertEqual(draft.missions,authored['missions'])
+        draft.set_mechs(mid,None);draft.apply();self.assertNotIn('ground_entry',doc.project['missions'][1]);doc.undo();self.assertEqual(doc.project,authored)
+
     def test_kestrel_preset_preserves_legacy_until_applied(self):
         from route_editor import RouteDraft
         from mechs import training_pair,cradle_pair

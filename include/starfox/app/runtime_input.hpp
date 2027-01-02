@@ -128,6 +128,7 @@ public:
     [[nodiscard]] input::ButtonMask sample_keyboard_only() const noexcept;
     [[nodiscard]] input::ButtonMask sample_player(
         std::span<SDL_Gamepad* const> gamepads, unsigned player) const noexcept;
+    [[nodiscard]] input::ButtonMask sample_arena_aim(std::span<SDL_Gamepad* const> gamepads,unsigned player) const noexcept;
     [[nodiscard]] unsigned keyboard_player() const noexcept { return keyboard_player_; }
     void set_keyboard_player(unsigned player) noexcept { if (player < 2U) keyboard_player_ = player; }
     [[nodiscard]] input::ButtonMask sample_gamepad_only(

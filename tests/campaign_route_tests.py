@@ -16,6 +16,21 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
+    def test_typed_ground_envelope_and_entry_checks(self):
+        from mechs import ground_pair
+        p=routed();p['players']=[2];p['required_mechanics']+=['arena-sentry','dockable-ground']
+        sites,entry=ground_pair();arena=p['missions'][1];arena.update(kind='arena-sentry',start_symbol='',mechs=sites,ground_entry=entry)
+        validate(p);data=encode(p,IMAGE,123);self.assertEqual(data[:8],b'SFECPK18')
+        arena['mechs'].reverse();self.assertEqual(encode(p,IMAGE,123),data)
+        for change in (lambda m:m.pop('ground_entry'),lambda m:m.update(mechs=1),lambda m:m.update(mechs=[1]),lambda m:m['mechs'][0].update(kind='submarine'),
+            lambda m:m['ground_entry'][0].__setitem__(1,-10),lambda m:m['ground_entry'].__setitem__(0,[0,-256,0]),
+            lambda m:m['ground_entry'].__setitem__(0,m['ground_entry'][1]),lambda m:m['ground_entry'][0].__setitem__(0,4073)):
+            bad=copy.deepcopy(p);change(bad['missions'][1])
+            with self.assertRaises(ProjectError):validate(bad)
+        old=copy.deepcopy(p);old['required_mechanics'].remove('dockable-ground')
+        with self.assertRaises(ProjectError):validate(old)
+
+
     def test_kestrel_cradle_is_opt_in_layout_change(self):
         from mechs import training_pair,cradle_pair
         legacy=training_pair();cradle=cradle_pair()

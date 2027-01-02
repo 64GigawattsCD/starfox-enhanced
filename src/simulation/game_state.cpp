@@ -195,11 +195,8 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
                 const auto& saved_mechs=result->campaign_arena_->state().mechs;
                 if(bool(saved_mechs)!=!expected_mechs.empty() || (saved_mechs && saved_mechs->sites!=expected_mechs))
                     throw std::runtime_error("Saved chassis layout does not match this mission");
-                if(saved_mechs)for(unsigned p=0;p<2;++p) {
-                    const auto x=p?48*256:-48*256;
-                    const auto y=result->campaign_arena_->state().flight.terrain.surface_y(x,-1400*256)-256*256;
-                    if(saved_mechs->spawn[p]!=DockPoint{x,y,-1400*256})throw std::runtime_error("Saved chassis spawn does not match this mission");
-                }
+                if(saved_mechs && saved_mechs->spawn!=campaign_route_->missions[result->campaign_mission_].ground_spawn())
+                    throw std::runtime_error("Saved chassis spawn does not match this mission");
                 if(result->campaign_arena_->state().lock_on!=campaign_route_->missions[result->campaign_mission_].lock_on)
                     throw std::runtime_error("Saved arena targeting rules do not match this mission");
                 if(result->campaign_arena_->state().flight.terrain.elevations!=campaign_route_->missions[result->campaign_mission_].terrain)

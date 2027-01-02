@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior", "arena-boss-program", "arena-lock-on", "native-flight-gates", "dockable-mechs"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior", "arena-boss-program", "arena-lock-on", "native-flight-gates", "dockable-mechs", "dockable-ground"}}
 
 class ProjectError(ValueError):
     pass
@@ -102,7 +102,7 @@ def validate(project):
     routed='native-route' in mechanics
     ids, spans = set(), []
     for mission in missions:
-        obj(mission, "id start_symbol exits records" + ''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on','brief','briefing','flight_gates','mechs') if key in mission), "mission")
+        obj(mission, "id start_symbol exits records" + ''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on','brief','briefing','flight_gates','mechs','ground_entry') if key in mission), "mission")
         if 'flight_gates' in mission:
             require(routed and 'native-flight-gates' in mechanics and mission.get('kind','native')=='native',
                     'mission.flight_gates','requires native-route, native-flight-gates and a native mission')
@@ -149,8 +149,12 @@ def validate(project):
                     'boss program requires an arena mission and arena-boss-program capability')
             from arena_boss import validate_program_layout
             validate_program_layout(mission['boss_program'],mission,mid+'.boss_program')
+        if 'ground_entry' in mission:require('mechs' in mission,mid,'entry requires ground bodies')
         if 'mechs' in mission:
-            require('dockable-mechs' in mechanics,mid,'mechs require dockable-mechs capability')
+            array(mission['mechs'],mid+'.mechs',32)
+            typed='ground_entry' in mission or any(isinstance(site,dict) and 'kind' in site for site in mission['mechs'])
+            capability='dockable-ground' if typed else 'dockable-mechs'
+            require(capability in mechanics,mid,'ground bodies require '+capability+' capability')
             from mechs import validate as validate_mechs
             validate_mechs(mission['mechs'],mission,mid+'.mechs')
         if routed:

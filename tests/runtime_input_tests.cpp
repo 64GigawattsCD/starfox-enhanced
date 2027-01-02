@@ -1,3 +1,4 @@
+#include "starfox/input/arena_aim.hpp"
 #include "starfox/render/asteroid_models.hpp"
 #include "starfox/app/runtime_input.hpp"
 #include "starfox/render/global_enhancement_options.hpp"
@@ -685,6 +686,17 @@ int main(int argc, char** argv) {
     require((bindings.sample(gamepad) & starfox::input::right) != 0U,
             "default Steam Deck/XInput left stick did not steer right");
 
+    require(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTX,24000) && SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,-24000),"campaign turret fixture axes");
+    SDL_UpdateGamepads();const std::array aim_pads{gamepad};
+    bindings.set_keyboard_player(0);
+    require(bindings.sample_arena_aim(aim_pads,0)==(starfox::input::aim_right|starfox::input::aim_up),"campaign turret aim missing");
+    require((bindings.sample_player(aim_pads,0)&15)==0,"arena aim leaked into native controls");
+    bindings.set_keyboard_player(1);
+    require(bindings.sample_arena_aim(aim_pads,1)==0,"reserved keyboard player stole pad aim");
+    bindings.set_keyboard_player(0);
+    require(SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTX,8000) && SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,-8000),"campaign aim dead zone fixture");SDL_UpdateGamepads();
+    require(bindings.sample_arena_aim(aim_pads,0)==0,"campaign aim dead zone mismatch");
+    SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTX,0);SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,0);SDL_UpdateGamepads();
     require(SDL_SetJoystickVirtualAxis(
                 joystick, SDL_GAMEPAD_AXIS_LEFTX, 0),
             "virtual Steam Deck left stick could not centre");

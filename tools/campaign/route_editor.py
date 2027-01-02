@@ -21,6 +21,7 @@ def route_settings(project, missions):
     if any('boss_program' in m for m in missions) and 'arena-boss-program' not in mechanics:mechanics.append('arena-boss-program')
     if any(m.get('lock_on',False) for m in missions) and 'arena-lock-on' not in mechanics:mechanics.append('arena-lock-on')
     if any('flight_gates' in m for m in missions) and 'native-flight-gates' not in mechanics:mechanics.append('native-flight-gates')
+    if any('ground_entry' in m or (isinstance(m.get('mechs'),list) and any(isinstance(site,dict) and 'kind' in site for site in m['mechs'])) for m in missions) and 'dockable-ground' not in mechanics:mechanics.append('dockable-ground')
     if any('mechs' in m for m in missions) and 'dockable-mechs' not in mechanics:mechanics.append('dockable-mechs')
     return {'required_mechanics':mechanics,'players':players}
 
@@ -67,9 +68,15 @@ class RouteDraft:
 
     def set_mechs(self, mid, sites):
         mission=self.mission(mid)
-        if sites is None:mission.pop('mechs',None);return
+        if sites is None:mission.pop('mechs',None);mission.pop('ground_entry',None);return
         from mechs import validate
         validate(sites,mission,mid+'.mechs');mission['mechs']=copy.deepcopy(sites)
+
+    def set_ground(self,mid,sites,entry):
+        from mechs import validate
+        candidate=copy.deepcopy(self.mission(mid));candidate['ground_entry']=copy.deepcopy(entry)
+        validate(sites,candidate,mid+'.mechs')
+        self.mission(mid).update(mechs=copy.deepcopy(sites),ground_entry=copy.deepcopy(entry))
 
     def set_lock_on(self, mid, enabled):
         mission=self.mission(mid)
@@ -200,7 +207,7 @@ class RouteEditor:
         self.terrain_button.pack(fill='x',pady=6)
         self.interior_button=ttk.Button(right,text='Edit interior solids',command=lambda:editor.safe(self.edit_interior))
         self.interior_button.pack(fill='x',pady=6)
-        self.mech_button=ttk.Button(right,text='Edit dockable mech bodies',command=lambda:editor.safe(self.edit_mechs))
+        self.mech_button=ttk.Button(right,text='Edit dockable ground bodies',command=lambda:editor.safe(self.edit_mechs))
         self.mech_button.pack(fill='x',pady=6)
         self.boss_button=ttk.Button(right,text='Edit boss phases',command=lambda:editor.safe(self.edit_boss))
         self.boss_button.pack(fill='x',pady=6)

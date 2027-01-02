@@ -387,5 +387,29 @@ int main(int argc,char** argv) try {
         rejected([&]{(void)starfox::campaign::decode(mech_pack(v13,{bad}));});
     }
     for(std::size_t length=0;length<v17.size();++length)rejected([&]{(void)starfox::campaign::decode(std::span(v17).first(length));});
+
+    const auto ground_pack=[&](starfox::simulation::DockSite tank,std::array<starfox::simulation::DockPoint,2> entry,bool present=true) {
+        std::vector<std::uint8_t> data{'S','F','E','C','P','K','1','8'};
+        word(data,v13.size());data.insert(data.end(),v13.begin(),v13.end());word(data,1);word(data,2);
+        for(const auto& site:std::vector{mech,tank}) {
+            word(data,site.body.id);word(data,site.body.kind==starfox::simulation::DockBodyKind::tank?1:0);word(data,site.body.maximum_health);
+            for(const auto point:{site.position,site.half_extent,site.socket_offset,site.egress_offset})for(auto v:point)word(data,static_cast<std::uint32_t>(v));
+            word(data,site.capture_half_extent);
+        }
+        word(data,present);if(present)for(const auto& point:entry)for(auto v:point)word(data,static_cast<std::uint32_t>(v));
+        word(data,starfox::assets::crc32(data));return data;
+    };
+    starfox::simulation::DockSite tank{{20,starfox::simulation::DockBodyKind::tank,100}};
+    tank.position={48,-32,-1400};tank.half_extent={48,32,48};tank.socket_offset={0,-40,0};tank.egress_offset={0,-128,0};tank.capture_half_extent=48;
+    std::array<starfox::simulation::DockPoint,2> entry{{{-48*256,-256*256,-1400*256},{48*256,-112*256,-1400*256}}};
+    const auto v18=ground_pack(tank,entry);const auto mixed=starfox::campaign::decode(v18);
+    check(mixed.route->missions[0].mechs==std::vector{mech,tank} && mixed.route->missions[0].ground_spawn()==entry);
+    rejected([&]{(void)starfox::campaign::decode(ground_pack(tank,entry,false));});
+    for(unsigned n=0;n<5;++n){auto bad=entry;
+        if(n==0)bad[1]=bad[0];if(n==1)bad[1]={0,-256*256,0};if(n==2)bad[1][1]=0;
+        if(n==3)bad[1][0]=4073*256;if(n==4)bad[1][0]+=1;
+        rejected([&]{(void)starfox::campaign::decode(ground_pack(tank,bad));});
+    }
+    for(std::size_t length=0;length<v18.size();++length)rejected([&]{(void)starfox::campaign::decode(std::span(v18).first(length));});
     std::cout<<"Campaign pack checks passed\n";return 0;
 }catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}

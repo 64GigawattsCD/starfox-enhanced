@@ -1,3 +1,4 @@
+#include "starfox/input/arena_aim.hpp"
 #include "starfox/app/runtime_input.hpp"
 #include "starfox/app/atomic_file.hpp"
 #include "starfox/app/mobile_storage.hpp"
@@ -584,6 +585,21 @@ input::ButtonMask InputBindings::sample_player(
         pads[pad] = sample_gamepad_only(gamepads[pad]);
     return player_buttons(player == keyboard_player_ ? sample_keyboard_only() : 0U,
         pads, keyboard_player_, player);
+}
+
+input::ButtonMask InputBindings::sample_arena_aim(std::span<SDL_Gamepad* const> gamepads,unsigned player) const noexcept {
+    using namespace input;if(player>1)return 0;
+    std::array<ButtonMask,5> pads{};
+    for(unsigned i=0;i<std::min<std::size_t>(pads.size(),gamepads.size());++i)if(gamepads[i]) {
+        const auto x=SDL_GetGamepadAxis(gamepads[i],SDL_GAMEPAD_AXIS_RIGHTX),y=SDL_GetGamepadAxis(gamepads[i],SDL_GAMEPAD_AXIS_RIGHTY);
+        if(x<-8000)pads[i]|=aim_left;if(x>8000)pads[i]|=aim_right;
+        if(y<-8000)pads[i]|=aim_up;if(y>8000)pads[i]|=aim_down;
+    }
+    ButtonMask keyboard{};const auto* keys=SDL_GetKeyboardState(nullptr);
+    const std::array<SDL_Scancode,4> mapping=player?std::array{SDL_SCANCODE_KP_4,SDL_SCANCODE_KP_6,SDL_SCANCODE_KP_8,SDL_SCANCODE_KP_2}:std::array{SDL_SCANCODE_J,SDL_SCANCODE_L,SDL_SCANCODE_I,SDL_SCANCODE_K};
+    constexpr std::array<ButtonMask,4> bits{aim_left,aim_right,aim_up,aim_down};
+    for(unsigned i=0;i<4;++i)if(keys[mapping[i]])keyboard|=bits[i];
+    return player_buttons(keyboard,pads,keyboard_player_,player);
 }
 
 input::ButtonMask InputBindings::sample_keyboard_only() const noexcept {

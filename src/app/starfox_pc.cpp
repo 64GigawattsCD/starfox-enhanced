@@ -11399,6 +11399,7 @@ int main(int argc, char** argv) {
                 log_uwp_startup("First controller input received");
             }
 #endif
+            if(game.campaign_arena() && !game.in_setup_menu())sampled_buttons|=bindings.sample_arena_aim(gamepads,0);
             sampled_buttons = static_cast<ButtonMask>(
                 sampled_buttons | touch_buttons);
             if(!game.in_setup_menu()) sampled_buttons = with_swapped_face_buttons(
@@ -11449,7 +11450,8 @@ int main(int argc, char** argv) {
                  player < secondary_inputs.size(); ++player) {
                 secondary_inputs[player].sample(
                     with_swapped_face_buttons(
-                        bindings.sample_player(gamepads, player + 1U),
+                        static_cast<ButtonMask>(bindings.sample_player(gamepads, player + 1U)
+                            | (game.campaign_arena() && !game.in_setup_menu()?bindings.sample_arena_aim(gamepads,static_cast<unsigned>(player+1U)):0)),
                         game.swap_face_buttons()));
             }
             remap_input.sample(

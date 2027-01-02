@@ -1,6 +1,7 @@
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/simulation/game_simulation.hpp"
 #include "starfox/input/buttons.hpp"
+#include "starfox/input/arena_aim.hpp"
 #include "starfox/input/coop_replay.hpp"
 #include "starfox/campaign/pack.hpp"
 #include "starfox/simulation/arena_room.hpp"
@@ -91,6 +92,10 @@ int main(int argc,char** argv) try {
                 if(arena->state().mechs) {
                     const auto step=arena->state().flight.ticks;
                     for(auto& mask:masks)mask=input::b|input::y|(step==0?input::a:0);
+                    if(std::any_of(arena->state().mechs->sites.begin(),arena->state().mechs->sites.end(),[](const auto& site){return site.body.kind==simulation::DockBodyKind::tank;})) {
+                        if(step>=1 && step<=4)masks[1]=input::y|input::aim_up;
+                        if(step>=10 && step<20)masks[1]|=input::right;
+                    }
                     if(redock_mechs && returning_player<2) {
                         const auto& state=arena->state();const auto& definition=*state.mechs;
                         simulation::DockableMechs driven{simulation::DockableWorld(definition.sites,state.flight.interior,definition.spawn),state.flight.terrain};
@@ -143,6 +148,12 @@ int main(int argc,char** argv) try {
                         auto incompatible=make();incompatible->configure_campaign_route(altered);incompatible->configure_local_players(2);bool rejected=false;
                         try{static_cast<void>(incompatible->restored_state(game->save_state()));}catch(const std::runtime_error&){rejected=true;}
                         check(rejected,"campaign checkpoint accepted changed chassis layout");
+                        if(pack->route->missions[game->campaign_mission()].ground_entry) {
+                            auto changed=*pack->route;(*changed.missions[game->campaign_mission()].ground_entry)[0][0]+=256;
+                            auto other=make();other->configure_campaign_route(changed);other->configure_local_players(2);bool wrong_entry=false;
+                            try{static_cast<void>(other->restored_state(game->save_state()));}catch(const std::runtime_error&){wrong_entry=true;}
+                            check(wrong_entry,"campaign checkpoint accepted changed core entry");
+                        }
                         mech_reference=std::move(saved);mech_reference_started=true;
                         std::cout<<"mech-game-checkpoint tick="<<tick<<" layout-mismatch=rejected\n";
                     }

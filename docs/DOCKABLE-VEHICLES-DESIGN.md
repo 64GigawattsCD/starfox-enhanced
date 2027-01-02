@@ -668,3 +668,50 @@ pass. The fight screenshot was inspected for the turret/body pose and aim HUD.
 `tank-controls-legacy/receipt.json` passes all 12 legacy mech desktop cases.
 Its `legacy-comparison.json` verifies every saved result matches the previous
 scene-rendering build byte-for-byte. No Android update is included.
+
+
+### Authored mixed ground missions and editor
+
+Campaign envelope SFECPK18 wraps the pre-chassis pack (versions 1–16) and records
+sorted per-mission body IDs, explicit mech/tank kinds, health, geometry, capture
+volume and optional two-player core entries. JSON retains the historical `mechs`
+field; each site may now specify `kind: mech|tank`. `ground_entry` holds two XYZ
+world-unit positions. Binary entry coordinates are exact Q8 integers, bound into
+the route identity. Tank missions require explicit entries and the
+`dockable-ground` capability. Existing untyped mech projects still compile to
+SFECPK17, with their historical spawn policy and identical bytes.
+
+Validation requires supported arena-only body kinds, non-overlapping grounded
+hulls, safe entry height/world bounds, separate core starts, no entry overlap
+with solids/hulls, and clearance from the sentry, patrol and weak-point paths.
+Tank grounding uses the complete footprint, including interior terrain peaks.
+Whole-game restore binds chassis sites and authored entries to the mission.
+Campaign arena simulation consumes the same recorded turret bits as the
+standalone host. Desktop input samples those bits only for campaign arenas;
+Original/native controls keep their existing mappings and input words.
+
+The Routes ground-body editor provides a mech/tank selector, a mixed-pair preset,
+two entry-coordinate rows and atomic draft updates. Existing body geometry stays
+explicit; changing a type does not silently resize it. Save/reopen, bulk route
+edits, removal and undo preserve the paired layout/entry data. The hidden real-Tk
+widget test exercises legacy updates and mixed preset/type/health edits without
+showing windows. `arena_example.py --ground-pair` authors a native rail mission
+followed by a mixed-body sentry encounter. This is a content slice, not the
+finished enhanced campaign; mobile/touch aiming and broader vehicle stages
+remain open.
+
+Validation: `ground-pack-final-tests.log` passes all 37 source suites, including
+14 route and 47 editor transaction tests. `ground-editor-widget-tests.log` passes
+the withdrawn-widget workflow. `ground-campaign/legacy-pack-comparison.json`
+confirms the earlier mech pack's 1,114 bytes are unchanged. The mixed authored
+pack is 1,160 bytes. `ground-campaign/route-check.log` completes both missions
+at tick 709 with 130/110 boss damage, 32 matching whole-game continuation ticks
+and rejection of changed chassis/entry definitions. `input-check.log` passes
+the desktop input suite, including campaign aim routing and native-input isolation.
+
+`ground-campaign/runtime/receipt.json` launches through the library and matches
+eight software/GPU gameplay checkpoints, final `3857ac20f8483cab`. The captured
+arena frame was inspected. `ground-campaign/legacy-runtime/receipt.json` matches
+the prior mech campaign's complete reference trace and final `68bf9349dec8b8ac`.
+The build receipt is `ground-campaign-build.log`. No mobile deployment or full
+campaign-content completion is claimed.

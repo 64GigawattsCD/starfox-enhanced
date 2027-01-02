@@ -44,8 +44,8 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     if (!std::equal(magic.begin(), magic.end(), data.begin())
         || data[6]<'0' || data[6]>'9' || data[7]<'0' || data[7]>'9') fail();
     const unsigned version=(data[6]-'0')*10+data[7]-'0';
-    if(version<1 || version>17)fail();
-    if(version==17) {
+    if(version<1 || version>18)fail();
+    if(version==17 || version==18) {
         std::size_t at=8;const auto end=data.size()-4;
         const auto read=[&]() {if(at>end || end-at<4)fail();std::uint32_t n{};for(unsigned i=0;i<4;++i)n|=std::uint32_t(data[at++])<<(8*i);return n;};
         std::uint32_t checksum{};for(unsigned i=0;i<4;++i)checksum|=std::uint32_t(data[end+i])<<(8*i);
@@ -59,11 +59,15 @@ inline Pack decode(std::span<const std::uint8_t> data) {
             const auto count=read();if(count>simulation::DockableVehicles::capacity)fail();any|=count!=0;
             for(unsigned i=0;i<count;++i) {
                 simulation::DockSite site;site.body.id=read();site.body.kind=simulation::DockBodyKind::mech;
+                if(version==18){const auto kind=read();if(kind>1)fail();site.body.kind=kind?simulation::DockBodyKind::tank:simulation::DockBodyKind::mech;}
                 const auto hp=read();if(!hp || hp>10000)fail();site.body.maximum_health=static_cast<std::uint16_t>(hp);
                 for(auto* point:{&site.position,&site.half_extent,&site.socket_offset,&site.egress_offset})for(auto& v:*point)v=std::bit_cast<std::int32_t>(read());
                 site.capture_half_extent=std::bit_cast<std::int32_t>(read());
                 if(!mission.mechs.empty() && site.body.id<=mission.mechs.back().body.id)fail();mission.mechs.push_back(site);
             }
+            if(version==18){const auto present=read();if(present>1)fail();if(present){
+                mission.ground_entry.emplace();for(auto& point:*mission.ground_entry)for(auto& v:point)v=std::bit_cast<std::int32_t>(read());
+            }}
         }
         if(at!=end || !any)fail();pack.route->validate();pack.route->identity=checksum;return pack;
     }
