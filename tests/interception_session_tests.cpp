@@ -1,5 +1,6 @@
 #include "starfox/simulation/interception_session.hpp"
 #include "starfox/simulation/interception_save.hpp"
+#include "starfox/input/wingman_controls.hpp"
 #include <cmath>
 #include <iostream>
 #include <numbers>
@@ -39,6 +40,16 @@ std::array<AllRangeControls,2> controls(const InterceptionSession& session) {
 }
 }
 int main() try {
+    {
+        using namespace starfox::input;
+        WingmanControls gate;
+        check(gate.sample({a,0},true)==std::array<bool,2>{true,false},"P1 map swap not independent");
+        check(gate.sample({a,a},true)==std::array<bool,2>{false,true},"held swap repeated or P2 lost");
+        check(gate.sample({a,a},false)==std::array<bool,2>{} && !gate.allow_transform(0) && !gate.allow_transform(1),"contact turned held swap into transform");
+        gate.sample({},false);check(gate.allow_transform(0) && gate.allow_transform(1),"release did not restore transform");
+        check(gate.sample({a,0},false)==std::array<bool,2>{} && gate.allow_transform(0),"combat transform was blocked");
+        check(gate.sample({a,0},true)==std::array<bool,2>{},"combat hold became map swap");
+    }
     const auto trig=trig_fixture();const auto definition=scenario();
     std::vector<InterceptionMission> missions{{11,{},{},std::nullopt},{12,{},{},shield_sentry_program()}};
     InterceptionSession game(definition,missions);
@@ -161,6 +172,41 @@ int main() try {
         check(locked.strategy().won && victories==2,"lock-on strategic route did not win both encounters");
         check_interception_save(locked.snapshot());
     }
-    std::cout<<"interception session checks passed: two co-op boss clears, concurrent home damage, natural team defeat, simultaneous contact/loss, pause and complete snapshot continuation\n";
+    {
+        auto crew=definition;crew.lock_on=true;
+        crew.crew=InterceptionCrew{{"FOX","FALCO","PEPPY","SLIPPY"},{ArenaShip::sentinel,ArenaShip::interceptor}};
+        InterceptionSession owned(crew,missions);
+        check(!game.switch_wingman(0) && !owned.switch_wingman(2),"invalid wingman switch accepted");
+        check(owned.switch_wingman(0) && active_pilot_name(owned.strategy(),0)=="PEPPY" && active_pilot_name(owned.strategy(),1)=="FALCO","switch changed partner ownership");
+        check(owned.strategy().ticks==0 && owned.switch_wingman(1),"map switch advanced clock");
+        check_interception_save(owned.snapshot());
+        owned.tick({}, {},trig);owned.select(1);
+        while(!owned.arena())owned.tick({}, {},trig);
+        check(!owned.switch_wingman(0),"combat allowed crew switch");
+        for(unsigned p=0;p<2;++p)check(owned.arena()->state().flight.pilots[p].ship==crew.crew->reserves[p],"reserve handling lost at contact");
+        for(unsigned i=0;i<11;++i)owned.tick(controls(owned),{true,true},trig);
+        const auto checkpoint=owned.snapshot();check_interception_save(checkpoint);
+        const auto bytes=encode_interception_save(checkpoint,1234);check(bytes[8]==4,"crew save did not use version 4");
+        InterceptionSession copy(crew,missions);copy.restore(decode_interception_save(bytes,1234));
+        auto wrong=checkpoint;wrong.strategy.reserve_selected[0]=false;
+        rejects([&]{copy.restore(wrong);});check(copy.snapshot()==checkpoint,"rejected crew restore mutated session");
+        wrong=checkpoint;wrong.strategy.definition.crew->names[0]="OTHER";rejects([&]{copy.restore(wrong);});
+        unsigned clears=0;
+        for(unsigned i=0;i<2000 && !owned.strategy().won && !owned.strategy().lost;++i) {
+            if(!owned.arena()){owned.select(3);copy.select(3);}
+            const auto input=controls(owned);const auto a=owned.tick(input,{true,true},trig),b=copy.tick(input,{true,true},trig);
+            check(a==b && owned.snapshot()==copy.snapshot(),"crew checkpoint continuation diverged");
+            if(a && a->outcome==InterceptionOutcome::cleared){++clears;check(a->damage[0] && a->damage[1],"reserve crew lost co-op contribution");}
+        }
+        check(owned.strategy().won && clears==2 && !owned.switch_wingman(1),"crew route failed or terminal switch accepted");
+        check_interception_save(owned.snapshot());
+        for(const auto name:{"","FOX","lowercase"," NAME","NAME ","TOO-LONG-NAME!"}) {
+            auto invalid=crew;invalid.crew->names[2]=name;rejects([&]{InterceptionSession bad(invalid,missions);});
+        }
+        auto invalid=crew;invalid.crew->reserves[0]=static_cast<ArenaShip>(255);rejects([&]{InterceptionSession bad(invalid,missions);});
+        auto legacy=InterceptionSession(definition,missions).snapshot();legacy.strategy.reserve_selected[0]=true;
+        rejects([&]{encode_interception_save(legacy,1234);});
+    }
+    std::cout<<"interception session checks passed: co-op routes, independent crew, input edges and exact checkpoint continuation\n";
     return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

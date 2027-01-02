@@ -19,7 +19,11 @@ void check_interception_save(const InterceptionSessionState& state) {
     check(encode_interception_save(decode_interception_save(bytes,manifest),manifest)==bytes,"interception encoding not canonical");
     for(std::size_t size=0;size<bytes.size();++size)rejects([&]{decode_interception_save(std::span{bytes}.first(size),manifest);});
     rejects([&]{decode_interception_save(bytes,manifest+1);});
-    const unsigned shift=bytes[8]>=2?2:0;
+    unsigned shift=bytes[8]>=2?2:0;
+    if(state.strategy.definition.crew) {
+        shift+=3;
+        for(const auto& name:state.strategy.definition.crew->names)shift+=1+static_cast<unsigned>(name.size());
+    }
     auto bad=bytes;bad[8]=255;rejects([&]{decode_interception_save(bad,manifest);});
     bad=bytes;bad[12]=255;rejects([&]{decode_interception_save(bad,manifest);});
     bad=bytes;bad.back()^=1;rejects([&]{decode_interception_save(bad,manifest);});
@@ -35,6 +39,11 @@ void check_interception_save(const InterceptionSessionState& state) {
     if(shift) {
         bad=bytes;bad[24]=255;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
         if(bytes[8]==2){bad=bytes;bad[24]=bad[25]=0;reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});}
+    }
+    if(state.strategy.definition.crew) {
+        for(const auto [offset,value]:{std::pair<unsigned,unsigned>{26,2},{27,0},{27,13},{28,33},{24+shift-1,255}}) {
+            bad=bytes;bad[offset]=static_cast<std::uint8_t>(value);reseal(bad);rejects([&]{decode_interception_save(bad,manifest);});
+        }
     }
     auto invalid=state;invalid.strategy.home_health=65535;rejects([&]{encode_interception_save(invalid,manifest);});
     invalid=state;invalid.missions[0].id=0;rejects([&]{encode_interception_save(invalid,manifest);});

@@ -8,6 +8,23 @@ from interception_project import example,validate,encode,pressure_report
 from project import ProjectError
 
 class InterceptionProjectTests(unittest.TestCase):
+    def test_owned_crew_format_validation_and_variants(self):
+        from interception_format import prefix_size
+        from interception_variation import generate
+        source=example();legacy=encode(source,b'fixture',42)
+        source['crew']=dict(pilots=['FOX','FALCO'],reserves=[dict(name='PEPPY',ship='sentinel'),dict(name='SLIPPY',ship='interceptor')])
+        packed=encode(source,b'fixture',42)
+        self.assertEqual(packed[:11],b'SFEINT04'+bytes([0,0,0]))
+        self.assertEqual(packed[prefix_size(packed):],legacy[8:])
+        self.assertEqual(generate(source,'crew-variant',2,8,True,True)[0]['crew'],source['crew'])
+        for name in ('','FOX','lowercase',' NAME','NAME ','TOO-LONG-NAME!'):
+            bad=copy.deepcopy(source);bad['crew']['reserves'][0]['name']=name
+            with self.assertRaises(ProjectError):validate(bad)
+        for size in range(prefix_size(packed)):
+            with self.assertRaises(ValueError):prefix_size(packed[:size])
+        bad=copy.deepcopy(source);bad['crew']['reserves'][0]['ship']='unknown'
+        with self.assertRaises(ProjectError):validate(bad)
+        source['lock_on']=True;self.assertEqual(encode(source,b'fixture',42)[10],1)
     def test_lock_on_format_and_variation_preservation(self):
         from interception_variation import generate
         source=example();legacy=encode(source,b'fixture',42)

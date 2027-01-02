@@ -32,7 +32,7 @@ std::optional<InterceptionEvent> InterceptionSession::tick(const std::array<AllR
     const bool entered=strategy().engaged && !arena_;
     if(entered) {
         const auto& entry=mission(strategy().engaged);
-        arena_.emplace(entry.terrain,entry.interior,entry.program,strategy().definition.ships,strategy().definition.lock_on);
+        arena_.emplace(entry.terrain,entry.interior,entry.program,active_ships(strategy()),strategy().definition.lock_on);
     }
     auto event=[&](InterceptionOutcome outcome) {
         InterceptionEvent result;result.outcome=outcome;result.threat=strategy().engaged;
@@ -65,7 +65,8 @@ void InterceptionSession::restore(const InterceptionSessionState& state) {
     std::optional<ArenaCombat> arena;
     if(state.arena) {
         require(state.arena->lock_on==state.strategy.definition.lock_on,"interception checkpoint changed targeting rules");
-        for(unsigned p=0;p<2;++p)require(state.arena->flight.pilots[p].ship==state.strategy.definition.ships[p],"interception checkpoint changed ship classes");
+        const auto ships=active_ships(state.strategy);
+        for(unsigned p=0;p<2;++p)require(state.arena->flight.pilots[p].ship==ships[p],"interception checkpoint changed active crew ship classes");
         const auto& entry=mission(state.strategy.engaged);
         require(state.arena->flight.terrain==entry.terrain && state.arena->flight.interior==entry.interior
             && state.arena->boss_program==entry.program,"checkpoint changed authored encounter layout/program");

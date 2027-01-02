@@ -6,13 +6,14 @@ from pathlib import Path
 import struct
 import subprocess
 import zlib
+from campaign.interception_format import prefix_size
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','assets','scenario','output'):parser.add_argument('--'+name,type=Path,required=True)
     args=parser.parse_args();args.output.mkdir(exist_ok=False)
-    source=args.scenario.read_bytes();shift=2 if source[7] in (ord('2'),ord('3')) else 0;inner=35+shift+source[30+shift]*20
+    source=args.scenario.read_bytes();shift=prefix_size(source)-8;inner=35+shift+source[30+shift]*20
     cases={}
     for end in (0,7,8,24,30,31,50,inner-4,inner-1,len(source)-1):cases['truncated-'+str(end)]=source[:end]
     def change(name,offset,fmt,value):
@@ -30,6 +31,12 @@ def main():
     change('single-player',inner+28,'I',1)
     if shift:
         change('unknown-ship',8,'B',255)
+        if source[7]==ord('4'):
+            change('invalid-crew-lock-flag',10,'B',2)
+            change('empty-crew-name',11,'B',0)
+            change('oversized-crew-name',11,'B',13)
+            change('invalid-crew-name',12,'B',ord('!'))
+            change('invalid-reserve-class',prefix_size(source)-1,'B',255)
         if source[7]==ord('2'):
             data=bytearray(source);data[8:10]=bytes([0,0]);cases['redundant-class-version']=data
     cases['trailing-byte']=source+b'\0'

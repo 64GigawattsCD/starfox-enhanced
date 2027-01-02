@@ -19,6 +19,16 @@ bool resolved(ThreatStatus status) {return status==ThreatStatus::destroyed || st
 }
 Interception::Interception(InterceptionDefinition definition) {
     for(const auto ship:definition.ships)static_cast<void>(handling(ship));
+    if(definition.crew) {
+        for(const auto ship:definition.crew->reserves)static_cast<void>(handling(ship));
+        const auto& names=definition.crew->names;
+        for(unsigned i=0;i<names.size();++i) {
+            const auto& name=names[i];
+            require(!name.empty() && name.size()<=12 && name.front()!=' ' && name.back()!=' '
+                && std::all_of(name.begin(),name.end(),[](char c){return (c>='A' && c<='Z') || (c>='0' && c<='9') || c==' ' || c=='-';}),"invalid crew name");
+            for(unsigned j=0;j<i;++j)require(name!=names[j],"duplicate crew name");
+        }
+    }
     require(bounded(definition.home) && bounded(definition.fleet_start),"strategy positions out of bounds");
     require(definition.home_health>=1 && definition.home_health<=1000,"invalid home health");
     require(definition.fleet_speed>=1 && definition.fleet_speed<=64,"invalid fleet speed");
@@ -42,6 +52,10 @@ bool Interception::select(std::uint16_t id) {
         return threat.id==id && state_.contacts[index].status==ThreatStatus::approaching;
     }))return false;
     state_.selected=id;return true;
+}
+bool Interception::switch_wingman(unsigned player) {
+    if(player>=2 || !state_.definition.crew || state_.engaged || state_.won || state_.lost)return false;
+    state_.reserve_selected[player]=!state_.reserve_selected[player];return true;
 }
 void Interception::finish() {
     state_.lost=state_.home_health==0;
@@ -91,6 +105,7 @@ void Interception::tick(bool paused) {
 }
 void Interception::restore(const InterceptionState& candidate) {
     require(candidate.definition==state_.definition,"strategy checkpoint belongs to another scenario");
+    require(candidate.definition.crew || candidate.reserve_selected==std::array<bool,2>{},"undeclared reserve selection");
     require(candidate.contacts.size()==state_.contacts.size() && bounded(candidate.fleet),"invalid strategy checkpoint shape");
     require(candidate.home_health<=state_.definition.home_health && candidate.retreat_ticks<=30,"invalid strategy health/retreat");
     unsigned engaged=0;bool selected=candidate.selected==0;unsigned damage=0;

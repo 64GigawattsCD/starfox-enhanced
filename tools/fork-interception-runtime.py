@@ -37,6 +37,10 @@ def main():
         for fps in (30,120):
             case=run('full-'+str(fps),['--verify-demo','--fps',str(fps)])
             if case['save_sha256']!=reference['save_sha256']:raise RuntimeError('Presentation rate changed campaign state')
+        if args.scenario and args.scenario.read_bytes()[:8]==b'SFEINT04':
+            run('swapped-map',['--verify-demo','--ticks','3','--capture',str(output/'swapped-map.bmp')])
+            restored=run('travel-resumed',['--verify-demo','--load',str(output/'swapped-map.sfe'),'--fps','120'])
+            if restored['save_sha256']!=reference['save_sha256']:raise RuntimeError('Crew selection changed after travel checkpoint')
         partial=run('midfight',['--verify-demo','--ticks','400','--capture',str(output/'midfight.bmp')])
         if partial['won'] or partial['lost'] or partial['ticks']!=400:raise RuntimeError('Checkpoint did not stop at intended tick')
         resumed=run('resumed',['--verify-demo','--load',str(output/'midfight.sfe'),'--fps','120'])

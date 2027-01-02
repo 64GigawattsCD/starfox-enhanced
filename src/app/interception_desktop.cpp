@@ -3,6 +3,7 @@
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/campaign/interception_pack.hpp"
 #include "starfox/input/all_range_controls.hpp"
+#include "starfox/input/wingman_controls.hpp"
 #include "starfox/render/arena_scene.hpp"
 #include "starfox/render/palette.hpp"
 #include "starfox/simulation/interception_save.hpp"
@@ -185,6 +186,7 @@ int run_interception_desktop(int argc,char** argv) try {
     std::uint64_t arena_render_ns=0,first_arena_render_ns=0,arena_render_max_ns=0,arena_frames=0;
     bool running=true,paused=!load_path.empty() && !ticks;unsigned frames=0,clears=0;std::uint16_t cursor=0;
     std::array<input::ButtonMask,2> previous_buttons{};auto previous=SDL_GetTicksNS();
+    input::WingmanControls wingman_controls;
     const auto initial_tick=game.strategy().ticks;
     const auto autosave=[&] {
         if(!checkpoint_path.empty())state::write_atomic(checkpoint_path,simulation::encode_interception_save(game.snapshot(),manifest));
@@ -228,6 +230,8 @@ int run_interception_desktop(int argc,char** argv) try {
                     held={};
                     if(game.strategy().ticks%2 && std::find(available.begin(),available.end(),wanted)!=available.end())
                         held[0]=cursor==wanted?input::b:input::right;
+                    if(game.strategy().definition.crew && game.strategy().ticks==1)held[0]|=input::a;
+                    if(game.strategy().definition.crew && game.strategy().ticks==2)held[1]|=input::a;
                 }
                 if(!available.empty())for(unsigned p=0;p<2;++p) {
                     const auto pressed=held[p]&~previous_buttons[p];
@@ -245,6 +249,13 @@ int run_interception_desktop(int argc,char** argv) try {
                     controls[p].transform=step==0;controls[p].brake=step>=15;
                     if(step>=15 && step<23+p)controls[p].pitch=-1;
                 } else controls[0].brake=true;
+            }
+            if(game.strategy().definition.crew) {
+                const auto switches=wingman_controls.sample(held,!game.arena());
+                for(unsigned p=0;p<2;++p) {
+                    if(switches[p])game.switch_wingman(p);
+                    if(!wingman_controls.allow_transform(p))controls[p].transform=false;
+                }
             }
             previous_buttons=held;
             const auto engaged_before=game.strategy().engaged;
@@ -270,7 +281,8 @@ int run_interception_desktop(int argc,char** argv) try {
             const auto visual=presentation.sample(render_alpha);
             if(visual.previous && render_alpha<1 && (visual.blend_pilot[0] || visual.blend_pilot[1]))++blended_frames;
             scene.draw(arena.state().flight,&arena.state(),trig,arena_frame,frozen,{},
-                [&](const auto& view,auto& target,unsigned pilot){ui.draw(view,target,pilot);},&visual);
+                [&](const auto& view,auto& target,unsigned pilot){ui.draw(view,target,pilot);},&visual,{},
+                {simulation::active_pilot_name(game.strategy(),0),simulation::active_pilot_name(game.strategy(),1)});
             std::copy(arena_frame.pixels().begin(),arena_frame.pixels().end(),frame.pixels().begin());
             if(profile) {
                 const auto elapsed_render=SDL_GetTicksNS()-render_started;
@@ -278,6 +290,7 @@ int run_interception_desktop(int argc,char** argv) try {
                 ++arena_frames;arena_render_ns+=elapsed_render;arena_render_max_ns=std::max(arena_render_max_ns,elapsed_render);
             }
         } else {
+            const bool crew_enabled=game.strategy().definition.crew.has_value();
             text.draw_ascii("INTERCEPTION - SHARED FLEET",8,6,frame,14,0);
             auto low=game.strategy().definition.home,high=low;
             const auto include=[&](simulation::StrategyPoint p){for(unsigned axis=0;axis<2;++axis){low[axis]=std::min(low[axis],p[axis]);high[axis]=std::max(high[axis],p[axis]);}};
@@ -286,7 +299,7 @@ int run_interception_desktop(int argc,char** argv) try {
             const simulation::StrategyPoint center{(low[0]+high[0])/2,(low[1]+high[1])/2};
             const int extent=std::max({1200,(high[0]-low[0]+1)/2,(high[1]-low[1]+1)/2});
             const auto marker=[&](simulation::StrategyPoint point,std::uint8_t ink,unsigned radius) {
-                const int x=120+(point[0]-center[0])*100/extent,y=92+(point[1]-center[1])*55/extent;
+                const int x=120+(point[0]-center[0])*100/extent,y=(crew_enabled?84:92)+(point[1]-center[1])*(crew_enabled?45:55)/extent;
                 for(int dy=-int(radius);dy<=int(radius);++dy)for(int dx=-int(radius);dx<=int(radius);++dx)if(std::abs(dx)+std::abs(dy)<=int(radius))frame.set(x+dx,y+dy,ink);
                 return std::array{x,y};
             };
@@ -309,13 +322,20 @@ int run_interception_desktop(int argc,char** argv) try {
                     const auto distance=std::max(std::abs(contact.position[0]-home[0]),std::abs(contact.position[1]-home[1]));
                     label=std::to_string((distance+threat.speed*20-1)/(threat.speed*20))+"S  -"+std::to_string(threat.damage);
                 }
-                if(i>=first && i<first+rows)text.draw_ascii(std::string(threat.id==cursor?"SEL ":"    ")+std::to_string(threat.id)+" "+label,244,42+int(i-first)*22,frame,14,0);
+                if(i>=first && i<first+rows)text.draw_ascii(std::string(threat.id==cursor?"SEL ":"    ")+std::to_string(threat.id)+" "+label,244,42+int(i-first)*(crew_enabled?20:22),frame,14,0);
             }
-            if(threats.size()>rows)text.draw_ascii("PAGE "+std::to_string(first/rows+1)+"/"+std::to_string((threats.size()+rows-1)/rows),244,150,frame,14,0);
-            text.draw_ascii("LEFT/RIGHT TARGET  FIRE CONFIRM",8,166,frame,14,0);
+            if(threats.size()>rows)text.draw_ascii("PAGE "+std::to_string(first/rows+1)+"/"+std::to_string((threats.size()+rows-1)/rows),244,crew_enabled?136:150,frame,14,0);
+            text.draw_ascii("LEFT/RIGHT TARGET  FIRE CONFIRM",8,crew_enabled?150:166,frame,14,0);
+            if(crew_enabled)for(unsigned p=0;p<2;++p) {
+                const auto ships=simulation::active_ships(game.strategy());
+                const auto& reserve=game.strategy().definition.crew->names[p+(game.strategy().reserve_selected[p]?0:2)];
+                text.draw_ascii("P"+std::to_string(p+1)+" "+std::string(simulation::active_pilot_name(game.strategy(),p))+" "+std::string(simulation::handling(ships[p]).name),8+224*p,164,frame,14,0);
+                const std::string hint=game.strategy().won || game.strategy().lost?"RESERVE ":p?"F:SWAP TO ":"V:SWAP TO ";
+                text.draw_ascii(hint+reserve,8+224*p,178,frame,14,0);
+            }
         }
         text.draw_ascii("HOME "+std::to_string(game.strategy().home_health)+"  TIME "+std::to_string(game.strategy().ticks/20)+"  TARGET "+std::to_string(game.strategy().selected),8,196,frame,14,0);
-        text.draw_ascii(game.strategy().won?"SECTOR SECURED - ESC TO EXIT":game.strategy().lost?"HOME LOST - ESC TO EXIT":frozen?"PAUSED - P/START TO RESUME":"P/START PAUSE  V/F TRANSFORM  ESC EXIT",8,218,frame,14,0);
+        text.draw_ascii(game.strategy().won?"SECTOR SECURED - ESC TO EXIT":game.strategy().lost?"HOME LOST - ESC TO EXIT":frozen?"PAUSED - P/START TO RESUME":game.strategy().definition.crew && !game.arena()?"P/START PAUSE  V/F SWAP  ESC EXIT":"P/START PAUSE  V/F TRANSFORM  ESC EXIT",8,218,frame,14,0);
         render::expand_rgba(frame,rgba);check(SDL_UpdateTexture(ui.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(ui.renderer));check(SDL_RenderTexture(ui.renderer,ui.texture,nullptr,nullptr));check(SDL_RenderPresent(ui.renderer));
         if(ticks && (game.strategy().ticks>=ticks || game.strategy().won || game.strategy().lost))running=false;

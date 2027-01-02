@@ -12,7 +12,7 @@ void fixture(const std::filesystem::path& path,std::string_view id,unsigned revi
     if(route){word(data,0);word(data,1);text(data,"stage");text(data,"LEVEL1_1");word(data,1);text(data,"clear");word(data,campaign::ending);}
     word(data,assets::crc32(data));std::ofstream stream(path,std::ios::binary);stream.write(reinterpret_cast<const char*>(data.data()),data.size());check(bool(stream));
 }
-void interception_fixture(const std::filesystem::path& path,bool lock_on=false) {
+void interception_fixture(const std::filesystem::path& path,bool lock_on=false,bool crew=false) {
     std::vector<std::uint8_t> pack{'S','F','E','C','P','K','0','7'};
     word(pack,123);word(pack,0);word(pack,8);word(pack,1);word(pack,1);word(pack,2);
     text(pack,"interception-test");text(pack,"Interception test");text(pack,"LEVEL1_1");
@@ -20,7 +20,12 @@ void interception_fixture(const std::filesystem::path& path,bool lock_on=false) 
     text(pack,"arena");word(pack,1);text(pack,"");word(pack,1);text(pack,"clear");word(pack,campaign::ending);word(pack,0);
     word(pack,assets::crc32(pack));
     std::vector<std::uint8_t> bytes{'S','F','E','I','N','T','0','1'};
-    if(lock_on){bytes[7]='3';bytes.push_back(0);bytes.push_back(0);}
+    if(lock_on || crew){bytes[7]=crew?'4':'3';bytes.push_back(0);bytes.push_back(0);}
+    if(crew) {
+        bytes.push_back(lock_on);
+        for(const std::string_view name:{"FOX","FALCO","PEPPY","SLIPPY"}){bytes.push_back(static_cast<std::uint8_t>(name.size()));bytes.insert(bytes.end(),name.begin(),name.end());}
+        bytes.push_back(2);bytes.push_back(1);
+    }
     const auto half=[&](unsigned n){bytes.push_back(n&255);bytes.push_back(n>>8);};
     word(bytes,0);word(bytes,0);word(bytes,0);word(bytes,0);half(100);half(8);half(16);bytes.push_back(1);
     half(1);half(1);word(bytes,1000);word(bytes,0);word(bytes,0);half(1);half(10);
@@ -78,5 +83,9 @@ int main() try {
     const auto locked=root/"locked";std::filesystem::create_directories(locked);interception_fixture(locked/"locked.sfei",true);
     check(campaign::load_interception_pack(locked/"locked.sfei").strategy.lock_on);
     check(app::scan_campaigns(locked,root/"data").entries[2].error.empty());
+    const auto crew=root/"crew";std::filesystem::create_directories(crew);interception_fixture(crew/"crew.sfei",false,true);
+    const auto loaded=campaign::load_interception_pack(crew/"crew.sfei");
+    check(!loaded.strategy.lock_on && loaded.strategy.crew->names[2]=="PEPPY" && loaded.strategy.crew->reserves[1]==simulation::ArenaShip::interceptor);
+    check(app::scan_campaigns(crew,root/"data").entries[2].error.empty());
     std::cout<<"Campaign library checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

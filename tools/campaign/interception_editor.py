@@ -119,8 +119,11 @@ class Editor:
         self.preview_gpu=tk.BooleanVar(value=False)
         self.status=tk.StringVar();ttk.Label(window,textvariable=self.status,padding=6).pack(side='bottom',fill='x')
         notebook=ttk.Notebook(window);notebook.pack(fill='both',expand=True,padx=8,pady=8)
-        settings=ttk.Frame(notebook,padding=10);threats=ttk.Frame(notebook,padding=10);missions=ttk.Frame(notebook,padding=10)
-        for frame,label in [(settings,'Scenario'),(threats,'Threat schedule'),(missions,'Encounters')]:notebook.add(frame,text=label)
+        settings=ttk.Frame(notebook,padding=10);threats=ttk.Frame(notebook,padding=10);missions=ttk.Frame(notebook,padding=10);crew=ttk.Frame(notebook,padding=10)
+        for frame,label in [(settings,'Scenario'),(threats,'Threat schedule'),(missions,'Encounters'),(crew,'Crew')]:notebook.add(frame,text=label)
+        self.crew_fields=self.form(crew,['enabled','p1_name','p2_name','p1_reserve','p2_reserve','p1_reserve_ship','p2_reserve_ship'],{'enabled':('disabled','enabled'),'p1_reserve_ship':SHIP_CLASSES,'p2_reserve_ship':SHIP_CLASSES})
+        ttk.Label(crew,text='Each player owns an active pilot and one reserve. V/F or transform swaps them on the map.\nInitial classes come from Scenario; encounter health and life rules still apply.\nNames must be unique, uppercase, and at most 12 characters.').pack(anchor='w',pady=8)
+        ttk.Button(crew,text='Apply all form edits',command=lambda:self.safe(self.apply_all)).pack(anchor='w')
         self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius','p1_ship','p2_ship','lock_on'],{'p1_ship':SHIP_CLASSES,'p2_ship':SHIP_CLASSES,'lock_on':('disabled','enabled')})
         ttk.Button(settings,text='Apply all form edits',command=lambda:self.safe(self.apply_settings)).pack(anchor='w',pady=8)
         ttk.Button(settings,text='Pressure and boss estimates',command=lambda:self.safe(self.report)).pack(anchor='w')
@@ -282,6 +285,9 @@ class Editor:
         values={key:source[key] for key in ('id','title','revision','home_health','fleet_speed','contact_radius')}
         classes=source.get('ship_classes',['balanced','balanced']);values.update(p1_ship=classes[0],p2_ship=classes[1])
         values['lock_on']='enabled' if source.get('lock_on',False) else 'disabled'
+        crew=source.get('crew',dict(pilots=['FOX','FALCO'],reserves=[dict(name='PEPPY',ship='sentinel'),dict(name='SLIPPY',ship='balanced')]))
+        self.fill(self.crew_fields,dict(enabled='enabled' if 'crew' in source else 'disabled',p1_name=crew['pilots'][0],p2_name=crew['pilots'][1],p1_reserve=crew['reserves'][0]['name'],p2_reserve=crew['reserves'][1]['name'],p1_reserve_ship=crew['reserves'][0]['ship'],p2_reserve_ship=crew['reserves'][1]['ship']))
+        self.baselines['crew_fields']=self.values(self.crew_fields)
         values.update(home_x=source['home'][0],home_y=source['home'][1],fleet_x=source['fleet_start'][0],fleet_y=source['fleet_start'][1]);self.fill(self.settings,values);self.baselines['settings']=self.values(self.settings)
         old=self.threat_list.selection();self.threat_list.delete(*self.threat_list.get_children())
         for t in source['threats']:self.threat_list.insert('', 'end',iid=str(t['id']),text=t['id'],values=(t['mission'],t['launch_tick'],t['speed'],t['damage']))
@@ -309,6 +315,7 @@ class Editor:
         updated.update(home=[int(v['home_x']),int(v['home_y'])],fleet_start=[int(v['fleet_x']),int(v['fleet_y'])])
         classes=[v['p1_ship'],v['p2_ship']]
         require(v['lock_on'] in ('disabled','enabled'),'lock_on','select disabled or enabled')
+        crew=self.values(self.crew_fields);require(crew['enabled'] in ('disabled','enabled'),'crew','select disabled or enabled')
         t=self.values(self.threat_fields);threat={k:int(t[k]) for k in ('id','launch_tick','speed','damage')}
         threat.update(mission=t['mission'],start=[int(t['x']),int(t['y'])])
         m=self.values(self.mission_fields);old_threat=int(self.threat_list.selection()[0]);old_mission=self.mission_list.selection()[0]
@@ -316,6 +323,8 @@ class Editor:
             source.update(updated)
             if v['lock_on']=='enabled':source['lock_on']=True
             else:source.pop('lock_on',None)
+            if crew['enabled']=='enabled':source['crew']=dict(pilots=[crew['p1_name'],crew['p2_name']],reserves=[dict(name=crew['p1_reserve'],ship=crew['p1_reserve_ship']),dict(name=crew['p2_reserve'],ship=crew['p2_reserve_ship'])])
+            else:source.pop('crew',None)
             if classes==['balanced','balanced']:source.pop('ship_classes',None)
             else:source['ship_classes']=classes
             source['threats'][next(i for i,t in enumerate(source['threats']) if t['id']==old_threat)]=threat

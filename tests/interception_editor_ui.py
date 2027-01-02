@@ -14,6 +14,20 @@ from interception_project import example,encode
 from project import ProjectError
 
 class ScenarioUiTests(unittest.TestCase):
+    def test_crew_atomic_apply_undo_and_reopen(self):
+        e=self.editor;legacy=encode(e.doc.source,b'fixture',42);before=copy.deepcopy(e.doc.source)
+        e.crew_fields['enabled'][0].set('enabled');e.crew_fields['p1_reserve'][0].set('FOX')
+        self.assertTrue(e.pending)
+        with self.assertRaises(ProjectError):e.apply_all()
+        self.assertEqual(e.doc.source,before)
+        e.crew_fields['p1_reserve'][0].set('PEPPY');e.apply_all()
+        self.assertEqual(encode(e.doc.source,b'fixture',42)[:8],b'SFEINT04')
+        e.undo();self.assertEqual(encode(e.doc.source,b'fixture',42),legacy)
+        e.redo();e.path=self.folder/'crew.json';e.save();e.open_path(e.path)
+        self.assertEqual(e.crew_fields['p1_reserve'][0].get(),'PEPPY')
+        self.assertEqual(e.crew_fields['enabled'][0].get(),'enabled')
+        e.crew_fields['enabled'][0].set('disabled');e.apply_all()
+        self.assertEqual(encode(e.doc.source,b'fixture',42),legacy)
     def test_lock_on_apply_undo_compile_and_reopen(self):
         e=self.editor;legacy=encode(e.doc.source,b'fixture',42)
         e.settings['lock_on'][0].set('enabled');self.assertTrue(e.pending)

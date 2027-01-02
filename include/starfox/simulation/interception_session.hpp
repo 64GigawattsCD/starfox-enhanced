@@ -31,6 +31,7 @@ class InterceptionSession {
 public:
     InterceptionSession(InterceptionDefinition strategy,std::vector<InterceptionMission> missions);
     bool select(std::uint16_t threat) {return strategy_.select(threat);}
+    bool switch_wingman(unsigned player) {return strategy_.switch_wingman(player);}
     std::optional<InterceptionEvent> tick(const std::array<AllRangeControls,2>& controls,
         const std::array<bool,2>& firing,const TrigTables& trig,bool paused=false);
     [[nodiscard]] const InterceptionState& strategy() const noexcept {return strategy_.state();}

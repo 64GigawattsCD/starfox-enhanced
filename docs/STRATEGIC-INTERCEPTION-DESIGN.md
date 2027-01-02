@@ -438,6 +438,12 @@ build is recorded in `interception-library-build.log`.
 
 ## Remaining integration
 
+Authored scenarios can now opt into [named reserve wingmen](INTERCEPTION-WINGMEN.md).
+Each player switches their own pair on the map, retaining the selected class and
+name through encounters and checkpoints. The Crew editor tab and seeded variants
+preserve those definitions. This does not add persistent crew damage or complete
+the full strategic campaign.
+
 1. Calibrate scenario difficulty through measured combat and human playtests;
    isolated encounter previews and budget reports are already available.
 2. Extend the shared-clock session to native-stage encounters; authored arena

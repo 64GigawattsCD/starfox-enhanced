@@ -36,7 +36,7 @@ ArenaScene::ArenaScene(const assets::RomImage& rom,const assets::SymbolMap& symb
  :ship_(assets::ShapeDecoder{rom,symbols}.decode_by_name(symbols,"P1SHPARWING")),grid_(arena_grid()),
   sentry_(arena_crystal(120,8)),laser_(arena_crystal(8,14)),enemy_shot_(arena_crystal(10,9)),text_(rom,symbols) {}
 void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::ArenaCombatState* combat,
- const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view,const ArenaVisualState* visual,std::string_view lock_hint) const {
+ const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view,const ArenaVisualState* visual,std::string_view lock_hint,std::array<std::string_view,2> pilot_names) const {
  if(split.width()!=448 || split.height()!=192 || split.draw_scale()!=1 || split.command_buffer())
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
         const auto& poses=visual?visual->flight:flight;
@@ -133,7 +133,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             const auto mode=flight.pilots[p].vehicle;
             const char* label=mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":
                 mode==simulation::ArenaVehicle::landing?"LANDING":"TAKEOFF";
-            text_.draw_ascii("P"+std::to_string(p+1)+"  "+label,4,4,view,14,0);
+            text_.draw_ascii("P"+std::to_string(p+1)+(pilot_names[p].empty()?std::string{"  "}:" "+std::string(pilot_names[p])+" ")+label,4,4,view,14,0);
             text_.draw_ascii("BOOST "+std::to_string(flight.pilots[p].boost_energy)+(flight.pilots[p].ship==simulation::ArenaShip::balanced?std::string{}:" "+std::string(simulation::handling(flight.pilots[p].ship).name)),4,17,view,14,0);
             if(combat) {
                 if(combat->lock_on) {

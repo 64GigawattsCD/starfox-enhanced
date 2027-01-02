@@ -2,6 +2,7 @@
 import argparse
 import copy
 import json
+import re
 from pathlib import Path
 import struct
 import zlib
@@ -21,11 +22,22 @@ def point(value,path):
 
 def validate(source):
     require(type(source) is dict,'interception','expected object')
-    obj(source,'format_version id title revision home fleet_start home_health fleet_speed contact_radius threats missions'+''.join(' '+k for k in ('ship_classes','lock_on') if k in source),'interception')
+    obj(source,'format_version id title revision home fleet_start home_health fleet_speed contact_radius threats missions'+''.join(' '+k for k in ('ship_classes','lock_on','crew') if k in source),'interception')
     if 'lock_on' in source:require(type(source['lock_on']) is bool,'lock_on','expected boolean')
     if 'ship_classes' in source:
         classes=source['ship_classes'];array(classes,'ship_classes',2)
         require(len(classes)==2 and all(type(ship) is str and ship in SHIP_CLASSES for ship in classes),'ship_classes','select two known ship classes')
+    if 'crew' in source:
+        crew=source['crew'];obj(crew,'pilots reserves','crew')
+        array(crew['pilots'],'crew.pilots',2);array(crew['reserves'],'crew.reserves',2)
+        require(len(crew['pilots'])==len(crew['reserves'])==2,'crew','two initial pilots and two owned reserves required')
+        names=list(crew['pilots'])
+        for reserve in crew['reserves']:
+            obj(reserve,'name ship','crew.reserve')
+            require(type(reserve['ship']) is str and reserve['ship'] in SHIP_CLASSES,'crew.reserve.ship','unknown ship class')
+            names.append(reserve['name'])
+        for name in names:require(type(name) is str and re.fullmatch(r'[A-Z0-9 -]{1,12}',name) and name==name.strip(),'crew.name','use 1..12 uppercase ASCII letters/digits/spaces/hyphens without outside spaces')
+        require(len(set(names))==4,'crew.names','pilot names must be unique')
     require(source['format_version']==1 and type(source['format_version']) is int,'format_version','expected 1')
     ident(source['id'],'id');integer(source['revision'],1,2147483647,'revision')
     require(type(source['title']) is str and 1<=len(source['title'])<=128 and '\0' not in source['title'],'title','expected 1..128 characters without NUL')
@@ -71,8 +83,14 @@ def encode(source,image,manifest,symbols=None):
     indices={mission['id']:i+1 for i,mission in enumerate(missions)}
     classes=tuple(SHIP_CLASSES.index(ship) for ship in source.get('ship_classes',['balanced','balanced']))
     lock_on=source.get('lock_on',False)
-    output=bytearray(b'SFEINT03' if lock_on else b'SFEINT02' if any(classes) else b'SFEINT01')
-    if lock_on or any(classes):output.extend(classes)
+    crew=source.get('crew')
+    output=bytearray(b'SFEINT04' if crew else b'SFEINT03' if lock_on else b'SFEINT02' if any(classes) else b'SFEINT01')
+    if crew or lock_on or any(classes):output.extend(classes)
+    if crew:
+        output.append(int(lock_on))
+        for name in [*crew['pilots'],*(v['name'] for v in crew['reserves'])]:
+            encoded=name.encode('ascii');output.append(len(encoded));output.extend(encoded)
+        output.extend(SHIP_CLASSES.index(v['ship']) for v in crew['reserves'])
     output.extend(struct.pack('<4i3HB',*source['home'],*source['fleet_start'],source['home_health'],source['fleet_speed'],source['contact_radius'],len(source['threats'])))
     for threat in sorted(source['threats'],key=lambda t:t['id']):
         output.extend(struct.pack('<HH2iIHH',threat['id'],indices[threat['mission']],*threat['start'],threat['launch_tick'],threat['speed'],threat['damage']))
