@@ -2,9 +2,40 @@
 
 This is an original SF2-inspired mode for G04, separate from Original and the
 existing linear/branching campaign routes. The first implementation is the
-asset-free C++ simulation in `simulation/interception.hpp` and `.cpp`. It is
-not yet selectable or playable in the game. No SF2 code, assets or exact tuning
-are imported.
+asset-free C++ simulation in `simulation/interception.hpp` and `.cpp`. An opt-in
+desktop prototype is launched with `starfox_pc --interception LOCAL_ASSETS.BIN`.
+It is separate from the campaign library. No SF2 code, assets or exact tuning are
+imported.
+
+## Desktop prototype controls
+
+The shared map shows home, fleet, approaching threats and a target list. Either
+player can choose with left/right and confirm with fire; P1 wins simultaneous
+conflicting commands. Confirmed travel continues while threats move. Contact
+switches to the existing split-screen software arena and a clear/defeat returns
+to the map. Home health and strategic time remain visible below the fight.
+
+Keyboard P1 uses arrows, C fire, Z boost, X brake and V transform. P2 uses WASD,
+Space fire, left Shift boost, left Ctrl brake and F transform. Enter also confirms
+the map selection. Existing arena gamepad mappings and stable player slots are
+reused. P/Start pauses both clocks; focus loss pauses the visible window. Escape
+exits. The prototype is silent and uses software rendering; GPU geometry,
+interpolated arena presentation, touch controls and physical-controller acceptance
+remain unverified here.
+
+The fixed demo scenario has three inbound threats and two encounter definitions:
+the default sentry and the two-part shield boss. `--save NEW_FILE` writes the
+combined checkpoint on exit; `--load FILE` validates it against the demo's exact
+scenario and starts a live session paused. Existing output files are refused.
+This CLI checkpoint path is not yet connected to normal save-slot menus.
+
+Finite test options are `--hidden --ticks N --fps N --capture NEW_BMP`.
+`--verify-demo` enables a hidden scripted-input run that intercepts threats 1 and
+3 while threat 2 damages home; without an explicit tick limit it requires victory.
+`--require-win` also makes an incomplete or lost finite run fail. This scripted
+path verifies production combat and clocks, not physical input or human handling.
+`tools/fork-interception-runtime.py` batches map capture, full clears at three
+presentation rates and fresh-process checkpoint continuation.
 
 `InterceptionSession` now joins the strategy core to the production two-player
 `ArenaCombat` simulation. Its bounded mission table owns terrain, interiors and
@@ -24,7 +55,8 @@ state together; restored events are not replayed. Restore validates layout,
 program and engagement ownership before replacing live state. A missing arena,
 changed mission bank or already-terminal arena cannot masquerade as an active
 encounter checkpoint. This remains a simulation integration, not a graphical
-mode or a native-stage encounter adapter.
+native-stage encounter adapter. The desktop prototype above now hosts this arena
+session, while authored campaign-pack routing remains pending.
 
 ## Shared strategic rules
 
@@ -101,19 +133,39 @@ returning a replacement. Callers must still restore into the expected scenario,
 which rejects changed definitions. Tests round-trip initial, selected travel,
 combat, partial shields, retreat, victory and home-loss state; resumed simulation
 matches the uninterrupted run. All truncated prefixes, malformed counts/lengths,
-trailing payload and unsupported headers are covered. Runtime file persistence,
-save-slot controls and graphical continuation remain integration work.
+trailing payload and unsupported headers are covered. The desktop CLI now reads
+and writes these files; normal save-slot menus remain integration work.
+
+## Desktop validation
+
+The complete desktop runtime builds with the new entry point. Local validation
+`interception-desktop/receipt.json` records hidden, silent software-window runs.
+The scripted demo uses the map's target-cycle/confirm input path, clears threat 1
+at tick 70 (damage 110/130), clears the shield encounter at tick 556 (220/220),
+and wins at tick 600 with home health 70 after the remaining threat's impact.
+At 30/60/120 presentation FPS the final checkpoint bytes are identical, state
+`4687d48ddf6e02bd`. A fresh process resumed from tick 400, with both shield parts
+at 30 HP, reaches those exact final bytes. The map and split-screen fight captures
+were inspected. `final-review.json` confirms the final label/layout changes retain
+the validated state; `map-reviewed.bmp` is the final map capture.
+
+`interception-original-ex/receipt.json` records 120-frame Original and EX software
+startup checks on the rebuilt executable. These do not establish complete native
+campaign routes, controller handling or mobile support. Build logs are
+`interception-desktop-build.log`, `interception-desktop-input-build.log`,
+`interception-desktop-final-build.log` and `interception-desktop-label-build.log`.
 
 ## Remaining integration
 
 1. Add bounded scenario authoring and validated encounter references to packs.
-2. Add a shared two-player map UI with threat selection and visible time pressure.
-3. Connect the shared-clock arena session to the actual runtime/map UI. The
-   simulation now routes real arena clear/defeat exactly once and freezes on home
-   loss; native-stage encounters and graphical transitions remain pending.
+2. Connect the shared map UI to authored scenario packs and the normal campaign
+   library; the fixed demo already has target selection and visible time pressure.
+3. Extend the shared-clock arena runtime to authored scenarios and native-stage
+   encounters. Existing arena transitions, results and home loss are integrated.
 4. Connect the versioned combined checkpoint codec to runtime save slots and test
    travel, combat, retreat, victory and home-loss continuation through the UI.
 5. Author and playtest interception choices, encounter duration, damage budgets,
    controller ownership and multiplayer recovery. Then cover desktop/mobile UI.
 
-The roadmap item remains open until those paths work together in a playable mode.
+The broader roadmap item remains open until those authored campaign paths and
+acceptance checks work together, beyond the playable fixed desktop prototype.

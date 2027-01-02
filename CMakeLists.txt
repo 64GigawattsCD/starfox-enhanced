@@ -1006,6 +1006,7 @@ if(STARFOX_BUILD_RUNTIME)
     set(STARFOX_RUNTIME_SOURCES
         src/app/starfox_pc.cpp
         src/app/all_range_desktop.cpp
+        src/app/interception_desktop.cpp
         src/app/arena_input.cpp
         src/app/campaign_library_ui.cpp
         src/app/runtime_input.cpp)

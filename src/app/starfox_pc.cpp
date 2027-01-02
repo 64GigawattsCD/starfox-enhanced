@@ -5,6 +5,7 @@
 #endif
 #include "starfox/audio/spc700_audio.hpp"
 #include "starfox/app/all_range_desktop.hpp"
+#include "starfox/app/interception_desktop.hpp"
 #if defined(STARFOX_MODERN)
 #include "starfox/modern/modern_runtime.hpp"
 #endif
@@ -7867,6 +7868,8 @@ int main(int argc, char** argv) {
     }
     if(argc>=2 && std::string_view(argv[1])=="--arena")
         return starfox::app::run_all_range_desktop(argc-1,argv+1);
+    if(argc>=2 && std::string_view(argv[1])=="--interception")
+        return starfox::app::run_interception_desktop(argc-1,argv+1);
 #if defined(STARFOX_DISPLAYXR)
     // Read-only capability diagnostic: no SDL/game/assets/settings startup and
     // no single-instance mutex. A running ordinary game need not be closed.

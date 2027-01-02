@@ -192,8 +192,11 @@ acceptance remains pending.
   The session adapter now drives real two-player arena encounters with shared
   time pressure, clear/defeat routing and complete in-memory snapshots.
   A versioned combined checkpoint codec now preserves strategy and combat;
-  pack authoring, map UI, runtime routing and save-slot integration remain open;
-  this is not yet a playable mode.
+  the opt-in `--interception` desktop prototype now has map target selection,
+  split-screen fights, continuing home pressure and CLI save/load. Its two-boss
+  route matches at 30/60/120 FPS and after a fresh-process resume. Authored pack
+  selection, normal save-slot menus, mobile controls and human acceptance remain
+  open; the full strategic campaign gate is not complete.
 
 
 
