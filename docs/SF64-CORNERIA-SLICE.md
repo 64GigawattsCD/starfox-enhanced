@@ -184,3 +184,35 @@ origin preserves its failed attempt across 222 restorations. All native game
 checksums remain `dee91569b60d4268`. These checks advance the component from
 copy-only continuation to actual byte decoding, but do not prove a disk save,
 whole-game reload or campaign checkpoint integration.
+
+## Authored origin contract
+
+`tools/campaign/flight_gates.py` now validates a version-1 descriptor containing
+`origin_record`, `maximum_step` and 1-64 ordered `gates`. Each gate has `distance`,
+`x`, `y`, `half_width` and `half_height`, with bounds matching the C++ component.
+The descriptor names an imported native `wait-distance` record, not a source
+tick or an inferred control flag. Binding produces the CPU cursor immediately
+after that record.
+
+The binder consumes a validated mission, its local base image, all compiled
+patches and authored-program ownership spans. It requires the exact imported
+record identity and unchanged three-byte opcode-18 wait. The positive wait must
+be strictly longer than the maximum source step, so ordinary one-tick map
+overshoot cannot consume the entire observation window. It rejects edited
+fields, overlapping patches/programs, ambiguous origins and ROM-bank crossings.
+The native runtime consumer still needs to recognize that cursor and start the
+adapter once, including correct restart/save behavior. An author must choose a
+reachable gameplay marker; structural binding alone cannot establish that.
+
+`python tests/campaign_flight_gates_tests.py` passes five asset-free cases
+covering valid binding/owned copies, geometry and strict types, changed or
+ambiguous origins, program overlap and image/bank boundaries. The read-only
+local asset check binds 28 imported LEVEL1_1 wait records in
+`flight-origin-binding.json`; it does not claim those markers are reachable in
+the tested route. No ROM was extracted or modified.
+
+This descriptor is deliberately not yet an accepted campaign-project field or
+pack extension. Existing project validation rejects unknown fields, avoiding a
+pack that advertises gates but silently omits them. Remaining work is to carry
+the descriptor through the pack format, runtime activation and GameSimulation
+save schema together, then expose it in the editor and author visible arches.
