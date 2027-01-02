@@ -64,6 +64,16 @@ public:
     [[nodiscard]] std::span<const std::int16_t> last_effect_samples() const
         noexcept { return last_effect_samples_; }
 
+    // Optional audible-only effects driver. Call before render_stems_logic_tick
+    // with the same writes. Original SPC commands, acknowledgements and saved
+    // state are untouched. Suppression never applies to uploads/global controls.
+    void prepare_presentation_effects(std::span<const simulation::ApuPortWrite> writes,
+        std::span<const std::uint8_t> suppressed_commands);
+    void reset_presentation_effects() noexcept;
+    [[nodiscard]] std::span<const std::int16_t> presentation_effect_samples() const noexcept {
+        return presentation_effects_?std::span<const std::int16_t>{presentation_samples_}:last_effect_samples();
+    }
+
     // Services all complete IPL uploads captured during synchronous cartridge
     // construction. If one captured stream contains multiple banks, each
     // replacement is separated by the driver's $ff restart command and must
@@ -85,6 +95,8 @@ private:
     struct Impl;
     std::unique_ptr<Impl> music_impl_;
     std::unique_ptr<Impl> effects_impl_;
+    std::unique_ptr<Impl> presentation_effects_;
+    std::vector<std::int16_t> presentation_samples_;
     std::vector<std::int16_t> last_music_samples_;
     std::vector<std::int16_t> last_effect_samples_;
 };

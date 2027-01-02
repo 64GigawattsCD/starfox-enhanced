@@ -20,12 +20,13 @@ inline void mix_stems(std::span<const int16_t> music,std::span<const int16_t> ef
 inline void render_mixed_tick(Spc700Audio& spc,Msu1Audio& msu,
     std::span<const simulation::ApuPortWrite> apu,std::span<const simulation::MsuRegisterWrite> writes,
     uint8_t music_volume,uint8_t effects_volume,std::vector<int16_t>& output,
-    StemExecutor* executor=nullptr) {
+    StemExecutor* executor=nullptr,std::span<const std::uint8_t> suppressed_effects={}) {
+    spc.prepare_presentation_effects(apu,suppressed_effects);
     spc.render_stems_logic_tick(apu,executor);
     msu.process_register_writes(writes);
     const auto music=msu.enabled() && !msu.resume_native_music()
         ? msu.render(Spc700Audio::stereo_frames_per_logic_tick,Spc700Audio::sample_rate)
         : spc.last_music_samples();
-    mix_stems(music,spc.last_effect_samples(),music_volume,effects_volume,output);
+    mix_stems(music,spc.presentation_effect_samples(),music_volume,effects_volume,output);
 }
 }

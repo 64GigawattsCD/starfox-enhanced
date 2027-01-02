@@ -29,6 +29,7 @@ extern "C" void StarfoxPS5_HideSplashScreen(void);
 #include "starfox/render/gpu_compatibility.hpp"
 #include "starfox/render/source_sprite_material.hpp"
 #include "starfox/audio/msu1_audio.hpp"
+#include "starfox/audio/speech_cache.hpp"
 #include "starfox/audio/stem_mixer.hpp"
 #include "starfox/audio/parallel_stem_executor.hpp"
 #include "starfox/audio/msu1_pack.hpp"
@@ -7140,6 +7141,7 @@ public:
         fast_sample_phase_ = state.phase;
         previous_speed_multiplier_ = state.speed;
         fast_samples_.clear(); mixed_samples_.clear();
+        speech_.cancel();speech_line_=nullptr;speech_command_=0;speech_skip_loaded_line_=true;speech_blocked_line_=nullptr;
     }
 
     void start() {
@@ -7189,6 +7191,21 @@ public:
     }
     void set_game_paused(bool paused) noexcept {
         msu1_.set_paused(paused);
+        speech_paused_=paused;
+    }
+    void observe_speech(const starfox::audio::SpeechClip* clip,std::uint8_t command,bool visible,unsigned volume) {
+        if(speech_paused_)return;
+        speech_volume_=std::min(volume,100U);
+        if(speech_skip_loaded_line_){speech_blocked_line_=clip;speech_skip_loaded_line_=false;}
+        if(speech_blocked_line_ && clip==speech_blocked_line_){speech_command_=0;return;}
+        speech_blocked_line_=nullptr;
+        if(!clip){speech_.cancel();speech_line_=nullptr;speech_command_=0;return;}
+        if(clip!=speech_line_){speech_line_=clip;speech_started_=false;}
+        speech_command_=command;
+        if(visible && !speech_started_) {
+            const bool accepted=speech_.trigger(*clip);speech_started_=true;
+            if(std::getenv("STARFOX_TEST_FRAMES"))std::cerr<<"speech-trigger id="<<clip->id<<" accepted="<<accepted<<" frames="<<clip->samples.size()<<'\n';
+        }
     }
     [[nodiscard]] std::uint16_t msu1_track() const noexcept {
         return msu1_.selected_track();
@@ -7202,7 +7219,8 @@ public:
         std::span<const starfox::simulation::MsuRegisterWrite> msu_writes,
         std::uint32_t speed_multiplier, bool queue_output = true) {
         starfox::audio::render_mixed_tick(emulator_,msu1_,writes,msu_writes,
-            music_volume_,sfx_volume_,mixed_samples_,&stem_executor_);
+            music_volume_,sfx_volume_,mixed_samples_,&stem_executor_,speech_command_?std::span<const std::uint8_t>{&speech_command_,1}:std::span<const std::uint8_t>{});
+        speech_.mix(mixed_samples_,speech_volume_,speech_paused_);
         auto& samples = mixed_samples_;
         if(std::getenv("STARFOX_TEST_FRAMES") && std::getenv("STARFOX_TEST_AUDIO_SIGNATURES")) {
             const auto bytes=std::span<const std::uint8_t>{
@@ -7276,6 +7294,12 @@ private:
     std::uint32_t previous_speed_multiplier_{1U};
     bool started_{};
     bool paused_{};
+    starfox::audio::SpeechPlayer speech_;
+    const starfox::audio::SpeechClip* speech_line_{};
+    const starfox::audio::SpeechClip* speech_blocked_line_{};
+    unsigned speech_volume_{100};
+    std::uint8_t speech_command_{};
+    bool speech_started_{},speech_paused_{},speech_skip_loaded_line_{};
 };
 
 class RumbleOutput {
@@ -7958,6 +7982,8 @@ int main(int argc, char** argv) {
         bool startup_fullscreen = false;
         bool startup_leia=false;
         std::optional<starfox::campaign::Pack> campaign_pack;
+        std::optional<std::filesystem::path> speech_cache_path;
+        unsigned speech_volume=100;
         bool resume_campaign{};
         bool campaign_menu_requested{};
         std::optional<std::filesystem::path> campaign_library;
@@ -7967,6 +7993,14 @@ int main(int argc, char** argv) {
         for (int index = 1; index < argc; ++index) {
             if (std::string_view{argv[index]} == "--fullscreen") {
                 startup_fullscreen = true;
+            } else if(std::string_view(argv[index])=="--speech-cache") {
+                if(speech_cache_path || index+1>=argc)throw std::runtime_error("Expected one speech cache path");
+                speech_cache_path=std::filesystem::u8path(argv[++index]);
+            } else if(std::string_view(argv[index])=="--speech-volume") {
+                if(index+1>=argc)throw std::runtime_error("Expected speech volume 0..100");
+                const std::string value=argv[++index];std::size_t used{};const auto volume=std::stoul(value,&used);
+                if(used!=value.size() || volume>100)throw std::runtime_error("Expected speech volume 0..100");
+                speech_volume=static_cast<unsigned>(volume);
             } else if(std::string_view(argv[index])=="--campaign-menu") {
                 campaign_menu_requested=true;
             } else if(std::string_view(argv[index])=="--campaign-library") {
@@ -8467,6 +8501,32 @@ int main(int argc, char** argv) {
                 == starfox::simulation::Experience::starfox_ex
             ? *starfox_ex_assets : original_assets;
         const auto& rom = assets.rom;
+        std::optional<starfox::audio::SpeechCache> speech_cache;
+        struct SpeechBinding {const starfox::audio::SpeechClip* clip{};std::uint8_t command{};};
+        std::unordered_map<std::size_t,SpeechBinding> speech_bindings;
+        const auto speech_symbol=[&](const char* name)->std::optional<std::uint32_t> {
+            const auto& values=assets.symbols.find(name);
+            if(values.size()!=1)return std::nullopt;
+            return *values.begin();
+        };
+        const auto speech_selector=speech_symbol("FRIENDS_SOUND");
+        const std::array speech_speakers{speech_symbol("WHICHFRIEND"),speech_symbol("WHICHFRIEND2")};
+        const std::array speech_tables{speech_symbol("FACESOUNDS"),speech_symbol("FACESOUNDS2")};
+        if(speech_cache_path && campaign_pack) {
+            if(std::filesystem::file_size(*speech_cache_path)>starfox::audio::speech_cache_limit)throw std::runtime_error("Speech cache exceeds 64 MiB");
+            std::ifstream file(*speech_cache_path,std::ios::binary);
+            if(!file)throw std::runtime_error("Cannot open speech cache");
+            const std::vector<std::uint8_t> data{std::istreambuf_iterator<char>(file),{}};
+            speech_cache=starfox::audio::decode_speech_cache(data,{campaign_pack->id,campaign_pack->revision,campaign_pack->manifest,campaign_pack->base_crc});
+            for(const auto& line:campaign_pack->dialogue) {
+                if(line.offset==0 || line.offset+1>=rom.size())continue;
+                std::string text;
+                for(std::size_t at=line.offset+1;at<rom.size() && text.size()<255 && rom.bytes()[at];++at)text.push_back(static_cast<char>(rom.bytes()[at]));
+                const auto* clip=speech_cache->find(line.id,text);
+                if(clip)speech_bindings.emplace(line.offset,SpeechBinding{clip,0});
+            }
+            std::cerr<<"speech-cache clips="<<speech_cache->clips.size()<<" matched="<<speech_bindings.size()<<" volume="<<speech_volume<<'\n';
+        }
         const auto& symbols = assets.symbols;
         const starfox::render::ExteriorShipVisibility exterior_ships{symbols};
         if(menu_preview || editor_preview) {
@@ -11858,6 +11918,29 @@ int main(int argc, char** argv) {
                             == starfox::simulation::Experience::original);
                 }
                 if (!game.runtime_options_open() && ++audio_video_phases >= 3U) {
+                    if(speech_cache) {
+                        const auto line=game.dialogue_state();SpeechBinding binding;
+                        if(line.active && !rom.authored_dialogue_id(line.text_address).empty()) {
+                            const auto found=speech_bindings.find(rom.lorom_offset(line.text_address));
+                            if(found!=speech_bindings.end())binding=found->second;
+                        }
+                        // Native opening code indexes FACESOUNDS[2] with the current
+                        // speaker and shared variant. The byte before the subtitle
+                        // is a variant, not a port-3 command; EX shares that variant
+                        // between channels, so observe live RAM without bus effects.
+                        const auto channel=line.alternate_portraits?1U:0U;
+                        if(binding.clip && speech_selector && speech_speakers[channel] && speech_tables[channel]) {
+                            const auto speaker=game.map().peek_ram_byte(*speech_speakers[channel]);
+                            const auto variant=game.map().peek_ram_byte(*speech_selector);
+                            if(speaker && variant) {
+                                const auto index=static_cast<std::uint8_t>((*speaker&127U)*4U+*variant);
+                                const auto offset=rom.lorom_offset(*speech_tables[channel])+index;
+                                if(offset<rom.size())binding.command=rom.bytes()[offset];
+                            }
+                        }
+                        if(binding.command<=2 || binding.command==0x64 || binding.command==0xff)binding={};
+                        audio.observe_speech(binding.clip,binding.command,line.text_visible,speech_volume);
+                    }
                     game.synchronize_apu_output_ports(
                         audio.queue_logic_tick(
                             pending_audio_writes, pending_msu_writes,

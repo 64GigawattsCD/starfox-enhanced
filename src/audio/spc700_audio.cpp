@@ -264,7 +264,8 @@ struct Spc700Audio::Impl {
         std::span<const simulation::ApuPortWrite> writes,
         bool split_upload_restarts = false,
         std::size_t* rendered_frames = nullptr,
-        CommandStream command_stream = CommandStream::music) {
+        CommandStream command_stream = CommandStream::music,
+        std::span<const std::uint8_t> suppressed_commands = {}) {
         output.resize(Spc700Audio::stereo_frames_per_logic_tick * 2U);
         std::fill(output.begin(), output.end(), 0);
         if (loaded) {
@@ -303,6 +304,7 @@ struct Spc700Audio::Impl {
             if (uploading) {
                 consume_upload_write(write);
             } else {
+                if(write.port==3 && std::find(suppressed_commands.begin(),suppressed_commands.end(),write.value)!=suppressed_commands.end())continue;
                 // The running Star Fox driver uses port 0 for BGM control,
                 // ports 1/2 for continuous player/near-object audio (engine,
                 // tunnel and positional sounds), and port 3 for its queued
@@ -365,6 +367,26 @@ Spc700Audio::Spc700Audio()
 Spc700Audio::~Spc700Audio() = default;
 Spc700Audio::Spc700Audio(Spc700Audio&&) noexcept = default;
 Spc700Audio& Spc700Audio::operator=(Spc700Audio&&) noexcept = default;
+
+void Spc700Audio::prepare_presentation_effects(
+    std::span<const simulation::ApuPortWrite> writes,
+    std::span<const std::uint8_t> suppressed_commands) {
+    for(const auto command:suppressed_commands)
+        if(command<=2 || command==0x64 || command==0xff)
+            throw std::invalid_argument("Cannot suppress an SPC global control");
+    if(!presentation_effects_ && !suppressed_commands.empty()) {
+        auto shadow=std::make_unique<Impl>();
+        state::Writer saved;effects_impl_->save(saved);
+        state::Reader restore{saved.bytes()};shadow->load(restore);restore.finish();
+        std::array<std::uint8_t,4> ports{};
+        effects_impl_->spc->save_cpu_input_ports(ports.data());shadow->spc->load_cpu_input_ports(ports.data());
+        presentation_effects_=std::move(shadow);
+    }
+    if(presentation_effects_)presentation_effects_->render(presentation_samples_,writes,false,nullptr,Impl::CommandStream::effects,suppressed_commands);
+}
+void Spc700Audio::reset_presentation_effects() noexcept {
+    presentation_effects_.reset();presentation_samples_.clear();
+}
 
 std::vector<std::uint8_t> Spc700Audio::save_state() const {
     state::Writer writer;
@@ -482,6 +504,7 @@ std::vector<std::int16_t> Spc700Audio::render_logic_tick(
 
 std::size_t Spc700Audio::prime_upload_sequence(
     std::span<const simulation::ApuPortWrite> writes) {
+    reset_presentation_effects();
     std::size_t music_frames{};
     std::size_t effect_frames{};
     music_impl_->render(last_music_samples_,

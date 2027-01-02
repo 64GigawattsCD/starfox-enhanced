@@ -1,8 +1,10 @@
 # Optional cached radio speech
 
-G07 remains open. Offline cache preparation, a bounded C++ decoder and a
-presentation-only PCM mixer are implemented. They do not yet play speech in the
-game or suppress native chatter. Original chatter remains unchanged.
+G07 remains open. Offline cache preparation, a bounded C++ decoder and opt-in
+desktop playback are implemented. Select a campaign and cache with
+`--campaign PACK.sfcp --speech-cache CACHE.sfevoice --speech-volume 100`.
+Omitting the cache retains native chatter. Selection UI, radio treatment and
+Android integration remain open.
 
 ## Offline preparation
 
@@ -43,7 +45,7 @@ existing output files and reports dialogue without a clip. Up to 64 profiles and
 - Trailing CRC32 of preceding bytes for accidental corruption detection.
 
 Profiles and clips are sorted by ID. Exact text and campaign identity prevent a
-future loader from playing a stale line after an author edits its subtitles.
+loader from playing a stale line after an author edits its subtitles.
 The cache checksum is not an authentication mechanism.
 
 ## Runtime integration contract
@@ -88,5 +90,45 @@ All 27 baseline suites pass (`speech-decoder-tests.log`).
 The C++ tests cover every truncated prefix, foreign revision, checksum mismatch,
 trailing bytes, malformed text/profile/priority/frame count, pause, interruption,
 volume, stereo clipping and cancellation. These are silent synthetic fixtures.
-Host dialogue-edge integration, audible chatter suppression, speech generation,
-selection UI and hardware acceptance remain to be implemented.
+## Desktop playback
+
+The host preloads the cache before gameplay and matches each clip to the patched
+ROM's exact authored text. Missing or stale text retains native chatter. A line
+starts once when its subtitle becomes visible; leaving the line cancels playback.
+Pause freezes the PCM cursor. Loading a save cancels speech and leaves the loaded
+line on native fallback until a subsequent line activation. Speech playback state
+is deliberately absent from game checkpoints.
+
+The native byte preceding the subtitle is a voice variant, not an SPC command.
+The host observes the current speaker and shared `FRIENDS_SOUND` variant, then
+indexes `FACESOUNDS` or `FACESOUNDS2` just as EX's opening routine does. These RAM
+reads have no bus side effects. Only the currently composited dialogue channel
+is eligible for replacement; simultaneous two-channel speech is not implemented.
+
+An audible-only effects SPC is cloned on first replacement and receives filtered
+voice commands. The authoritative effects SPC still receives every command and
+owns all acknowledgements and serialized state. The audible clone persists after
+the line so suppressed voice tails cannot reappear. Upload writes, pause controls
+and effect `0x64` are retained. Without a replacement, no clone is allocated.
+This adds one effects-emulator workload while cached speech is enabled; hardware
+cost and real spoken output remain to be measured.
+
+`tools/fork-speech-runtime.py` runs hidden, dummy-audio comparisons using a supplied
+synthetic PCM fixture and existing co-op replay. It checks gameplay/save parity,
+activation counts against a native reference, volume, chatter suppression and
+exact stale-text fallback. Generate the independent reference with
+`STARFOX_TEST_DIALOGUE_EDGES=1` when running `starfox_campaign_arena_check`;
+pass its log to the runtime helper's `--dialogue-reference` option.
+Synthetic PCM checks do not establish voice quality or hardware acceptance.
+
+The 2027-01-01 desktop batch passed in `speech-desktop/final-runtime/receipt.json`.
+Original, cached, muted-cache and stale-text runs each completed the two-player
+native/arena route at tick 781, state `f395c16d97ed91a6`, with eight matching
+checkpoints and byte-identical full saved state. The independent native probe
+observed two activations (ticks 315 and 377), both matched by cached playback.
+Muted cache output differs from native chatter, cached PCM differs from muted
+output, and stale text preserves exact native audio across 811 blocks.
+The fixture is only four PCM samples, not a spoken line. All 27 baseline suites,
+the SPC shadow/oracle test and hidden Original/EX startup checks pass.
+Earlier `runtime` and `binding-runtime` receipts retain diagnostic failures;
+the final receipt supersedes them.

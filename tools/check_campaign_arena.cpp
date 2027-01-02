@@ -8,6 +8,8 @@
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
+#include <cstdlib>
+#include <tuple>
 using namespace starfox;
 namespace {
 void check(bool value,const char* message) {if(!value) throw std::runtime_error(message);}
@@ -49,6 +51,7 @@ int main(int argc,char** argv) try {
         recording<<"SFE_COOP_INPUT_V1 "<<pack->start_symbol<<' '<<manifest<<'\n';
         std::array<input::InputLatch,2> latches;
         bool arena_seen=false,native_seen=false;unsigned last_mission=campaign::ending;
+        std::tuple<bool,bool,bool,std::uint32_t> previous_dialogue{};
         for(unsigned tick=0;tick<5000;++tick) {
             // Match the runtime's host phases. Native intermission/frontend
             // timers must advance between logic ticks on multi-stage routes.
@@ -104,6 +107,16 @@ int main(int argc,char** argv) try {
             for(unsigned p=0;p<2;++p) latches[p].sample(masks[p]);
             const std::array secondary{latches[1].consume()};game->set_secondary_inputs(secondary);
             static_cast<void>(game->tick(latches[0].consume()));
+            if(std::getenv("STARFOX_TEST_DIALOGUE_EDGES")) {
+                const auto line=game->dialogue_state();
+                const auto current=std::tuple{line.active,line.text_visible,line.alternate_portraits,line.text_address};
+                if(current!=previous_dialogue) {
+                    std::cout<<"dialogue-edge tick="<<tick+1<<" active="<<line.active<<" visible="<<line.text_visible
+                        <<" alternate="<<line.alternate_portraits<<" address="<<line.text_address
+                        <<" id="<<rom.authored_dialogue_id(line.text_address)<<'\n';
+                    previous_dialogue=current;
+                }
+            }
             if(game->campaign_complete()) {
                 recording.flush();check(bool(recording),"recording write failed");
                 check(arena_seen && native_seen,"mixed route did not visit both adapters");

@@ -158,6 +158,34 @@ void operator delete[](void* memory, std::size_t) noexcept { std::free(memory); 
 
 int main(int argc, char** argv) {
     try {
+        {
+            Audio authoritative,filtered,oracle;
+            const auto bank=upload(false);
+            authoritative.render_stems_logic_tick(bank);filtered.render_stems_logic_tick(bank);oracle.render_stems_logic_tick(bank);
+            constexpr std::array<std::uint8_t,1> suppressed{0x31};
+            bool different=false;
+            for(unsigned tick=0;tick<8;++tick) {
+                const std::array writes{Write{3,static_cast<std::uint8_t>(tick==0?0x31:tick==4?0x64:0),0}};
+                const std::array without_voice{Write{3,static_cast<std::uint8_t>(tick==4?0x64:0),0}};
+                filtered.prepare_presentation_effects(writes,suppressed);
+                filtered.render_stems_logic_tick(writes);authoritative.render_stems_logic_tick(writes);
+                oracle.render_stems_logic_tick(tick==0?std::span<const Write>{}:std::span<const Write>{without_voice});
+                require(filtered.save_state()==authoritative.save_state() && filtered.output_ports()==authoritative.output_ports(),"Speech suppression changed authoritative SPC state/acknowledgements");
+                const auto audible=filtered.presentation_effect_samples();
+                require(std::equal(audible.begin(),audible.end(),oracle.last_effect_samples().begin()),"Audible shadow does not match command-filtered oracle");
+                different|=!std::equal(audible.begin(),audible.end(),filtered.last_effect_samples().begin());
+            }
+            require(different,"Suppression fixture did not change audible samples");
+            for(const auto command:{0,1,2,0x64,0xff}) {
+                bool rejected=false;const std::array reserved{static_cast<std::uint8_t>(command)};
+                try{filtered.prepare_presentation_effects({},reserved);}catch(const std::invalid_argument&){rejected=true;}
+                require(rejected,"Suppression accepted a global control");
+            }
+            filtered.load_state(filtered.save_state());
+            require(filtered.presentation_effect_samples().data()==filtered.last_effect_samples().data(),"Load retained stale presentation shadow");
+            filtered.prepare_presentation_effects({},suppressed);filtered.reset_presentation_effects();
+            require(filtered.presentation_effect_samples().data()==filtered.last_effect_samples().data(),"Original effects mode did not restore authoritative output");
+        }
 #if defined(STARFOX_PORTABLE_SPC_PARALLEL_ORACLE)
         if (argc==2 && std::string_view(argv[1])=="--benchmark") {
             Audio serial, parallel;
