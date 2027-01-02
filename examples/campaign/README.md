@@ -366,3 +366,20 @@ software/GPU-window runs, final state `c88ffff3c71ff17e`. See
 [budgeted relay evidence](../../docs/ARENA-BOSS-AUTHORING.md#budgeted-relay-gameplay).
 This complements the original seed-0 cap-10-equivalent recipe; costs remain
 explicit author estimates and are not calibrated difficulty ratings.
+
+Sentry Relay creation also accepts an optional **Boss cost cap per route**.
+Enter 9-14, or leave the editor prompt at 0 to preserve the original recipe.
+Cancel keeps the current document; values 1-8 are rejected before creation.
+The CLI equivalent is `relay_example.py ... --boss-route-budget 9`; omit the
+flag for the original output. The cap applies across the room, ridge and final
+boss pools, and is an authored estimate rather than a measured difficulty level.
+Capped builds record recipe version 2 and generator metadata version 8; uncapped
+builds retain recipe version 1 and their existing seed output.
+
+`relay-budget-create-receipt.json` confirms actual CLI creation produces the exact
+previously runtime-verified packs for uncapped seed 0 and cap-9 seed 0. The hidden
+creation UI's four tests pass (`relay-budget-create-editor.log`), including budget
+forwarding, cancellation, invalid input and existing-folder preservation. All
+165 campaign tests pass (`relay-budget-create-tests.log`). An invalid CLI cap
+creates no output directory (`relay-budget-invalid.log`). No additional game
+replay is needed for these byte-identical packs.

@@ -9,7 +9,7 @@ from interior import training_room
 from variation import generate
 from native import read_bundle
 from compile import encode
-from project import require,validate
+from project import require,validate,integer
 
 
 def extend_source(source):
@@ -34,15 +34,17 @@ def extend_source(source):
     return source
 
 
-def build(bundle,campaign_id='ex-sentry-relay',seed=0):
+def build(bundle,campaign_id='ex-sentry-relay',seed=0,route_budget=None):
+    if route_budget is not None:integer(route_budget,9,14,'relay route budget')
     source,_,_,base_report=build_branching(bundle,campaign_id,0,arena_finale=True)
     source=extend_source(source)
     options=dict(placement_radius=0,wait_percent=0,route_exits=False,boss_choices=True,
                  campaign_layers=LAYERS+[['ridge'],['core']])
+    if route_budget is not None:options['boss_route_budget']=route_budget
     result,review=generate(source,campaign_id,seed,options)
     image,symbols,manifest=read_bundle(bundle,'ex')
     packed=encode(result,image,manifest,symbols)
-    report=dict(recipe='sentry-relay',recipe_version=1,generation=review,
+    report=dict(recipe='sentry-relay',recipe_version=2 if route_budget is not None else 1,generation=review,
                 pack_bytes=len(packed),pack_sha256=hashlib.sha256(packed).hexdigest(),
                 branch_control=base_report['branch_control'],
                 scope='Six missions, five visits per route: two native visits, walker room, ridge and final arena. '
@@ -65,10 +67,11 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('bundle',type=Path);parser.add_argument('output',type=Path)
     parser.add_argument('--id',default='ex-sentry-relay');parser.add_argument('--seed',type=int,default=0)
+    parser.add_argument('--boss-route-budget',type=int,help='Optional authored cost cap per route (9-14); omitted preserves existing seeds')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory')
-        source,project,packed,report=build(args.bundle,args.id,args.seed)
+        source,project,packed,report=build(args.bundle,args.id,args.seed,args.boss_route_budget)
         write_output(args.output,source,project,packed,report)
         print(f'Built {project["id"]}: {len(packed)} bytes; seed {args.seed}')
     except (OSError,ValueError) as error:parser.exit(1,str(error)+'\n')

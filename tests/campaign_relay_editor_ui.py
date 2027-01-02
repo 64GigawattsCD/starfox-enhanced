@@ -21,13 +21,14 @@ class RelayEditorTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.parent=Path(self.temp.name)
 
-    def dialogs(self):
+    def dialogs(self,budget=0):
         values=[('tkinter.filedialog.askopenfilename','owned-assets.BIN'),
                 ('tkinter.simpledialog.askstring','new-relay'),
                 ('tkinter.simpledialog.askinteger',0),
                 ('tkinter.filedialog.askdirectory',str(self.parent))]
         for name,value in values:
-            patcher=patch(name,return_value=value);patcher.start();self.addCleanup(patcher.stop)
+            patcher=patch(name,side_effect=[0,budget,0,budget]) if name=='tkinter.simpledialog.askinteger' else patch(name,return_value=value)
+            patcher.start();self.addCleanup(patcher.stop)
 
     def test_create_saves_artifacts_and_opens_project(self):
         self.dialogs();project=fixture();project['id']='new-relay';project['players']=[2]
@@ -47,6 +48,21 @@ class RelayEditorTests(unittest.TestCase):
         self.assertEqual(self.editor.player_count.get(),'2')
         self.assertFalse(self.editor.resume.get());self.assertFalse(self.editor.doc.dirty)
         self.assertEqual(self.root.state(),'withdrawn')
+
+    def test_budget_is_forwarded_and_cancel_or_invalid_preserves_document(self):
+        self.dialogs(9);project=fixture();project['id']='new-relay';project['players']=[2]
+        source=copy.deepcopy(project);source['id']='relay-source'
+        with patch('relay_example.build',return_value=(source,project,b'example pack',{})) as builder:
+            self.editor.create_relay()
+            builder.assert_called_once_with(Path('owned-assets.BIN'),'new-relay',0,route_budget=9)
+        original=self.editor.doc
+        for budget in (None,8):
+            with patch('tkinter.simpledialog.askinteger',side_effect=[0,budget]),patch('relay_example.build') as builder:
+                if budget is None:self.assertIsNone(self.editor.create_relay())
+                else:
+                    with self.assertRaisesRegex(ProjectError,'choose 9'):self.editor.create_relay()
+                builder.assert_not_called()
+            self.assertIs(self.editor.doc,original)
 
     def test_existing_folder_and_build_error_preserve_current_document(self):
         self.dialogs();self.editor.doc=Document(fixture());original=self.editor.doc
