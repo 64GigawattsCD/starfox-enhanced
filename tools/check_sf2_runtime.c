@@ -41,11 +41,12 @@ static void frame(unsigned n) {
     s16 samples[4096*2];while(apu_take_samples(samples,4096)>0){}
 }
 int main(int argc,char **argv) {
-    check(argc>=3 && argc<=5,"usage: starfox_sf2_runtime_check EXISTING_ROM EXISTING_CAPTURE_DIRECTORY [FRAMES [INPUT_SCRIPT]]");
+    check(argc>=3 && argc<=6,"usage: starfox_sf2_runtime_check EXISTING_ROM EXISTING_CAPTURE_DIRECTORY [FRAMES [INPUT_SCRIPT [CHECKPOINT_FRAME]]]");
     unsigned frames=1200;
     if(argc>=4) {char *end;unsigned long value=strtoul(argv[3],&end,10);check(!*end && value>=600 && value<=12000,"frames must be 600..12000");frames=(unsigned)value;}
-    if(argc==5)script(argv[4],frames);
-    const unsigned halfway=frames/2;
+    if(argc>=5)script(argv[4],frames);
+    unsigned halfway=frames/2;
+    if(argc==6) {char *end;unsigned long value=strtoul(argv[5],&end,10);check(!*end && value>0 && value<frames,"checkpoint frame must be inside the run");halfway=(unsigned)value;}
     FILE *f=fopen(argv[1],"rb");check(f!=NULL,"cannot read existing ROM");
     check(fseek(f,0,SEEK_END)==0 && ftell(f)==1048576 && fseek(f,0,SEEK_SET)==0,"expected headerless 1 MiB SF2 ROM");
     rom=malloc(1048576);check(rom!=NULL,"ROM allocation failed");rom_size=1048576;
@@ -57,7 +58,7 @@ int main(int argc,char **argv) {
     for(unsigned n=0;n<halfway;n++){frame(n);if(n==299)capture(argv[2],300);}
     Ser checkpoint={0};snes_serialize(&checkpoint);
     check(checkpoint.pos>100000 && checkpoint.pos<2*1024*1024,"unexpected checkpoint size");
-    for(unsigned n=halfway;n<frames;n++)frame(n);
+    for(unsigned n=halfway;n<frames;n++){frame(n);if(n==299)capture(argv[2],300);}
     const u32 expected_wram=crc32(wram,sizeof wram),expected_frame=crc32(framebuf,sizeof framebuf);
     const u64 expected_clock=master_clock;capture(argv[2],frames);
     Ser end_state={0};snes_serialize(&end_state);

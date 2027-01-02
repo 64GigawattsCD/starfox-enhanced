@@ -28,35 +28,34 @@ Configure `tests/sf2-runtime` into the existing C: validation scratch area with
 CMake/VS2022 x64, then build Release. Run:
 
 ```
-starfox_sf2_runtime_check EXISTING_ROM EXISTING_CAPTURE_DIRECTORY [FRAMES [INPUT_SCRIPT]]
+starfox_sf2_runtime_check EXISTING_ROM EXISTING_CAPTURE_DIRECTORY [FRAMES [INPUT_SCRIPT [CHECKPOINT_FRAME]]]
 ```
 
 Frames default to 1200 and are bounded to 600..12000. Optional text inputs use
 strictly increasing `frame hex_button_mask` lines, held until the next event;
 there are at most 1024 events. P2 remains neutral. The probe enforces the known
 headerless ROM size/revision, runs original timing, drains audio silently, and
-captures frame 300 and the final frame. It snapshots halfway, continues to the
-end, restores the trusted in-memory snapshot and repeats the second half.
+captures frame 300 and the final frame. It snapshots halfway by default, or at the optional checkpoint frame (strictly
+inside the run), continues to the end, restores the trusted in-memory snapshot
+and repeats the remaining frames.
 It compares machine clock, WRAM, framebuffer and serialized runtime bytes.
 No snapshot or battery save is written to the source ROM directory.
 
 ## Integration boundaries still required
 
-- Connect the verified host-owned lifecycle/reset interface described below to
-  the desktop and mobile menu flow.
-- Exercise return to the actual campaign library and relaunch without changing
-  SF1/EX state; module-level isolation alone does not prove this host behavior.
-- Real menu/library entry, local import validation and isolated battery saves.
-- Connect host video/audio/input and controller disconnect behavior while
-  scheduling the module at its declared original hardware frame rate.
-- Bounded, validated, versioned production saves. The upstream raw native
-  serializer silently skips truncated reads and is ABI-dependent; trusted
-  in-memory checkpoints in this probe are not a safe public save-file interface.
-- Actual campaign play, stage completion, save/continue, and phone/TV integration.
-  No co-op or enhanced timing claim is made for the vanilla SF2 adapter.
+The Windows desktop menu, original-rate video/audio/input scheduling, isolated
+battery persistence and library return are implemented and tested below.
+Remaining work includes:
 
-The current headless probe is a runtime integration milestone, not a completed
-menu option or full SF2 acceptance.
+- Phone/TV menu, input, rendering, battery data and lifecycle integration.
+- Physical controller/hotplug and audible playback acceptance on each host.
+- Bounded, validated, versioned full-session saves if exposed to players. The
+  upstream raw native serializer silently skips truncated reads and is
+  ABI-dependent; trusted diagnostic snapshots are not a public save-file API.
+- Complete campaign/planet/boss coverage and safe continuation through all
+  supported modes. A space encounter clear is narrower than campaign acceptance.
+
+No co-op or enhanced timing claim is made for the vanilla SF2 adapter.
 
 ## First native validation results
 
@@ -189,3 +188,31 @@ The longer run validates the host and progression, not mission entry or clear.
 The fresh input sequence is `sf2-gameplay-start/early-eladard.inputs`; future
 navigation work must resolve the actual destination/arrival behavior before
 adding any flight acceptance claim.
+
+
+## Verified native space encounter clear
+
+The reproducible [controller fixture](../tests/fixtures/sf2/space-encounter.inputs)
+now clears a four-target space encounter using native steering/fire and two
+normal special items. The first item leaves one target with 300 points; the
+second finishes it. Both the live module and desktop capture show the original
+clear-time screen. This supersedes the earlier map-only coverage limit, but is
+not an Eladard planet/fortress/boss clear or a full campaign result.
+
+`sf2-combat-confirmed/receipt.json` binds the checked-in fixture to the tested
+inputs and records agreement between the original module and desktop host:
+12000 display frames, clock 4289133236 and visible video CRC dd10c2ca.
+`sf2-host-combat/receipt.json` also passes library return, isolated battery
+write, protected-file hashes and the normally paced 120-frame reopen.
+
+The raw probe now accepts an optional checkpoint frame. Taking its private
+396318-byte snapshot at frame 10484 (controllable combat) and replaying the last
+1516 frames yields identical full serialized state, WRAM a6bbf6f6 and full
+framebuffer CRC 47d0d2d2. The final native BMP has the same visible CRC as the
+shared module/desktop. A separate 600-frame check restores frame 1, preserves
+the frame-300 capture, and rejects checkpoint frames 0 and 600. Those diagnostics
+remain private in-memory snapshots, not production save files.
+
+See the [fixture notes](../tests/fixtures/sf2/README.md) for controls, reproduction
+and the limits of the general host harness's passed flag. Physical controls,
+audible acceptance, mobile integration and full SF2 campaign coverage remain open.
