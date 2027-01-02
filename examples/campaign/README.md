@@ -358,3 +358,11 @@ for continuation testing. It requires a fresh slot directory and treats a missin
 or failed save as a failed check. The receipt lists the saved file. The existing
 `--resume --reference TRACE` path checks a separately provisioned campaign
 checkpoint against the uninterrupted trace after its restored tick.
+
+The optional whole-route budget now has a playable cap-9 relay validation.
+Both branches complete in native simulation (1898/1869 ticks), with each pilot
+damaging all three bosses. The main branch matches all 19 checkpoints in hidden
+software/GPU-window runs, final state `c88ffff3c71ff17e`. See
+[budgeted relay evidence](../../docs/ARENA-BOSS-AUTHORING.md#budgeted-relay-gameplay).
+This complements the original seed-0 cap-10-equivalent recipe; costs remain
+explicit author estimates and are not calibrated difficulty ratings.

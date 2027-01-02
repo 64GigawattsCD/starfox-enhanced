@@ -409,3 +409,27 @@ selects cost 10 and produces the byte-identical previously runtime-verified seed
 pack (SHA-256 `04c7713008e7ef14741f3105ca3cd9844c45c4c63207232a04092c645c9a4fda`).
 The cap-9 pack is compile-validated, not newly gameplay-accepted. No Android
 rebuild is needed for this offline authoring change.
+
+### Budgeted relay gameplay
+
+The cap-9 Sentry Relay now clears both branches in the native campaign verifier.
+The main branch completes five missions at tick 1898; the alternate completes at
+1869. Both pilots damage each boss: room 130/110, ridge 180/180, final patrol
+170/190. The verifier also checks authored terrain/interior state and programmed
+arena checkpoint restoration. Local evidence is
+`route-budget-relay-9/probe.log` and `alternate-probe.log`, with their newly
+recorded input streams.
+
+The first desktop attempt used the old `sentry-relay-0/complete.inputs`, which
+ends at 1467 and is not the verified original relay fixture. Its failure is
+retained in `route-budget-relay-9/runtime`; it provides no campaign-clear evidence.
+The new recording is `route-budget-relay-9/verified.inputs`. Use the separate
+`verified-runtime` receipt for the final desktop comparison.
+
+The final hidden/silent desktop software and GPU-window runs both clear at tick
+1898, matching all 19 checkpoints and final state `c88ffff3c71ff17e`, with no
+checkpoint or native-dispatch errors (`verified-runtime/receipt.json`). Arena
+geometry remains software-rendered inside either window backend. The cheaper
+cost-9 route takes 12 more logic ticks than the verified cost-10 shield route
+under these fixture controls: authored cost is not a monotonic clear-time rating.
+Human handling and broader balance calibration remain open.
