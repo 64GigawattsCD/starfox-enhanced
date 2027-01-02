@@ -177,3 +177,15 @@ commands to advance the actual shared session without restarting it, drain audio
 silently and optionally capture a fresh BMP. This tool opens no window/audio
 device and writes no battery or emulator-state files; it supports efficient
 input-script development, not interactive player acceptance.
+
+
+The bounded desktop harness also passes at 11000 scripted frames in
+`sf2-host-eladard/receipt.json`: clock 3931712274, visible video CRC e4a5d718,
+8,787,053 emulated stereo sample frames drained, normal library return, isolated
+battery write and normally paced 120-frame reopen. Protected inputs/settings
+remain unchanged. Its final capture was inspected and still shows the strategic
+map (32 seconds of campaign time, 16% Corneria damage), not an Eladard stage.
+The longer run validates the host and progression, not mission entry or clear.
+The fresh input sequence is `sf2-gameplay-start/early-eladard.inputs`; future
+navigation work must resolve the actual destination/arrival behavior before
+adding any flight acceptance claim.
