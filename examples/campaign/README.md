@@ -383,3 +383,11 @@ forwarding, cancellation, invalid input and existing-folder preservation. All
 165 campaign tests pass (`relay-budget-create-tests.log`). An invalid CLI cap
 creates no output directory (`relay-budget-invalid.log`). No additional game
 replay is needed for these byte-identical packs.
+
+All eight relay boss combinations now have both-branch native gameplay checks:
+16 successful five-mission runs, with both pilots damaging all three bosses in
+each run. The reusable `tools/fork-relay-matrix.py` chooses representative seeds,
+respects their generated branch wiring and retains complete replay recordings.
+See [the coverage table](../../docs/ARENA-BOSS-AUTHORING.md#relay-boss-combination-coverage).
+This extends template-combination coverage; it does not certify all seeds or
+replace human handling and balance review.

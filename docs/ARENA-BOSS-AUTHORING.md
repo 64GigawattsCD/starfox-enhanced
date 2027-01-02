@@ -433,3 +433,41 @@ geometry remains software-rendered inside either window backend. The cheaper
 cost-9 route takes 12 more logic ticks than the verified cost-10 shield route
 under these fixture controls: authored cost is not a monotonic clear-time rating.
 Human handling and broader balance calibration remain open.
+
+## Relay boss-combination coverage
+
+`tools/fork-relay-matrix.py` selects one seed for each of the eight boss
+combinations found among seeds 0-31, then executes both declared native branches.
+The native simulation verifier checks five mission clears, the intended branch,
+both pilots damaging each of three arena bosses, authored geometry and in-fight
+arena snapshot restoration. It records source/checker/input/pack hashes and
+retains complete route recordings. All 16 cases pass in
+`relay-boss-matrix/receipt.json`. Tests use no windows or audio.
+
+| Seed | Room | Ridge | Final | Cost | City branch ticks | Return-flight ticks |
+| --- | --- | --- | --- | --- | --- | --- |
+| 25 | default | patrol | patrol | 11 | 1906 | 1877 |
+| 3 | pulse | patrol | patrol | 13 | 1986 | 1957 |
+| 11 | default | pulse | patrol | 9 | 1898 | 1869 |
+| 6 | pulse | pulse | patrol | 11 | 1978 | 1949 |
+| 1 | default | patrol | shields | 12 | 1894 | 1865 |
+| 15 | pulse | patrol | shields | 14 | 1974 | 1945 |
+| 0 | default | pulse | shields | 10 | 1886 | 1857 |
+| 9 | pulse | pulse | shields | 12 | 1966 | 1937 |
+
+The branch fixture joins verified opening controls at tick 647 to controls for
+the generated destination environment. It does not assume a seed keeps exit
+names attached to the same branch. Every case independently checks the actual
+second mission visited. This is one representative per boss combination, not
+exhaustive seed coverage or human-controller acceptance. The tick totals include
+native missions and use fixed test controls; they are not difficulty ratings.
+
+The cost-14 combination (seed 15: pulse room, patrol ridge, shield final) also
+passes hidden/silent desktop software and GPU-window replay on its return-flight
+branch. All 20 checkpoints match, with final state `bbe5ea980b0f2f11` at tick
+1945 and no checkpoint or native-dispatch errors. Evidence is
+`relay-boss-matrix/high-cost-runtime/receipt.json`; the source recording is
+`seed-15/native-11-verified.inputs`. Arena geometry is software inside either
+window backend. This adds a second renderer-checked combination alongside the
+cheapest and original relay evidence; the other combinations have native-only
+checks in this matrix.
