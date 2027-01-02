@@ -52,6 +52,9 @@ class BossEditorUI(unittest.TestCase):
         rows=[view.changes.item(i,'values') for i in view.changes.get_children()]
         self.assertTrue(any(row[0]=='boss' for row in rows))
         self.assertTrue(any(row[0]=='boss cost' for row in rows))
+        route=report['boss_route_costs']
+        self.assertEqual(route['minimum'],report['boss_selections'][0]['cost'])
+        self.assertTrue(any(row[0]=='route cost' and row[1]==str(route['minimum']) and row[2]==str(route['maximum']) for row in rows))
         self.assertEqual(str(view.save_button['state']),'normal')
         view.seed.set('1');self.assertEqual(str(view.save_button['state']),'disabled')
 

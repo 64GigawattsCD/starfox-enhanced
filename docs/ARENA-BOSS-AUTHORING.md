@@ -134,6 +134,24 @@ Every target receives a boss; no rejected choice silently omits an encounter.
 The cap sums unique target assignments, including alternative branches, and does
 not measure cumulative difficulty across repeated visits.
 
+The generator report and editor review additionally show `boss_route_costs`:
+minimum and maximum selected boss cost from entry to an ending, charging the
+selected cost on every visit. A reachable positive-cost loop makes the maximum
+`null` with `unbounded: true`; the editor labels it unbounded. Zero-cost loops
+do not inflate the selected boss cost. Unselected arena missions are listed as
+unpriced, and native combat is always outside this metric. All declared exits,
+including clear fallbacks, contribute to these conservative graph bounds;
+actual input-dependent reachability and measured difficulty still need playtests.
+This report does not change selection, budget enforcement, project metadata,
+compiled packs, or saves.
+
+Validation: 150 Python campaign cases and three hidden Tk workflows pass.
+Route-cost tests cover mutually exclusive branches, paid and zero-cost loops,
+unpriced encounters, a 256-mission chain, ordering and exhaustive small graphs.
+`boss-route-cost-review.json` records 64 generated seeds and exact preservation
+of the existing generated shield campaign project. These are authoring checks,
+not new gameplay or difficulty-calibration evidence.
+
 Generator metadata version 7 preserves seed/options/source digest. Boss draws
 use their own key space, independent of placement, waits and other choices.
 Older generator outputs are unchanged when the option is absent. The default

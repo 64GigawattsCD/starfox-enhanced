@@ -173,6 +173,8 @@ def generate(source, campaign_id, seed, options):
     if budgets:report['enemy_budgets']=budgets
     if options.get('boss_choices',False):
         report['boss_selections']=boss_selections;report['boss_budgets']=boss_budgets
+        from route_costs import boss_route_costs
+        report['boss_route_costs']=boss_route_costs(result,boss_selections)
     if options.get('supply_choices',False):
         report['supply_selections']=supply_selections;report['supply_budgets']=supply_budgets
     return result,report

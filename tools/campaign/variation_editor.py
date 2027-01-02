@@ -114,6 +114,15 @@ class VariationEditor:
             self.changes.insert('','end',text=choice['pool']+' / '+choice['mission'],values=('boss','',choice['variant']))
         for budget in report.get('boss_budgets',[]):
             self.changes.insert('','end',text=budget['pool'],values=('boss cost','',f"{budget['used']} / {budget['maximum']}"))
+        if 'boss_route_costs' in report:
+            route=report['boss_route_costs']
+            upper='unbounded (repeatable boss)' if route['unbounded'] else str(route['maximum'])
+            self.changes.insert('','end',text='Selected bosses per declared route',
+                                values=('route cost',str(route['minimum']),upper))
+            self.changes.insert('','end',text='Route cost scope',values=('estimate','','Other combat unpriced; includes fallback exits'))
+            if route['unpriced_arena_missions']:
+                self.changes.insert('','end',text='Unpriced arena missions',
+                                    values=('unpriced','',', '.join(route['unpriced_arena_missions'])))
         self.save_button.configure(state='normal')
         self.message.set(f"{len(report['changes'])} edits for seed {report['generation']['seed']}. "
                          'Structure validated; compile and playtest the saved copy before distribution.')
