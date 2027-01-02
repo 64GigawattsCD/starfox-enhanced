@@ -3,8 +3,8 @@
 G07 remains open. Offline cache preparation, a bounded C++ decoder and opt-in
 desktop playback are implemented. Select a campaign and cache with
 `--campaign PACK.sfcp --speech-cache CACHE.sfevoice --speech-volume 100`.
-Omitting the cache retains native chatter. Radio treatment and Android integration
-remain open.
+Omitting the cache retains native chatter. Optional offline radio treatment is
+available; Android integration and real spoken-output acceptance remain open.
 
 The desktop campaign library discovers a `.sfevoice` file beside an authored
 `.sfcp` pack with the same filename stem. Its details page offers radio voice
@@ -31,7 +31,8 @@ Manifest example, stored beside the referenced WAVs:
   "format_version": 1,
   "profiles": [{"id": "leader", "description": "Original brisk radio voice"}],
   "clips": [{"dialogue": "formation-check", "profile": "leader",
-             "file": "leader/formation.wav", "priority": 2}]
+             "file": "leader/formation.wav", "priority": 2,
+             "treatment": "radio-v1"}]
 }
 ```
 
@@ -43,6 +44,21 @@ The compiler validates project dialogue IDs, unique profiles/clips, priorities
 0–3, WAV layout/duration and paths contained in the manifest directory. It refuses
 existing output files and reports dialogue without a clip. Up to 64 profiles and
 512 clips fit within a 64 MiB total cache limit. It writes no ROM or soundtrack.
+
+Each clip may select `dry` (the default) or `radio-v1`. The latter uses fixed
+integer filtering and soft peak limiting during compilation: a DC-blocking high
+pass and two low-pass sections narrow the voice bandwidth. It adds no noise,
+samples or gameplay processing, and preserves duration. Its coefficients are
+versioned by name; future tuning must use another treatment name. Keep the source
+WAV and manifest so the effect can be changed without generating the voice again.
+Explicit `dry` and omitted treatment produce identical cache bytes.
+
+Seven compiler tests pass in `speech-radio-tests.log`, covering silence, decay,
+polarity, peak bounds, duration, rejected treatments and frequency response in
+addition to the existing validation checks. `speech-radio/receipt.json` verifies
+C++ decoder interoperability. Synthetic steady-state energy at 100 Hz and 8 kHz
+is respectively 0.199 and 0.019 relative to a same-amplitude 1 kHz test signal.
+These are processing checks, not spoken-word intelligibility or listening approval.
 
 `SFEVOICE1` layout, little endian:
 

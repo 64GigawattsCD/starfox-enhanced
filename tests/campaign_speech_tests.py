@@ -1,5 +1,6 @@
 """Offline cache validation with tiny synthetic PCM; no playback/network."""
 import copy
+import math
 from pathlib import Path
 import struct
 import sys
@@ -9,7 +10,7 @@ import wave
 import zlib
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/campaign'))
 from campaign_project_tests import fixture
-from speech_cache import compile_cache,pcm
+from speech_cache import compile_cache,pcm,radio_pcm
 from project import ProjectError
 
 
@@ -56,6 +57,40 @@ class SpeechCacheTests(unittest.TestCase):
         with self.assertRaises(ProjectError):pcm(path)
         oversized=bytearray(valid);struct.pack_into('<I',oversized,40,32000*31*2);path.write_bytes(oversized)
         with self.assertRaises(ProjectError):pcm(path)
+
+    def test_radio_treatment_compatibility_and_bounds(self):
+        dry=compile_cache(self.project,self.manifest,self.root)[0]
+        self.manifest['clips'][0]['treatment']='dry'
+        self.assertEqual(dry,compile_cache(self.project,self.manifest,self.root)[0])
+        self.manifest['clips'][0]['treatment']='radio-v1'
+        radio,report=compile_cache(self.project,self.manifest,self.root)
+        self.assertNotEqual(dry,radio);self.assertEqual(radio,compile_cache(self.project,self.manifest,self.root)[0])
+        self.assertEqual(report['treatments'],{'formation':'radio-v1'})
+        for invalid in ('radio',True,{},None):
+            self.manifest['clips'][0]['treatment']=invalid
+            with self.assertRaises(ProjectError):compile_cache(self.project,self.manifest,self.root)
+        self.assertEqual(radio_pcm(bytes(64)),bytes(64))
+        source=struct.pack('<hhhh',32767,-32768,32767,-32768)*400
+        processed=radio_pcm(source)
+        self.assertEqual(len(processed),len(source))
+        self.assertTrue(all(abs(row[0])<=26214 for row in struct.iter_unpack('<h',processed)))
+        dc=radio_pcm(struct.pack('<h',16000)*3200)
+        self.assertEqual(dc[-200:],bytes(200))
+        tail=radio_pcm(source+bytes(6400))
+        self.assertEqual(tail[-200:],bytes(200))
+
+    def test_radio_response_and_polarity(self):
+        energy={}
+        for frequency in (100,1000,8000):
+            source=[round(8000*math.sin(2*math.pi*frequency*n/32000)) for n in range(6400)]
+            encoded=struct.pack('<'+'h'*len(source),*source)
+            processed=radio_pcm(encoded)
+            inverse=radio_pcm(struct.pack('<'+'h'*len(source),*(-value for value in source)))
+            values=[row[0] for row in struct.iter_unpack('<h',processed)]
+            self.assertEqual(values,[-row[0] for row in struct.iter_unpack('<h',inverse)])
+            energy[frequency]=sum(value*value for value in values[3200:])
+        self.assertLess(energy[100],energy[1000]*0.4)
+        self.assertLess(energy[8000],energy[1000]*0.15)
 
 
 if __name__=='__main__':unittest.main()

@@ -14,6 +14,28 @@ MAX_CACHE=64*1024*1024
 MAX_CLIP_FRAMES=30*32000
 
 
+def radio_pcm(data):
+    """Version-1 narrow-band treatment, fixed integer arithmetic at 32 kHz.
+
+    A DC-blocking high pass, two low-pass sections and a soft peak limiter.
+    No noise, tail, resampling or runtime DSP is added. Keep these coefficients
+    stable for reproducible radio-v1 manifests; future tunings need a new name.
+    """
+    def rounded(value,denominator):
+        magnitude=(abs(value)+denominator//2)//denominator
+        return magnitude if value>=0 else -magnitude
+    previous=high=low1=low2=0;output=bytearray(len(data))
+    for index,(sample,) in enumerate(struct.iter_unpack('<h',data)):
+        sample*=65536 # Retain fractional state so rounding cannot leave an audible DC tail.
+        high=sample-previous+rounded(high*61604,65536);previous=sample
+        low1+=rounded((high-low1)*22938,65536)
+        low2+=rounded((low1-low2)*22938,65536)
+        gained=rounded(low2*3,2*65536)
+        limited=rounded(gained*26214,26214+abs(gained))
+        struct.pack_into('<h',output,index*2,limited)
+    return bytes(output)
+
+
 def pcm(path):
     require(path.stat().st_size<=8*1024*1024,'speech WAV','file exceeds 8 MiB')
     with wave.open(str(path),'rb') as audio:
@@ -44,9 +66,11 @@ def compile_cache(project,manifest,root):
         require(type(description) is str and 1<=len(description)<=512 and all(c.isprintable() for c in description),'voice profile','expected readable description up to 512 characters')
         require(profile['id'] not in profiles,'voice profiles','duplicate ID');profiles[profile['id']]=description
     lines={line['id']:line for line in project.get('dialogue',[])}
-    root=Path(root).resolve();clips=[];seen=set()
+    root=Path(root).resolve();clips=[];seen=set();treatments={}
     for clip in manifest['clips']:
-        obj(clip,'dialogue profile file priority','speech clip');identity=clip['dialogue']
+        keys='dialogue profile file priority'
+        if type(clip) is dict and 'treatment' in clip:keys+=' treatment'
+        obj(clip,keys,'speech clip');identity=clip['dialogue']
         ident(identity,'speech clip.dialogue');ident(clip['profile'],'speech clip.profile')
         require(identity in lines and identity not in seen,'speech clip','unknown or duplicate dialogue ID');seen.add(identity)
         require(clip['profile'] in profiles,'speech clip','unknown voice profile');integer(clip['priority'],0,3,'speech clip.priority')
@@ -54,7 +78,12 @@ def compile_cache(project,manifest,root):
         relative=PurePosixPath(name)
         require(not relative.is_absolute() and '..' not in relative.parts,'speech clip.file','path must stay inside the manifest directory')
         path=(root/relative).resolve();require(path.is_relative_to(root),'speech clip.file','path resolves outside manifest directory')
-        clips.append((identity,lines[identity]['text'],clip['profile'],clip['priority'],pcm(path)))
+        treatment=clip.get('treatment','dry')
+        require(treatment in ('dry','radio-v1'),'speech clip.treatment','expected dry or radio-v1')
+        samples=pcm(path)
+        if treatment=='radio-v1':samples=radio_pcm(samples)
+        treatments[identity]=treatment
+        clips.append((identity,lines[identity]['text'],clip['profile'],clip['priority'],samples))
         require(sum(len(row[4]) for row in clips)<=MAX_CACHE,'speech cache','PCM exceeds 64 MiB')
     output=bytearray(b'SFEVOICE1')
     def text(value):
@@ -69,7 +98,7 @@ def compile_cache(project,manifest,root):
     output.extend(struct.pack('<I',zlib.crc32(output)))
     require(len(output)<=MAX_CACHE,'speech cache','cache exceeds 64 MiB')
     return bytes(output),dict(clips=len(clips),profiles=len(profiles),bytes=len(output),sample_rate=32000,
-                             missing_dialogue=sorted(set(lines)-seen),scope='Offline cache preparation only; runtime playback and selective chatter replacement require integration.')
+                             missing_dialogue=sorted(set(lines)-seen),treatments=dict(sorted(treatments.items())),scope='Offline cache preparation; no generation or playback occurs in this tool.')
 
 
 def main():
