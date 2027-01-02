@@ -17,9 +17,9 @@
 
 namespace starfox::app {
 namespace {
-unsigned number(std::string_view text,unsigned maximum) {
+unsigned number(std::string_view text,unsigned maximum,unsigned minimum=1) {
     unsigned value{};const auto parsed=std::from_chars(text.data(),text.data()+text.size(),value);
-    if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size() || !value || value>maximum)throw std::invalid_argument("invalid interception numeric option");return value;
+    if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size() || value<minimum || value>maximum)throw std::invalid_argument("invalid interception numeric option");return value;
 }
 std::vector<std::uint8_t> read(const std::filesystem::path& path,std::size_t limit) {
     if(std::filesystem::file_size(path)>limit)throw std::invalid_argument("interception input exceeds size limit");
@@ -47,17 +47,23 @@ struct Surface {
 };
 }
 int run_interception_desktop(int argc,char** argv) try {
-    if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP]");
+    if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP --capture-alpha 0..1000 --no-interpolation --stalls --pause-at-frame N --pause-frames N]");
     const auto assets=std::filesystem::u8path(argv[1]);std::filesystem::path save_path,load_path,capture,scenario_path,checkpoint_path;
-    bool hidden=false,verify=false,require_win=false;unsigned ticks=0,fps=60;
+    bool hidden=false,verify=false,require_win=false,interpolate=true,stalls=false,sample_capture=false;
+    unsigned ticks=0,fps=60,capture_alpha=1000,pause_at=0,pause_frames=0;
     for(int i=2;i<argc;++i) {
         const std::string_view option=argv[i];
         if(option=="--hidden")hidden=true;
         else if(option=="--verify-demo")verify=true;
         else if(option=="--require-win")require_win=true;
+        else if(option=="--no-interpolation")interpolate=false;
+        else if(option=="--stalls")stalls=true;
         else {
             if(++i>=argc)throw std::invalid_argument("missing interception option value");
             if(option=="--ticks")ticks=number(argv[i],100000);
+            else if(option=="--capture-alpha"){capture_alpha=number(argv[i],1000,0);sample_capture=true;}
+            else if(option=="--pause-at-frame")pause_at=number(argv[i],1000000);
+            else if(option=="--pause-frames")pause_frames=number(argv[i],10000);
             else if(option=="--fps") {fps=number(argv[i],480);if(fps<20)throw std::invalid_argument("presentation must be at least 20 FPS");}
             else if(option=="--save")save_path=std::filesystem::u8path(argv[i]);
             else if(option=="--load")load_path=std::filesystem::u8path(argv[i]);
@@ -69,6 +75,8 @@ int run_interception_desktop(int argc,char** argv) try {
     }
     if(verify){hidden=true;if(!ticks){ticks=2000;require_win=true;}}
     if(hidden && !ticks)throw std::invalid_argument("hidden interception run must be finite");
+    if(sample_capture && (!ticks || capture.empty()))throw std::invalid_argument("capture-alpha requires a finite run and capture path");
+    if(bool(pause_at)!=bool(pause_frames) || ((pause_at || stalls) && !ticks))throw std::invalid_argument("pause/stall checks require a finite run and both pause options");
     if((!save_path.empty() && std::filesystem::exists(save_path)) || (!capture.empty() && std::filesystem::exists(capture)))throw std::invalid_argument("choose fresh interception output files");
     const auto bytes=read(assets,64*1024*1024);if(bytes.size()<12)throw std::invalid_argument("truncated asset companion");
     const auto manifest=std::uint32_t(bytes[8])|(std::uint32_t(bytes[9])<<8)|(std::uint32_t(bytes[10])<<16)|(std::uint32_t(bytes[11])<<24);
@@ -103,6 +111,13 @@ int run_interception_desktop(int argc,char** argv) try {
     check(SDL_SetTextureScaleMode(ui.texture,SDL_SCALEMODE_NEAREST));
     int count{};auto* ids=SDL_GetGamepads(&count);for(int i=0;i<count;++i)ui.input.attach(ids[i]);SDL_free(ids);
     timing::FixedStepClock clock;render::Framebuffer frame(448,240),arena_frame(448,192);std::vector<std::uint8_t> rgba;
+    render::ArenaPresentation presentation;
+    const auto observe=[&](bool snap=false) {
+        if(const auto* arena=game.arena())presentation.observe(arena->state().flight,&arena->state(),game.strategy().engaged,snap,&arena->motions());
+        else presentation={};
+    };
+    observe();
+    unsigned blended_frames=0,paused_frames=0;
     bool running=true,paused=!load_path.empty() && !ticks;unsigned frames=0,clears=0;std::uint16_t cursor=0;
     std::array<input::ButtonMask,2> previous_buttons{};auto previous=SDL_GetTicksNS();
     const auto initial_tick=game.strategy().ticks;
@@ -125,9 +140,16 @@ int run_interception_desktop(int argc,char** argv) try {
         if(!running)break;
         const auto sampled=ui.input.sample(keyboard());if(!verify && sampled.pause_pressed)paused=!paused;
         ++frames;auto elapsed=std::chrono::nanoseconds{started-previous};previous=started;
-        if(ticks)elapsed=std::chrono::nanoseconds{std::uint64_t(frames)*1000000000/fps-std::uint64_t(frames-1)*1000000000/fps};
-        if(paused){clock.reset();ui.input.discard_pending_actions();}
-        else for(unsigned n=clock.advance(elapsed).simulation_steps;n>0;--n) {
+        if(ticks) {
+            elapsed=std::chrono::nanoseconds{std::uint64_t(frames)*1000000000/fps-std::uint64_t(frames-1)*1000000000/fps};
+            if(stalls && frames%73==0)elapsed=std::chrono::milliseconds{200};
+        }
+        const bool frozen=paused || (pause_at && frames>=pause_at && frames-pause_at<pause_frames);
+        double render_alpha=1;
+        if(frozen){++paused_frames;clock.reset();ui.input.discard_pending_actions();observe(true);}
+        else {
+            const auto batch=clock.advance(elapsed);render_alpha=batch.interpolation_alpha;
+            for(unsigned n=batch.simulation_steps;n>0;--n) {
             if(game.strategy().won || game.strategy().lost || (ticks && game.strategy().ticks>=ticks))break;
             auto held=ui.input.consume_tick();std::array<simulation::AllRangeControls,2> controls{input::all_range_controls(held[0]),input::all_range_controls(held[1])};
             std::array<bool,2> firing{bool(held[0]&input::b),bool(held[1]&input::b)};
@@ -159,6 +181,7 @@ int run_interception_desktop(int argc,char** argv) try {
             previous_buttons=held;
             const auto engaged_before=game.strategy().engaged;
             const auto result=game.tick(controls,firing,trig);
+            observe();
             if(result) {
                 if(result->outcome==simulation::InterceptionOutcome::cleared) {
                     ++clears;if(verify && (!result->damage[0] || !result->damage[1]))throw std::runtime_error("interception clear lacks two-player contribution");
@@ -166,10 +189,18 @@ int run_interception_desktop(int argc,char** argv) try {
                 std::cout<<"interception_event tick="<<game.strategy().ticks<<" kind="<<unsigned(result->outcome)<<" threat="<<result->threat<<" damage="<<result->damage[0]<<','<<result->damage[1]<<'\n';
             }
             if(result || game.strategy().engaged!=engaged_before || game.strategy().ticks%100==0)autosave();
+            }
         }
         frame.clear(0);
         if(game.arena()) {
-            const auto& arena=*game.arena();scene.draw(arena.state().flight,&arena.state(),trig,arena_frame,paused);
+            const auto& arena=*game.arena();
+            const bool terminal=game.strategy().won || game.strategy().lost;
+            if(terminal)observe(true);
+            if(ticks && game.strategy().ticks>=ticks)render_alpha=capture_alpha/1000.;
+            if(!interpolate || frozen || terminal)render_alpha=1;
+            const auto visual=presentation.sample(render_alpha);
+            if(visual.previous && render_alpha<1 && (visual.blend_pilot[0] || visual.blend_pilot[1]))++blended_frames;
+            scene.draw(arena.state().flight,&arena.state(),trig,arena_frame,frozen,{}, {},&visual);
             std::copy(arena_frame.pixels().begin(),arena_frame.pixels().end(),frame.pixels().begin());
         } else {
             text.draw_ascii("INTERCEPTION - SHARED FLEET",8,6,frame,14,0);
@@ -209,11 +240,11 @@ int run_interception_desktop(int argc,char** argv) try {
             text.draw_ascii("LEFT/RIGHT TARGET  FIRE CONFIRM",8,166,frame,14,0);
         }
         text.draw_ascii("HOME "+std::to_string(game.strategy().home_health)+"  TIME "+std::to_string(game.strategy().ticks/20)+"  TARGET "+std::to_string(game.strategy().selected),8,196,frame,14,0);
-        text.draw_ascii(game.strategy().won?"SECTOR SECURED - ESC TO EXIT":game.strategy().lost?"HOME LOST - ESC TO EXIT":paused?"PAUSED - P/START TO RESUME":"P/START PAUSE  V/F TRANSFORM  ESC EXIT",8,218,frame,14,0);
+        text.draw_ascii(game.strategy().won?"SECTOR SECURED - ESC TO EXIT":game.strategy().lost?"HOME LOST - ESC TO EXIT":frozen?"PAUSED - P/START TO RESUME":"P/START PAUSE  V/F TRANSFORM  ESC EXIT",8,218,frame,14,0);
         render::expand_rgba(frame,rgba);check(SDL_UpdateTexture(ui.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(ui.renderer));check(SDL_RenderTexture(ui.renderer,ui.texture,nullptr,nullptr));check(SDL_RenderPresent(ui.renderer));
         if(ticks && (game.strategy().ticks>=ticks || game.strategy().won || game.strategy().lost))running=false;
-        if(ticks && frames>ticks*fps/20*4+2000)throw std::runtime_error("interception frame budget exceeded");
+        if(ticks && frames>ticks*fps/20*4+2000+pause_frames)throw std::runtime_error("interception frame budget exceeded");
         if(!ticks){const auto spent=SDL_GetTicksNS()-started;const auto budget=1000000000ULL/fps;if(spent<budget)SDL_DelayNS(budget-spent);}
     }
     const auto checkpoint=simulation::encode_interception_save(game.snapshot(),manifest);
@@ -222,6 +253,7 @@ int run_interception_desktop(int argc,char** argv) try {
     if(!capture.empty())render::write_bmp(frame,capture);
     std::uint64_t hash=0;for(unsigned i=0;i<8;++i)hash|=std::uint64_t(checkpoint[checkpoint.size()-8+i])<<(i*8);
     std::cout<<"interception_final ticks="<<game.strategy().ticks<<" won="<<game.strategy().won<<" lost="<<game.strategy().lost<<" home="<<game.strategy().home_health<<" clears="<<clears<<" state="<<std::hex<<hash<<std::dec<<" hidden="<<hidden<<'\n';
+    std::cout<<std::dec<<"interception_presentation blended_frames="<<blended_frames<<" paused_frames="<<paused_frames<<" interpolation="<<interpolate<<'\n';
     return require_win && !game.strategy().won?1:0;
 } catch(const std::exception& error){std::cerr<<"Interception prototype: "<<error.what()<<'\n';return 1;}
 

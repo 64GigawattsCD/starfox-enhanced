@@ -19,9 +19,9 @@ Keyboard P1 uses arrows, C fire, Z boost, X brake and V transform. P2 uses WASD,
 Space fire, left Shift boost, left Ctrl brake and F transform. Enter also confirms
 the map selection. Existing arena gamepad mappings and stable player slots are
 reused. P/Start pauses both clocks; focus loss pauses the visible window. Escape
-exits. The prototype is silent and uses software rendering; GPU geometry,
-interpolated arena presentation, touch controls and physical-controller acceptance
-remain unverified here.
+exits. The prototype is silent and uses software rendering. Arena combat uses
+the shared interpolated presentation; GPU geometry, touch controls and
+physical-controller acceptance remain unverified here.
 
 The fixed demo scenario has three inbound threats and two encounter definitions:
 the default sentry and the two-part shield boss. `--save NEW_FILE` writes the
@@ -37,6 +37,29 @@ Finite test options are `--hidden --ticks N --fps N --capture NEW_BMP`.
 path verifies production combat and clocks, not physical input or human handling.
 `tools/fork-interception-runtime.py` batches map capture, full clears at three
 presentation rates and fresh-process checkpoint continuation.
+
+Combat presentation observes each fixed tick and interpolates independent pilot
+poses, shots, transformation and boss movement using the existing arena renderer.
+Presentation history is never saved or fed back to simulation. Leaving an
+encounter discards its history; encounter entry, pause, restore and terminal home
+loss cannot blend stale poses into the new state. The strategic map itself still
+uses fixed-tick positions. `--no-interpolation` selects current-tick combat poses.
+Finite captures default to the current endpoint; `--capture-alpha 0..1000` samples
+a chosen fraction for renderer checks and requires both a finite run and capture
+path. `--stalls` injects 200 ms frames; `--pause-at-frame N --pause-frames N` adds
+a bounded pause to finite checks. Normal interactive timing remains unchanged.
+
+The full desktop build and targeted arena-view/session suites pass.
+`interception-presentation/receipt.json` records 12 hidden/silent checks: three
+distinct flight capture fractions; midpoint images identical at 30/60/120/240
+FPS; disabled interpolation matching the current endpoint; nine paused frames
+plus stalls preserving the exact image/save; two full boss clears at 30/120 FPS;
+and fresh-process tick-400 continuation. Full-route saves remain byte-identical
+to the earlier mixed-fleet reference (`5c3f9f6948ec2462`, home 70 at tick 600).
+The midpoint image was inspected. Four malformed capture/pause option combinations
+are rejected before asset loading. Reproduce the runtime batch with
+`tools/fork-interception-presentation.py`, supplying the existing executable,
+asset companion, demo scenario, historical final save and a fresh output folder.
 
 `InterceptionSession` now joins the strategy core to the production two-player
 `ArenaCombat` simulation. Its bounded mission table owns terrain, interiors and
