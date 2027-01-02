@@ -1,6 +1,7 @@
 #include "starfox/app/arena_input.hpp"
 #include "starfox/app/arena_touch_ui.hpp"
 #include "starfox/input/all_range_controls.hpp"
+#include "starfox/input/arena_aim.hpp"
 #include "starfox/simulation/arena_combat.hpp"
 #include <cmath>
 #include <iostream>
@@ -84,6 +85,15 @@ int main() try {
     lock_sample=input.sample({});
     check(!input::all_range_controls(lock_sample.buttons[0]).lock && input::all_range_controls(lock_sample.buttons[1]).lock,"lock release changed partner hold");
     second.reset();
+    first.reset();second.reset();
+    first.axis(SDL_GAMEPAD_AXIS_RIGHTX,16000);first.axis(SDL_GAMEPAD_AXIS_RIGHTY,-16000);
+    second.axis(SDL_GAMEPAD_AXIS_RIGHTX,-16000);second.axis(SDL_GAMEPAD_AXIS_RIGHTY,16000);SDL_UpdateGamepads();
+    const auto aiming=input.sample({});
+    check(input::arena_aim(aiming.buttons[0])==std::array<std::int8_t,2>{1,-1} && input::arena_aim(aiming.buttons[1])==std::array<std::int8_t,2>{-1,1},"independent right-stick aim missing");
+    check(!input::all_range_controls(aiming.buttons[0]).yaw && !input::all_range_controls(aiming.buttons[0]).pitch,"turret aim steered hull");
+    first.axis(SDL_GAMEPAD_AXIS_RIGHTX,8000);first.axis(SDL_GAMEPAD_AXIS_RIGHTY,-8000);SDL_UpdateGamepads();
+    check(input::arena_aim(input.sample({}).buttons[0])==std::array<std::int8_t,2>{0,0},"turret dead zone incorrect");
+    first.reset();second.reset();
     first.axis(SDL_GAMEPAD_AXIS_LEFTX,8000);first.axis(SDL_GAMEPAD_AXIS_LEFTY,-8000);
     first.axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,32767);SDL_UpdateGamepads();
     check(input.sample({}).buttons[0]==input::b,"dead zone or trigger fire mapping wrong");

@@ -370,8 +370,22 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
                 static_cast<std::int32_t>(std::int64_t{100*unit}*trig.sin_q15(pitch)/32768),
                 static_cast<std::int32_t>(horizontal*trig.cos_q15(pilot.yaw)/32768)};
             const auto target=locking?state_.locks[p].target:std::uint8_t{};
-            if(target)velocity=aim(pilot.position,*lock_point(state_,target),100);
-            if(spawn({pilot.position,velocity,40,static_cast<std::uint8_t>(p),target})) {
+            auto muzzle=pilot.position;
+            if(mechs_) {
+                const auto& world=mechs_->world();
+                for(unsigned i=0;i<world.sites().size();++i) {
+                    const auto& site=world.sites()[i];
+                    if(site.body.kind!=DockBodyKind::tank || world.ownership().cores[p].body!=site.body.id)continue;
+                    muzzle=world.body_positions()[i];
+                    const auto length=std::int64_t{30*unit}*std::min(site.half_extent[0],site.half_extent[2])/48;
+                    const auto reach=length*trig.cos_q15(pitch)/32768;
+                    muzzle[0]+=static_cast<int>(reach*trig.sin_q15(pilot.yaw)/32768);
+                    muzzle[2]+=static_cast<int>(reach*trig.cos_q15(pilot.yaw)/32768);
+                    muzzle[1]+=static_cast<int>((-8*std::int64_t{unit}+30*std::int64_t{unit}*trig.sin_q15(pitch)/32768)*site.half_extent[1]/32);
+                }
+            }
+            if(target)velocity=aim(muzzle,*lock_point(state_,target),100);
+            if(spawn({muzzle,velocity,40,static_cast<std::uint8_t>(p),target})) {
                 state_.fire_delay[p]=4;++state_.shots_fired[p];
                 if(target)state_.locks[p].charge=0;
             }
@@ -402,7 +416,7 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
             shot.velocity=aim({},shot.velocity,100);
         }
         for(unsigned i=0;i<3;++i) shot.position[i]+=shot.velocity[i];
-        const auto ground=terrain?state_.flight.terrain.shot_contact(from,shot.position):std::nullopt;
+        const auto ground=(terrain || (mechs_ && mechs_->has_tanks()))?state_.flight.terrain.shot_contact(from,shot.position):std::nullopt;
         const auto wall=state_.flight.interior.solids.empty()?std::nullopt:
             state_.flight.interior.sweep(from,shot.position);
         std::optional<ArenaSolidContact> hull;
@@ -415,6 +429,14 @@ void ArenaCombat::tick(const std::array<AllRangeControls,2>& controls,
                 for(unsigned a=0;a<3;++a) {
                     box.minimum[a]=-site.half_extent[a];box.maximum[a]=site.half_extent[a];
                     relative_from[a]=from[a]-prior_bodies[i][a];relative_to[a]=shot.position[a]-world.body_positions()[i][a];
+                }
+                // The barrel is inside the conservative tank envelope. Permit
+                // its owner's outward shot to leave, but still test walls and
+                // other bodies, and later shots approaching from outside.
+                if(site.body.kind==DockBodyKind::tank && shot.owner<2 && world.ownership().cores[shot.owner].body==site.body.id) {
+                    bool inside=true;std::int64_t outward=0;
+                    for(unsigned a=0;a<3;++a){inside&=relative_from[a]>=box.minimum[a]*unit && relative_from[a]<=box.maximum[a]*unit;outward+=std::int64_t{relative_from[a]}*shot.velocity[a];}
+                    if(inside && outward>=0)continue;
                 }
                 // Far-away valid saved shots need not enter the bounded local
                 // query. This also rejects most hulls before the exact sweep.

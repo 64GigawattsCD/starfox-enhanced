@@ -611,9 +611,8 @@ contact sheet. `dockable_ground_combat_tests --export NEW.sfe MANIFEST` exports
 a local mixed occupied checkpoint for `tools/fork-ground-render.py`, which runs
 hidden silent software 60/240 FPS and GPU 60 FPS checks and compares final saves.
 These are renderer/checkpoint checks, not complete tank controls or campaign
-acceptance. Combat still emits the tank shot from the attached core; aligning
-the muzzle with the chassis barrel is an explicit next integration task.
-Typed campaign packs, live turret bindings and mobile deployment
+acceptance. The playable control and muzzle integration below completes the next desktop
+step. Typed campaign packs, touch aim bindings and mobile deployment
 remain pending.
 
 Validation: `tank-scene-build.log` records the successful desktop rebuild;
@@ -627,3 +626,45 @@ No Android build was deployed.
 cases, including interpolation, saved continuation and retry. Its
 `legacy-comparison.json` confirms all 12 final saves match the earlier chassis
 art runtime fixtures exactly; the cleared state remains `216cc1b5b2262241`.
+
+
+### Playable desktop ground-pair controls and barrel shots
+
+`starfox_pc --arena ASSETS.BIN --boss --ground-pair` starts a fresh flat arena
+with a mech for P1 and tank for P2, each with a safe authored entry/capture bay.
+Transform docks/ejects as before. Left stick/D-pad drives and steers the hull;
+right stick aims the tank turret independently (the same 8000 axis dead zone).
+Keyboard movement/fire/boost/brake mappings stay unchanged. Aim uses J/L and
+I/K for P1, keypad 4/6 and 8/2 for P2; opposing directions cancel. The tank HUD
+shows the aim controls. Right-stick axes are sampled held input, not repeat
+edges, so pause and reconnect cannot accumulate turret movement.
+
+Four arena-only low input-mask bits record aim left/right/up/down. Mixed tank
+replays use `ALL_RANGE_BOSS_V1_GROUND_V1`; pure mech replay identities and their
+existing mask interpretation remain unchanged. `fork-mech-runtime.py --ground`
+records both pilots docking, independently steering/aiming, clearing the sentry
+and ejecting. Live physical-controller acceptance remains pending; virtual SDL
+controller tests verify axis routing and dead zones.
+
+Tank shots originate at the articulated barrel tip, using fixed-point trig and
+body-scaled offsets matching the displayed model. The owner's outward shot may
+leave the conservative hull envelope; returning shots, other bodies and walls
+still collide. Tank-containing arenas also collide shots with flat ground, so
+depressed guns cannot fire through it. Pure legacy mech/flight behavior is kept.
+Lock-on uses the same barrel origin. Tests compare emitted muzzle position to
+the articulated mesh, check an intervening wall and returning owner shot, and
+verify depressed shots hit the flat floor. Campaign packs, touch aim controls,
+mobile deployment and production vehicle content remain open.
+
+Validation receipts: `tank-controls-final-tests.log` passes all 37 source suites.
+`tank-controls-input-tests.log` passes virtual-controller aim routing/dead zones
+and the existing hotplug/pause/hybrid checks. `tank-controls-final-desktop-build.log`
+records the successful build. `tank-controls-runtime/receipt.json` passes all 12
+hidden silent desktop cases; both pilots clear at tick 62 with 130/110 damage,
+core health 100/100 and final state `1f8108efa96f3c76`. Software/GPU, cadence,
+pause/stall, save/resume, retry and fixed interpolation capture comparisons
+pass. The fight screenshot was inspected for the turret/body pose and aim HUD.
+
+`tank-controls-legacy/receipt.json` passes all 12 legacy mech desktop cases.
+Its `legacy-comparison.json` verifies every saved result matches the previous
+scene-rendering build byte-for-byte. No Android update is included.

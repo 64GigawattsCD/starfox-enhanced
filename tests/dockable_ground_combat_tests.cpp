@@ -1,5 +1,6 @@
 #include "starfox/simulation/arena_save.hpp"
 #include <cmath>
+#include "starfox/render/dockable_tank_model.hpp"
 #include "starfox/render/arena_presentation.hpp"
 #include <fstream>
 #include <filesystem>
@@ -71,6 +72,19 @@ int main(int argc,char** argv) {
     check(steering.state().flight.pilots[1].yaw==1024);
     bool aimed=false;for(const auto& shot:steering.state().shots)if(shot.life && shot.owner==1 && shot.velocity[0]>0 && shot.velocity[1]<0)aimed=true;
     check(aimed);
+    // Compare the emitted shot origin with the articulated mesh barrel end.
+    const auto mesh=starfox::render::dockable_tank_model(b,2,false,static_cast<std::uint16_t>(c.drive(1).aim_yaw-c.drive(1).hull_yaw),c.drive(1).pitch);
+    const auto gun=mesh.vertices.size()-16;
+    double tip_x=0,tip_y=0,tip_z=0;
+    for(unsigned i=4;i<8;++i){tip_x+=mesh.vertices[gun+i].x/4.;tip_y+=mesh.vertices[gun+i].y/4.;tip_z+=mesh.vertices[gun+i].z/4.;}
+    const double angle=c.drive(1).hull_yaw*(2*std::numbers::pi/65536);
+    const auto body=c.world().body_positions()[1];
+    const std::array<double,3> tip{body[0]+256*(tip_x*std::cos(angle)+tip_z*std::sin(angle)),body[1]+256*tip_y,body[2]+256*(tip_z*std::cos(angle)-tip_x*std::sin(angle))};
+    for(const auto& shot:steering.state().shots)if(shot.life && shot.owner==1){
+        for(unsigned axis=0;axis<3;++axis)check(std::abs(double(shot.position[axis]-shot.velocity[axis])-tip[axis])<2*256);
+        check(shot.position[1]-shot.velocity[1]!=steering.state().flight.pilots[1].position[1]);
+    }
+
     if(argc==4 && std::string_view(argv[1])=="--export") {
         check(!std::filesystem::exists(argv[2]));
         const auto fixture=encode_arena_save(steering.state(),static_cast<std::uint32_t>(std::stoul(argv[3])));
@@ -78,6 +92,33 @@ int main(int argc,char** argv) {
         output.close();check(bool(output));
     }
 
+    // Returning owner shots still hit the hull; only outward departures escape.
+    {
+        ArenaCombat returning;auto state=steering.state();state.shots={};state.boss_delay=20;
+        state.shots[0]={q(48,-32,-1500),q(0,0,100),5,1};returning.restore(state);
+        returning.tick(input,{},trig);check(!returning.state().shots[0].life);
+    }
+    // A nearby wall must stop the barrel shot after it leaves its own envelope.
+    {
+        ArenaInterior wall{{{1,{0,-200,-1320},{100,0,-1310}}}};
+        ArenaCombat blocked{{},wall,std::nullopt,{},false,{a,b},entry};
+        std::array<AllRangeControls,2> controls{};controls[0].transform=controls[1].transform=true;
+        blocked.tick(controls,{},trig,false,{10,20});controls={};controls[0].brake=controls[1].brake=true;
+        blocked.tick(controls,{false,true},trig);
+        check(blocked.state().shots_fired[1]==1);
+        for(const auto& shot:blocked.state().shots)check(!shot.life || shot.owner!=1);
+    }
+    // Ground weapons must hit even flat terrain when depressed below the hull.
+    {
+        ArenaCombat down{{},{},std::nullopt,{},false,{a,b},entry};
+        std::array<AllRangeControls,2> controls{};controls[0].transform=controls[1].transform=true;
+        down.tick(controls,{},trig,false,{10,20});controls={};controls[0].brake=controls[1].brake=true;
+        std::array<ArenaTurretControls,2> depression{};depression[1].elevation=1;
+        for(unsigned n=0;n<11;++n)down.tick(controls,{},trig,false,{},depression);
+        down.tick(controls,{false,true},trig);
+        check(down.state().shots_fired[1]==1);
+        for(const auto& shot:down.state().shots)check(!shot.life || shot.owner!=1);
+    }
     input[1].yaw=0;
     for(unsigned n=0;n<2;++n){
         auto state=steering.state();state.shots={};state.boss_delay=20;

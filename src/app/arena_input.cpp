@@ -1,5 +1,6 @@
 #include "starfox/app/arena_input.hpp"
 #include <stdexcept>
+#include "starfox/input/arena_aim.hpp"
 
 namespace starfox::app {
 namespace {
@@ -8,6 +9,10 @@ input::ButtonMask buttons(SDL_Gamepad* pad) {
     ButtonMask result{};
     const auto horizontal=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTX);
     const auto vertical=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_LEFTY);
+    const auto aim_x=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_RIGHTX);
+    const auto aim_y=SDL_GetGamepadAxis(pad,SDL_GAMEPAD_AXIS_RIGHTY);
+    if(aim_x < -8000)result|=aim_left;if(aim_x > 8000)result|=aim_right;
+    if(aim_y < -8000)result|=aim_up;if(aim_y > 8000)result|=aim_down;
     if(horizontal < -8000 || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_LEFT)) result|=left;
     if(horizontal > 8000 || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) result|=right;
     if(vertical < -8000 || SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_DPAD_UP)) result|=up;

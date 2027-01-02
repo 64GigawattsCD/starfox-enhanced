@@ -198,6 +198,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 if(body)for(const auto& hull:mechs->world().ownership().bodies)if(hull.id==body)status="CHASSIS "+std::to_string(hull.health);
                 text_.draw_ascii(status,4,108,view,14,0);
                 text_.draw_ascii(body?"TRANSFORM: EJECT":"TRANSFORM: DOCK NEAR BAY",4,121,view,14,0);
+                if(std::string_view(label)=="TANK")text_.draw_ascii(p?"AIM: NUMPAD / RIGHT STICK":"AIM: IJKL / RIGHT STICK",4,134,view,14,0);
             }
             if(combat) {
                 if(combat->lock_on) {

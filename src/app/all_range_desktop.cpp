@@ -1,5 +1,6 @@
 #include "starfox/app/all_range_desktop.hpp"
 #include "starfox/app/arena_input.hpp"
+#include "starfox/input/arena_aim.hpp"
 #include "starfox/app/arena_touch_ui.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/assets/shape_decoder.hpp"
@@ -32,7 +33,7 @@ struct Options {
     unsigned touch_players{};
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
-    bool mechs{},hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, shield_sentry{}, sample_capture{};
+    bool ground_pair{},mechs{},hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, shield_sentry{}, sample_capture{};
 };
 unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
     unsigned result{};
@@ -44,7 +45,7 @@ unsigned number(std::string_view value,unsigned minimum,unsigned maximum) {
 Options parse(int argc,char** argv) {
     if (argc<2) throw std::invalid_argument(
         "usage: starfox_pc --arena ASSETS.BIN [--hidden --ticks N] [--replay FILE | --record FILE] "
-        "[--boss --require-clear --lock-on] [--pulse-sentry | --patrol-sentry | --shield-sentry] [--interior-room | --mechs] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
+        "[--boss --require-clear --lock-on] [--pulse-sentry | --patrol-sentry | --shield-sentry] [--interior-room | --mechs | --ground-pair] [--terrain-hills] [--gpu] [--require-respawn 1|2|3] [--lifecycle-captures NEW_DIRECTORY] "
         "[--p1-ship balanced|interceptor|sentinel --p2-ship balanced|interceptor|sentinel] [--retry-on-clear] [--save NEW_FILE] [--load FILE] [--fps 20..480] [--capture FILE.bmp] [--capture-alpha 0..1000] [--stalls] [--pause-at-frame N --pause-frames N]");
     Options options;options.assets=argv[1];
     for (int index=2;index<argc;++index) {
@@ -55,6 +56,7 @@ Options parse(int argc,char** argv) {
         else if (option=="--gpu") options.gpu=true;
         else if (option=="--lock-on") options.lock_on=true;
         else if (option=="--terrain-hills") options.terrain=true;
+        else if (option=="--ground-pair") options.ground_pair=true;
         else if (option=="--mechs") options.mechs=true;
         else if (option=="--interior-room") options.interior_room=true;
         else if (option=="--shield-sentry") options.shield_sentry=true;
@@ -93,6 +95,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("loaded arena sessions cannot record or run automatic retry checks");
     if(options.terrain && !options.load.empty())
         throw std::invalid_argument("terrain-hills starts a fresh arena; terrain saves carry their own grid");
+    if(options.ground_pair && (!options.boss || options.mechs || options.terrain || options.interior_room || !options.load.empty()))
+        throw std::invalid_argument("ground-pair requires a fresh flat boss session");
     if(options.mechs && (!options.boss || options.terrain || options.interior_room || !options.load.empty()))
         throw std::invalid_argument("mechs requires a fresh flat boss session; saves own chassis layout");
     if(options.interior_room && (!options.boss || options.terrain || !options.load.empty()))
@@ -164,6 +168,11 @@ std::array<input::ButtonMask,2> keyboard_buttons() {
     if(keys[SDL_SCANCODE_F]) result[1]|=a;
     if(keys[SDL_SCANCODE_B]) result[0]|=right_shoulder;
     if(keys[SDL_SCANCODE_G]) result[1]|=right_shoulder;
+    const std::array<std::array<SDL_Scancode,4>,2> aiming{{
+        {SDL_SCANCODE_J,SDL_SCANCODE_L,SDL_SCANCODE_I,SDL_SCANCODE_K},
+        {SDL_SCANCODE_KP_4,SDL_SCANCODE_KP_6,SDL_SCANCODE_KP_8,SDL_SCANCODE_KP_2}}};
+    constexpr std::array<ButtonMask,4> aim_masks{aim_left,aim_right,aim_up,aim_down};
+    for(unsigned p=0;p<2;++p)for(unsigned k=0;k<4;++k)if(keys[aiming[p][k]])result[p]|=aim_masks[k];
     return result;
 }
 std::uint64_t state_hash(const simulation::AllRangeState& state,const simulation::ArenaCombatState* combat=nullptr) {
@@ -261,8 +270,15 @@ int run_all_range_desktop(int argc,char** argv) try {
         site.socket_offset={0,-152,0};site.egress_offset={0,-224,0};mech_sites.push_back(site);
         site.body.id=20;site.position[0]=48;mech_sites.push_back(site);
     }
+    std::optional<std::array<simulation::DockPoint,2>> ground_entry;
+    if(options.ground_pair) {
+        simulation::DockSite mech{{10,simulation::DockBodyKind::mech,100}},tank{{20,simulation::DockBodyKind::tank,100}};
+        mech.position={-48,-104,-1400};mech.half_extent={32,104,32};mech.socket_offset={0,-112,0};mech.egress_offset={0,-224,0};mech.capture_half_extent=48;
+        tank.position={48,-32,-1400};tank.half_extent={48,32,48};tank.socket_offset={0,-40,0};tank.egress_offset={0,-128,0};tank.capture_half_extent=48;
+        mech_sites={mech,tank};ground_entry=std::array<simulation::DockPoint,2>{{{-48*256,-256*256,-1400*256},{48*256,-112*256,-1400*256}}};
+    }
     simulation::ArenaCombat combat{terrain,options.interior_room?simulation::training_interior():simulation::ArenaInterior{},
-        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt,options.ships,options.lock_on,mech_sites};
+        options.shield_sentry?std::optional{simulation::shield_sentry_program()}:options.patrol_sentry?std::optional{simulation::patrol_sentry_program()}:options.pulse_sentry?std::optional{simulation::pulse_sentry_program()}:std::nullopt,options.ships,options.lock_on,mech_sites,ground_entry};
     const auto current=[&]() -> const simulation::AllRangeState& {return options.boss?combat.state().flight:flight.state();};
     if(!options.load.empty()) {
         if(std::filesystem::file_size(options.load)>simulation::arena_save_limit)
@@ -282,7 +298,10 @@ int run_all_range_desktop(int argc,char** argv) try {
     if(current().pilots[0].ship!=simulation::ArenaShip::balanced || current().pilots[1].ship!=simulation::ArenaShip::balanced)
         replay_identity+="_SHIPS_V1_"+std::to_string(static_cast<unsigned>(current().pilots[0].ship))+"_"+std::to_string(static_cast<unsigned>(current().pilots[1].ship));
     if(options.boss && combat.state().lock_on)replay_identity+="_LOCK_V1";
-    if(options.boss && combat.state().mechs)replay_identity+="_MECHS_V1";
+    if(options.boss && combat.state().mechs) {
+        const auto& sites=combat.state().mechs->sites;
+        replay_identity+=std::any_of(sites.begin(),sites.end(),[](const auto& site){return site.body.kind==simulation::DockBodyKind::tank;})?"_GROUND_V1":"_MECHS_V1";
+    }
     input::CoopReplay replay;
     if(!options.replay.empty()) {
         replay=input::load_coop_replay(options.replay,replay_identity,manifest);
@@ -398,7 +417,9 @@ int run_all_range_desktop(int argc,char** argv) try {
                 const std::array controls{input::all_range_controls(held[0]),input::all_range_controls(held[1])};
                 if(options.boss) {
                     const auto before=combat.state().health;
-                    combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig,false,combat.dock_targets());
+                    const auto aim0=input::arena_aim(held[0]),aim1=input::arena_aim(held[1]);
+                    combat.tick(controls,{bool(held[0]&input::b),bool(held[1]&input::b)},trig,false,combat.dock_targets(),
+                        {simulation::ArenaTurretControls{aim0[0],aim0[1]},simulation::ArenaTurretControls{aim1[0],aim1[1]}});
                     for(unsigned p=0;p<2;++p) {
                         const bool down=before[p] && !combat.state().health[p];
                         const bool rejoined=!before[p] && combat.state().health[p];

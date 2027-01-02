@@ -11,18 +11,24 @@ import subprocess
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','assets','output'):parser.add_argument('--'+name,type=Path,required=True)
+    parser.add_argument('--ground',action='store_true',help='Use the mixed mech/tank arena and recorded independent turret controls')
     parser.add_argument('--interpolation',action='store_true',help='Also verify moving chassis at bounded sub-tick capture fractions')
     args=parser.parse_args();exe=args.exe.resolve();assets=args.assets.resolve();out=args.output.resolve()
     if not exe.is_file() or not assets.is_file():parser.error('Existing executable and local assets required')
     if out.exists():parser.error('Use a fresh receipt directory')
     out.mkdir(parents=True)
     with assets.open('rb') as source:manifest=struct.unpack_from('<I',source.read(12),8)[0]
-    replay=out/'mechs.inputs';rows=[f'SFE_COOP_INPUT_V1 ALL_RANGE_BOSS_V1_MECHS_V1 {manifest}']
+    replay=out/'mechs.inputs';rows=[f'SFE_COOP_INPUT_V1 ALL_RANGE_BOSS_V1_{"GROUND" if args.ground else "MECHS"}_V1 {manifest}']
     for tick in range(120):
         masks=[]
         for p in range(2):
             mask=128 if tick==0 else 16384|32768
             if p==0 and 10<=tick<20:mask=2048|32768
+            if args.ground and p==1:
+                if 1<=tick<=4:mask=16384|4  # brake + aim up, independent of hull throttle
+                if 10<=tick<20:mask|=256    # turn hull while gun remains on boss
+                if 65<=tick<70:mask|=1
+                if 70<=tick<75:mask|=2
             if tick==80+p*10:mask=128
             if tick>80+p*10:mask=16384
             masks.append(mask)
@@ -34,7 +40,7 @@ def main():
     def run(name,ticks=120,fps=60,gpu=False,load=None,extra=()):
         cmd=[str(exe),'--arena',str(assets),'--hidden','--boss','--ticks',str(ticks),'--fps',str(fps),'--replay',str(replay),
              '--capture',str(out/(name+'.bmp')),'--save',str(out/(name+'.sfe'))]
-        cmd+=['--load',str(load)] if load else ['--mechs']
+        cmd+=['--load',str(load)] if load else ['--ground-pair' if args.ground else '--mechs']
         if gpu:cmd+=['--gpu']
         if ticks==120:cmd+=['--require-clear']
         cmd+=list(extra)
@@ -53,7 +59,7 @@ def main():
         expected=(10,20) if ticks<=80 else (0,20) if ticks<=90 else (0,0)
         if tuple(vehicles[:2])!=expected:raise RuntimeError('Unexpected dock/eject occupancy')
         if vehicles[5]<=-1400*256 or vehicles[9]!=-1400*256:raise RuntimeError('Independent chassis movement missing')
-        if struct.unpack_from('<H',(out/(name+'.sfe')).read_bytes(),8)[0]!=10:raise RuntimeError('Mech save envelope missing')
+        if struct.unpack_from('<H',(out/(name+'.sfe')).read_bytes(),8)[0]!=(11 if args.ground else 10):raise RuntimeError('Ground save envelope missing')
         item=dict(case=name,ticks=ticks,fps=fps,gpu=gpu,state=state[1],boss=values,mechs=vehicles)
         results.append(item);print(json.dumps(item),flush=True)
     def equal(a,b):
@@ -77,7 +83,7 @@ def main():
                 raise RuntimeError('Interpolation changed authoritative combat save')
             if (out/'motion-start.bmp').read_bytes()==(out/'motion-end.bmp').read_bytes():
                 raise RuntimeError('Moving chassis capture endpoints are identical')
-        receipt=dict(passed=True,results=results,scope='Existing desktop arena: two docked pilots clear the sentry, one chassis moves, both eject independently and leave bodies; cadence/stall/pause, GPU, saved continuation and retry match. Production assets, mobile and human handling remain open; optional interpolation cases compare sub-tick views without changing saves.')
+        receipt=dict(passed=True,results=results,scope=('Mixed mech/tank controls and barrel weapons. ' if args.ground else '')+'Existing desktop arena: two docked pilots clear the sentry, one chassis moves, both eject independently and leave bodies; cadence/stall/pause, GPU, saved continuation and retry match. Production assets, mobile and human handling remain open; optional interpolation cases compare sub-tick views without changing saves.')
     except Exception as error:receipt=dict(passed=False,results=results,error=str(error))
     (out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(receipt,indent=2));return 0 if receipt['passed'] else 1
