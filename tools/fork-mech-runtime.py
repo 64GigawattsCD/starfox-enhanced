@@ -11,6 +11,7 @@ import subprocess
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('exe','assets','output'):parser.add_argument('--'+name,type=Path,required=True)
+    parser.add_argument('--interpolation',action='store_true',help='Also verify moving chassis at bounded sub-tick capture fractions')
     args=parser.parse_args();exe=args.exe.resolve();assets=args.assets.resolve();out=args.output.resolve()
     if not exe.is_file() or not assets.is_file():parser.error('Existing executable and local assets required')
     if out.exists():parser.error('Use a fresh receipt directory')
@@ -65,7 +66,18 @@ def main():
         run('fight',ticks=30);run('mixed',ticks=85)
         run('resumed',fps=240,load=out/'fight.sfe',extra=('--stalls',));equal('software-60','resumed')
         run('retry',extra=('--retry-on-clear',));equal('software-60','retry')
-        receipt=dict(passed=True,results=results,scope='Existing desktop arena: two docked pilots clear the sentry, one chassis moves, both eject independently and leave bodies; cadence/stall/pause, GPU, saved continuation and retry match. Production assets, interpolation, campaign authoring, mobile and human handling remain open.')
+        if args.interpolation:
+            for name,alpha in (('motion-start',0),('motion-half',500),('motion-end',1000)):
+                run(name,ticks=15,extra=('--capture-alpha',str(alpha)))
+            run('motion-half-fast',ticks=15,fps=240,extra=('--capture-alpha','500','--stalls'))
+            run('motion-half-gpu',ticks=15,gpu=True,extra=('--capture-alpha','500'))
+            equal('motion-half','motion-half-fast');equal('motion-half','motion-half-gpu')
+            save=(out/'motion-half.sfe').read_bytes()
+            if any((out/(name+'.sfe')).read_bytes()!=save for name in ('motion-start','motion-end')):
+                raise RuntimeError('Interpolation changed authoritative combat save')
+            if (out/'motion-start.bmp').read_bytes()==(out/'motion-end.bmp').read_bytes():
+                raise RuntimeError('Moving chassis capture endpoints are identical')
+        receipt=dict(passed=True,results=results,scope='Existing desktop arena: two docked pilots clear the sentry, one chassis moves, both eject independently and leave bodies; cadence/stall/pause, GPU, saved continuation and retry match. Production assets, mobile and human handling remain open; optional interpolation cases compare sub-tick views without changing saves.')
     except Exception as error:receipt=dict(passed=False,results=results,error=str(error))
     (out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
     print(json.dumps(receipt,indent=2));return 0 if receipt['passed'] else 1

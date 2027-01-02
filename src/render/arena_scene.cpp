@@ -62,9 +62,8 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             const auto& saved=*combat->mechs;
             mechs.emplace(simulation::DockableWorld(saved.sites,flight.interior,saved.spawn),flight.terrain);mechs->load_state(saved.controller);
         }
-        // Dock/eject transitions must never blend the Arwing through its hull.
-        // Until chassis-aware interpolation lands, this opt-in view snaps poses.
-        const auto& poses=visual && !mechs?visual->flight:flight;
+        // Presentation samples keep attached cores and chassis in the same pose.
+        const auto& poses=visual?visual->flight:flight;
         std::vector<assets::Shape> chassis;
         if(mechs)chassis.reserve(mechs->world().sites().size());
         const auto* render_combat=visual && visual->combat?&*visual->combat:combat;
@@ -126,6 +125,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                 unsigned occupant=0;for(unsigned p=0;p<2;++p)if(world.ownership().cores[p].body==world.sites()[i].body.id)occupant=p+1;
                 chassis.push_back(mech_chassis(world.sites()[i],occupant,!world.ownership().bodies[i].health));
                 simulation::AllRangePilot pose;pose.position=world.body_positions()[i];pose.yaw=mechs->drives()[i].yaw;
+                if(visual)for(const auto& body:visual->mechs)if(body.id==world.sites()[i].body.id){pose.position=body.position;pose.yaw=body.yaw;}
                 actors.push_back(all_range_pilot_instance(chassis.back(),2000+i,pose));
             }
         }
@@ -170,6 +170,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
                     // Frame the tall chassis as well as its attached core;
                     // weapon elevation must not pitch a ground camera into soil.
                     camera.position=mechs->world().body_positions()[i];camera.pitch=0;
+                    if(visual)for(const auto& pose:visual->mechs)if(pose.id==body)camera.position=pose.position;
                     auto shoulder=camera.position;const int side=p?90:-90;
                     shoulder[0]+=static_cast<int>((std::int64_t{side*256}*trig.cos_q15(camera.yaw)-std::int64_t{200*256}*trig.sin_q15(camera.yaw))/32768);
                     shoulder[2]-=static_cast<int>((std::int64_t{side*256}*trig.sin_q15(camera.yaw)+std::int64_t{200*256}*trig.cos_q15(camera.yaw))/32768);

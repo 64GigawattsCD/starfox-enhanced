@@ -315,8 +315,9 @@ existing sentry, eject, and retain separate hull/core damage in version-10 arena
 saves. All 33 source-only suites pass. This advances G04; prototype authored campaign/editor integration now passes
 through SFECPK17 with identical software/GPU-window route traces (tick 705,
 state `5b7ff9ef34e36ca7`). Production campaign content, tank/submarine handling,
-production models, smooth presentation and
-Aquas/Zoness dual routes remain open. See [the integration contract](DOCKABLE-VEHICLES-DESIGN.md#existing-arena-combat-and-desktop-integration).
+production models and Aquas/Zoness dual routes remain open. Shared mech
+presentation now smooths stable chassis/core poses with collision checks; 12
+hidden desktop cases preserve gameplay and match mid-tick software/GPU views. See [the integration contract](DOCKABLE-VEHICLES-DESIGN.md#existing-arena-combat-and-desktop-integration).
 
 ## GitHub goal issues
 

@@ -1617,3 +1617,30 @@ This closes the prototype campaign/editor connection, not production SF2 rail
 content. Chassis art/interpolation, tank/submarine drivers, Aquas/Zoness routes,
 human handling and mobile integration remain open. Installed Android v25 accepts
 packs only through SFECPK14; this pack has not been deployed to phone or TV.
+
+
+## Smooth dockable mech presentation
+
+The shared arena presentation now interpolates stable chassis poses, heading and
+attached Arwing sockets together. Cameras follow those displayed poses. Docking,
+ejection, changed occupancy/layout, scene changes and missed ticks discard the
+affected history. Terrain contact is retained; conservative swept envelopes and
+static-geometry checks prevent smoothing through other bodies or scenery. Close
+or obstructed motions may still snap. Free flight regains normal interpolation
+when it clears the chassis. Gameplay controllers, saves and source timing are
+unchanged; production art and dynamic-body camera avoidance remain open.
+
+`mech-presentation-tests.log` passes all 33 suites, including 500 sub-frame
+samples of two moving mechs and mixed flight with no core/hull or hull/hull
+overlap. `mech-presentation-final-tests.log` adds the removed-layout history
+regression. The final desktop build is `mech-presentation-final-runtime-build.log`.
+`mech-presentation-runtime/receipt.json` passes 12 hidden, silent runs, including
+60/120/240 FPS, pause/stall, saved continuation, retry, software/GPU geometry and
+explicit start/mid/end interpolation fractions. The midpoint images match across
+60/240 FPS and GPU, while all fraction saves remain identical. Final state stays
+`216cc1b5b2262241`; `legacy-comparison.json` proves the previous final save/image
+bytes are unchanged. Moving and mixed-mode captures were inspected.
+`mech-presentation-campaign/receipt.json` also selects the authored pack through
+the library and completes the rail-to-mech route with all eight previous gameplay
+checkpoints unchanged (tick 705, state `5b7ff9ef34e36ca7`). No phone/TV deployment
+or human handling acceptance is claimed.

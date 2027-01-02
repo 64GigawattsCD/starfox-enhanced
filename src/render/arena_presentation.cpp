@@ -35,6 +35,80 @@ std::optional<std::array<std::int32_t,3>> path_position(
     }
     return std::nullopt;
 }
+simulation::DockableMechs mech_controller(const simulation::ArenaCombatState& state) {
+    const auto& saved=*state.mechs;
+    simulation::DockableMechs result{simulation::DockableWorld(saved.sites,state.flight.interior,saved.spawn),state.flight.terrain};
+    result.load_state(saved.controller);return result;
+}
+// Conservative swept envelopes include both endpoint poses, even if a neighbour
+// snaps this frame. Rejecting a blend is preferable to drawing through a hull.
+bool envelopes_overlap(simulation::DockPoint a,simulation::DockPoint b,simulation::DockPoint extent,
+    simulation::DockPoint c,simulation::DockPoint d,simulation::DockPoint other) {
+    for(unsigned axis=0;axis<3;++axis)
+        if(std::max(a[axis],b[axis])+extent[axis]<=std::min(c[axis],d[axis])-other[axis]
+            || std::max(c[axis],d[axis])+other[axis]<=std::min(a[axis],b[axis])-extent[axis])return false;
+    return true;
+}
+simulation::DockPoint q8(simulation::DockPoint value) {for(auto& axis:value)axis*=256;return value;}
+void sample_mechs(ArenaVisualState& result,const simulation::ArenaCombatState& now,
+                  const simulation::ArenaCombatState* before) {
+    const auto current=mech_controller(now);const auto& world=current.world();
+    const bool compatible=before && before->mechs && before->mechs->sites==now.mechs->sites
+        && before->mechs->spawn==now.mechs->spawn;
+    const auto previous=compatible?std::optional{mech_controller(*before)}:std::nullopt;
+    const auto blend=[&](int a,int b){return static_cast<int>(std::lround(a+(double(b)-a)*result.alpha));};
+    auto yaw=[&](std::uint16_t a,std::uint16_t b){int turn=static_cast<std::uint16_t>(b-a);if(turn>=32768)turn-=65536;
+        return static_cast<std::uint16_t>(a+std::lround(turn*result.alpha));};
+    for(unsigned i=0;i<world.sites().size();++i) {
+        const auto& site=world.sites()[i];const auto to=world.body_positions()[i];
+        ArenaMechPose pose{site.body.id,to,current.drives()[i].yaw};
+        if(previous && result.alpha<1) {
+            const auto& old=previous->world();const auto from=old.body_positions()[i];
+            bool safe=bool(old.ownership().bodies[i].health)==bool(world.ownership().bodies[i].health);
+            for(unsigned p=0;p<2;++p)safe&=(old.ownership().cores[p].body==site.body.id)==(world.ownership().cores[p].body==site.body.id);
+            auto point=to;for(unsigned a=0;a<3;++a){safe&=std::abs(to[a]-from[a])<=64*256;point[a]=blend(from[a],to[a]);}
+            point[1]=now.flight.terrain.surface_y(point[0],point[2])-site.half_extent[1]*256;
+            const auto extent=q8(site.half_extent);
+            safe&=!now.flight.interior.sweep(from,point,extent,simulation::ArenaContactMode::enter)
+                && !now.flight.interior.sweep(point,to,extent,simulation::ArenaContactMode::enter);
+            for(unsigned j=0;j<world.sites().size();++j)if(j!=i)
+                safe&=!envelopes_overlap(from,point,extent,old.body_positions()[j],world.body_positions()[j],q8(world.sites()[j].half_extent));
+            for(unsigned p=0;p<2;++p)if(world.ownership().cores[p].body!=site.body.id && now.flight.pilots[p].active)
+                safe&=!envelopes_overlap(from,point,extent,old.cores()[p],world.cores()[p],{24*256,24*256,24*256});
+            for(unsigned p=0;p<2;++p)if(world.ownership().cores[p].body==site.body.id) {
+                auto core=point;for(unsigned a=0;a<3;++a)core[a]+=site.socket_offset[a]*256;
+                const simulation::DockPoint core_extent{24*256,24*256,24*256};
+                safe&=!now.flight.interior.sweep(old.cores()[p],core,core_extent,simulation::ArenaContactMode::enter)
+                    && !now.flight.interior.sweep(core,world.cores()[p],core_extent,simulation::ArenaContactMode::enter);
+                for(unsigned j=0;j<world.sites().size();++j)if(j!=i)
+                    safe&=!envelopes_overlap(old.cores()[p],core,core_extent,old.body_positions()[j],world.body_positions()[j],q8(world.sites()[j].half_extent));
+            }
+            if(safe){pose.position=point;pose.yaw=yaw(previous->drives()[i].yaw,pose.yaw);pose.blended=true;}
+        }
+        result.mechs.push_back(pose);
+    }
+    for(unsigned p=0;p<2;++p) {
+        const auto body=world.ownership().cores[p].body;
+        const bool stable=previous && previous->world().ownership().cores[p].body==body
+            && before->flight.pilots[p].active && now.flight.pilots[p].active;
+        auto& pose=result.flight.pilots[p];
+        if(!stable){pose=now.flight.pilots[p];result.blend_pilot[p]=false;continue;}
+        if(body) {
+            for(unsigned i=0;i<world.sites().size();++i)if(world.sites()[i].body.id==body) {
+                pose=now.flight.pilots[p];result.blend_pilot[p]=result.mechs[i].blended;
+                if(!result.mechs[i].blended)continue;
+                for(unsigned a=0;a<3;++a)pose.position[a]=result.mechs[i].position[a]+world.sites()[i].socket_offset[a]*256;
+                pose.yaw=result.mechs[i].yaw;pose.pitch=static_cast<std::int16_t>(blend(before->flight.pilots[p].pitch,pose.pitch));
+            }
+        } else {
+            bool safe=result.blend_pilot[p];
+            for(unsigned i=0;i<world.sites().size();++i)
+                safe&=!envelopes_overlap(before->flight.pilots[p].position,now.flight.pilots[p].position,{24*256,24*256,24*256},
+                    previous->world().body_positions()[i],world.body_positions()[i],q8(world.sites()[i].half_extent));
+            if(!safe){pose=now.flight.pilots[p];result.blend_pilot[p]=false;}
+        }
+    }
+}
 bool continuous_vehicle_change(const simulation::AllRangePilot& a,
     const simulation::AllRangePilot& b,const simulation::ArenaTerrain& terrain) {
     using V=simulation::ArenaVehicle;
@@ -64,7 +138,9 @@ void ArenaPresentation::observe(const simulation::AllRangeState& flight,
     const auto held_turn=snap && unchanged?walker_turn_:std::array<int,2>{};
     const bool adjacent=!snap && current_ && scene==scene_ && flight.ticks>current_->ticks
         && flight.ticks-current_->ticks==1 && flight.terrain==current_->terrain && flight.interior==current_->interior && bool(next)==bool(combat_)
-        && (!next || (next->boss_program==combat_->boss_program && next->lock_on==combat_->lock_on));
+        && (!next || (next->boss_program==combat_->boss_program && next->lock_on==combat_->lock_on
+            && bool(next->mechs)==bool(combat_->mechs)
+            && (!next->mechs || (next->mechs->sites==combat_->mechs->sites && next->mechs->spawn==combat_->mechs->spawn))));
     previous_=adjacent?current_:std::nullopt;
     previous_combat_=adjacent?combat_:std::nullopt;
     previous_walker_turn_=adjacent?walker_turn_:std::array<int,2>{};
@@ -100,7 +176,10 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
     result.alpha=std::clamp(alpha,0.,1.);
     if(combat_)result.boss_position=simulation::arena_boss_position(current_->terrain,combat_->boss_program,current_->ticks);
     result.walker_turn=walker_turn_;result.previous_walker_turn=previous_walker_turn_;
-    if(!previous_ || result.alpha==1)return result;
+    if(!previous_ || result.alpha==1) {
+        if(combat_ && combat_->mechs)sample_mechs(result,*combat_,nullptr);
+        return result;
+    }
     result.previous=previous_;
     const auto blend=[&](std::int32_t a,std::int32_t b) {
         return static_cast<std::int32_t>(std::lround(a+(double(b)-a)*result.alpha));
@@ -132,6 +211,7 @@ ArenaVisualState ArenaPresentation::sample(double alpha) const {
         if(a.vehicle==simulation::ArenaVehicle::walker && b.vehicle==simulation::ArenaVehicle::walker)pose.position[1]=floor;
         else if(!result.flight.terrain.flat())pose.position[1]=std::min(pose.position[1],floor);
     }
+    if(combat_ && combat_->mechs)sample_mechs(result,*combat_,previous_combat_?&*previous_combat_:nullptr);
     if(result.combat) {
         result.combat->flight=result.flight;
         for(unsigned i=0;i<result.combat->shots.size();++i) {

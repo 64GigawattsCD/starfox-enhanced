@@ -306,7 +306,76 @@ void interior_path_checks(const simulation::TrigTables& trig) {
     }
 }
 
+void mech_presentation_checks(const simulation::TrigTables& trig) {
+    using namespace simulation;
+    DockSite a{{10,DockBodyKind::mech,100}},b;
+    a.position={-48,-104,-1400};a.half_extent={32,104,32};a.socket_offset={0,-152,0};a.egress_offset={0,-224,0};
+    b=a;b.body.id=20;b.position[0]=48;
+    ArenaCombat game{{},{},std::nullopt,{},false,{a,b}};
+    render::ArenaPresentation view;view.observe(game.state().flight,&game.state());
+    std::array<AllRangeControls,2> input{};input[0].transform=input[1].transform=true;
+    game.tick(input,{},trig,false,{10,20});view.observe(game.state().flight,&game.state());
+    auto sample=view.sample(.5);
+    require(!sample.blend_pilot[0] && !sample.blend_pilot[1],"docking blended through socket hull");
+    input={};input[0].yaw=1;input[0].pitch=-1;input[0].boost=true;input[1].brake=true;
+    const auto before=game.state();game.tick(input,{},trig);const auto after=game.state();
+    view.observe(after.flight,&after);
+    sample=view.sample(.5);
+    require(sample.mechs.size()==2 && sample.mechs[0].blended && sample.blend_pilot[0],"moving chassis did not interpolate");
+    require(sample.flight.pilots[0].position!=after.flight.pilots[0].position
+        && sample.flight.pilots[0].position!=before.flight.pilots[0].position,"chassis midpoint snapped");
+    for(unsigned p=0;p<2;++p)for(unsigned axis=0;axis<3;++axis)
+        require(sample.flight.pilots[p].position[axis]==sample.mechs[p].position[axis]+a.socket_offset[axis]*256,"visible core separated from chassis socket");
+    require(sample.mechs[1].position==view.sample(1).mechs[1].position,"parked partner moved");
+    require(sample.flight.pilots[0].yaw==sample.mechs[0].yaw,"core/chassis headings diverged");
+    require(game.state()==after,"presentation mutated simulation");
+    render::ArenaPresentation changed_layout;changed_layout.observe(before.flight,&before);
+    auto legacy=after;legacy.mechs.reset();changed_layout.observe(legacy.flight,&legacy);
+    require(changed_layout.sample(.5).flight==legacy.flight && !changed_layout.sample(.5).blend_pilot[0],"removed chassis kept stale pose history");
+    view.observe(after.flight,&after);require(view.sample(.5).flight==sample.flight,"repeated frame discarded mech history");
+    view.observe(after.flight,&after,0,true);require(view.sample(0).flight==after.flight,"pause blended chassis backwards");
+    input={};input[0].transform=true;input[1].brake=true;
+    game.tick(input,{},trig);view.observe(game.state().flight,&game.state());sample=view.sample(.5);
+    require(!sample.blend_pilot[0] && sample.flight.pilots[0]==game.state().flight.pilots[0],"ejected core crossed its hull");
+    require(sample.blend_pilot[1],"ejection interrupted independent partner interpolation");
+    require(!sample.mechs[0].blended && sample.mechs[1].blended,"ejection snapped wrong chassis");
+    input={};input[1].brake=true;game.tick(input,{},trig);view.observe(game.state().flight,&game.state());
+    require(view.sample(.5).blend_pilot[0],"free Arwing did not regain interpolation after ejection");
+    view.observe(game.state().flight,&game.state(),1);require(!view.sample(.5).blend_pilot[0],"scene change kept stale mech history");
+    // Exercise both moving bodies and mixed flight at sub-tick fractions. A
+    // presentation sample must never penetrate the independently drawn hulls.
+    ArenaCombat moving{{},{},std::nullopt,{},false,{a,b}};
+    render::ArenaPresentation mixed;input={};input[0].transform=input[1].transform=true;
+    moving.tick(input,{},trig,false,{10,20});mixed.observe(moving.state().flight,&moving.state());
+    unsigned blended{};
+    for(unsigned tick=0;tick<100;++tick) {
+        input={};input[0].pitch=input[1].pitch=-1;input[0].yaw=1;input[1].yaw=-1;
+        if(tick==35)input[0].transform=true;
+        if(tick==60)input[1].transform=true;
+        moving.tick(input,{},trig);mixed.observe(moving.state().flight,&moving.state());
+        const auto authoritative=moving.state();
+        for(const double fraction:{0.,.125,.5,.875,1.}) {
+            const auto v=mixed.sample(fraction);
+            for(unsigned i=0;i<2;++i) {
+                blended+=v.mechs[i].blended;
+                require(v.mechs[i].position[1]==-104*256,"chassis floated off terrain");
+                const ArenaInterior box{{{1,{-32,-104,-32},{32,104,32}}}};
+                auto other=v.mechs[1-i].position;
+                for(unsigned axis=0;axis<3;++axis)other[axis]-=v.mechs[i].position[axis];
+                require(!box.sweep(other,other,{32*256,104*256,32*256},ArenaContactMode::enter),"interpolated chassis overlapped partner");
+                for(unsigned pilot=0;pilot<2;++pilot)if(v.flight.pilots[pilot].active) {
+                    auto core=v.flight.pilots[pilot].position;
+                    for(unsigned axis=0;axis<3;++axis)core[axis]-=v.mechs[i].position[axis];
+                    require(!box.sweep(core,core,{24*256,24*256,24*256},ArenaContactMode::enter),"interpolated core entered chassis hull");
+                }
+            }
+        }
+        require(moving.state()==authoritative,"sub-frame sampling changed combat");
+    }
+    require(blended>100,"mech presentation silently disabled smoothing");
+}
 void presentation_checks(const simulation::TrigTables& trig) {
+    mech_presentation_checks(trig);
     {
         simulation::ArenaCombat moving({}, {},simulation::patrol_sentry_program());
         render::ArenaPresentation view;view.observe(moving.state().flight,&moving.state());

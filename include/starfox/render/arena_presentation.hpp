@@ -2,12 +2,19 @@
 #include "starfox/simulation/arena_combat.hpp"
 #include <optional>
 namespace starfox::render {
+struct ArenaMechPose {
+    std::uint32_t id{};
+    simulation::DockPoint position{};
+    std::uint16_t yaw{};
+    bool blended{};
+};
 struct ArenaVisualState {
     simulation::AllRangeState flight;
     std::optional<simulation::ArenaCombatState> combat;
     std::optional<simulation::AllRangeState> previous;
     std::array<bool,2> blend_pilot{};
     double alpha{1};
+    std::vector<ArenaMechPose> mechs;
     std::optional<std::array<std::int32_t,3>> boss_position;
     std::array<int,2> walker_turn{},previous_walker_turn{};
 };
