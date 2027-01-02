@@ -85,10 +85,27 @@ These receipts establish software startup and deterministic automated co-op,
 not physical-controller play, full native campaign routes, sustained performance
 or GPU/lighting acceptance. The TV GPU path remains unvalidated.
 
-The user approved a temporary 3 GiB scratch cap for Android builds, with at least
+The user approved a temporary 3.5 GiB scratch cap for current Android builds, with at least
 20 GiB free on C:. The repository's usual scratch limit remains 1 GiB after this
 deployment work. Regenerable desktop DXR headers and completed mobile embedding
 sources/intermediates were pruned to bring retained scratch under the temporary cap.
+
+## Phone build 23
+
+The ARM64 phone update is installed in place with settings preserved. It includes
+the current campaign/strategy implementation and opt-in owned touch panels.
+The full Gradle build passed; package inspection found all 38 expected backdrops
+and three current feature markers. Every ELF load segment and APK ZIP alignment
+passes the 16 KiB checks. APK SHA-256:
+`f3422c51b43f0fa9859956e97970d8bd37fe557e4ac04801fd8e20a04171599b`.
+
+Local receipts are `android/phone-build-23.log`, `phone-package-23.log`,
+`phone-before-23.json` and `phone-install-23.json`. The pre/post settings checksum
+is identical. The app was not foregrounded before the update and was not launched
+afterward: phone runtime checks remain deferred at the user's request. The retained
+artifact is `android/StarFoxEnhanced-phone-arm64-v23.apk`; the earlier phone APK
+is also retained. This does not update the TV or establish new device gameplay
+acceptance.
 
 Debug APKs optionally read `files/starfox-validation.json` inside their private
 sandbox. It contains `arguments` (an array of native command-line arguments)
