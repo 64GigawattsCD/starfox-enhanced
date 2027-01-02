@@ -170,6 +170,14 @@ int main() try {
     input.close();second.reset();app::ArenaInput hybrid;hybrid.reserve_touch_players(1);
     check(hybrid.attach(second.id) && !hybrid.device(0) && hybrid.device(1)==second.id,"controller stole touch-owned P1");
     input::ArenaTouch touch{1};
+    // Lifecycle actions must be fresh presses, including taps between host polls.
+    touch.down(1,90,410,200);touch.up(1,90);
+    check(hybrid.sample(app::merge_arena_touch(touch,{})).pause_pressed,"short touch Start lost");
+    check(!hybrid.sample(app::merge_arena_touch(touch,{})).pause_pressed,"released Start repeated");
+    touch.down(1,91,410,200);
+    check(hybrid.sample(app::merge_arena_touch(touch,{})).pause_pressed,"fresh Start did not rearm");
+    for(unsigned i=0;i<8;++i)check(!hybrid.sample(app::merge_arena_touch(touch,{})).pause_pressed,"held Start repeated lifecycle action");
+    touch.up(1,91);static_cast<void>(hybrid.sample(app::merge_arena_touch(touch,{})));
     const auto finger=[&](SDL_EventType type,SDL_FingerID id,float x,float y) {
         SDL_Event event{};event.type=type;event.tfinger.touchID=1;event.tfinger.fingerID=id;event.tfinger.x=x;event.tfinger.y=y;
         app::arena_touch_event(touch,event);

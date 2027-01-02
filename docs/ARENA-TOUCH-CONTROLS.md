@@ -15,6 +15,11 @@ On the strategic map, only target selection, GO, owned reserve SWAP (when a crew
 is configured) and pause are shown. MODE transforms in combat; SWAP uses the
 existing owned-wingman input and contact-transition latch on the map.
 
+Pause changes to RESUME while paused. Live arena clear/defeat shows only RETRY;
+strategic victory/defeat shows only EXIT. A fresh Start press from either touch
+panel or controller exits a completed live strategic session through the normal
+save-on-exit path. Finite verification runs retain their requested tick limit.
+
 Each finger captures its pilot and control when pressed. Dragging across the
 split cannot acquire the partner's control. Movement permits diagonals; sliding
 outside a captured button releases it. Ten simultaneous fingers are supported,
@@ -58,3 +63,12 @@ compatibility only. The later full phone build and package checks passed under
 the increased scratch allowance (`android/phone-build-23.log` and
 `android/phone-package-23.log`); installation is recorded separately in
 `android/phone-install-23.json`. The app was not launched for these checks.
+
+The subsequent lifecycle-label change passes the full desktop build and targeted
+SDL input checks (`touch-lifecycle-build.log`, `touch-lifecycle-input-tests.log`).
+Short Start taps survive host polling, held presses do not repeat and a release
+rearms the action. All five `touch-lifecycle-runtime/receipt.json` checkpoints
+remain byte-identical to the references above. The strategic victory capture
+was inspected with only the two EXIT buttons visible. This does not establish
+an end-to-end physical touch exit/retry test. Installed Android build 23 predates
+this lifecycle-label change.

@@ -36,11 +36,13 @@ inline void arena_touch_event(input::ArenaTouch& touch,const SDL_Event& event,SD
 inline std::array<input::ButtonMask,2> merge_arena_touch(input::ArenaTouch& touch,std::array<input::ButtonMask,2> buttons) {
     const auto sampled=touch.sample();for(unsigned p=0;p<2;++p)buttons[p]|=sampled[p];return buttons;
 }
-inline void draw_arena_touch(const input::ArenaTouch& touch,const render::ScaledTextRenderer& text,render::Framebuffer& frame,int content_height,bool strategic=false,bool crew=true) {
+enum class ArenaTouchAction {pause,resume,retry,exit};
+inline void draw_arena_touch(const input::ArenaTouch& touch,const render::ScaledTextRenderer& text,render::Framebuffer& frame,int content_height,bool strategic=false,bool crew=true,ArenaTouchAction action=ArenaTouchAction::pause) {
     const auto held=touch.held();const int width=frame.width(),height=int(frame.height())-content_height;
     if(!touch.players())return;
     for(int x=0;x<width;++x)frame.set(x,content_height,14);
     for(unsigned p=0;p<2;++p)if(touch.players()&(1U<<p))for(unsigned index=0;index<input::arena_touch_regions.size();++index) {
+        if((action==ArenaTouchAction::retry || action==ArenaTouchAction::exit) && index!=6)continue;
         if(strategic && (index==1 || index==2 || index==4 || (index==5 && !crew)))continue;
         const auto& region=input::arena_touch_regions[index];
         const int left=(int(p)*1000+region.left)*width/2000,right=(int(p)*1000+region.right)*width/2000;
@@ -54,7 +56,8 @@ inline void draw_arena_touch(const input::ArenaTouch& touch,const render::Scaled
             text.draw_ascii("R",right-w/2-3,top+h+h/2-4,frame,ink,0);
             if(!strategic){text.draw_ascii("U",left+w+w/2-3,top+h/2-4,frame,ink,0);text.draw_ascii("D",left+w+w/2-3,bottom-h/2-4,frame,ink,0);}
         } else {
-            const auto label=strategic && index==5?"SWAP":strategic && index==3?"GO":region.label;
+            const auto label=index==6?(action==ArenaTouchAction::resume?"RESUME":action==ArenaTouchAction::retry?"RETRY":action==ArenaTouchAction::exit?"EXIT":"PAUSE"):
+                strategic && index==5?"SWAP":strategic && index==3?"GO":region.label;
             text.draw_ascii(label,left+2,(top+bottom)/2-4,frame,ink,0);
         }
     }

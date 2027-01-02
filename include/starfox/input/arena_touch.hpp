@@ -10,7 +10,7 @@ struct ArenaTouchRegion {
     int left,top,right,bottom;ButtonMask button;std::string_view label;
     bool contains(int x,int y) const noexcept {return x>=left && x<right && y>=top && y<bottom;}
 };
-// Coordinates are thousandths of each pilot's horizontal half of the window.
+// Coordinates are thousandths of each pilot's horizontal half of the footer.
 inline constexpr std::array<ArenaTouchRegion,7> arena_touch_regions{{
     {30,80,380,950,0,"MOVE"},{450,670,660,950,x,"BOOST"},
     {450,370,660,620,y,"BRAKE"},{700,670,970,950,b,"FIRE"},

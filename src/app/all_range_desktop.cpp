@@ -415,7 +415,9 @@ int run_all_range_desktop(int argc,char** argv) try {
         auto& display=options.touch_players?touch_display:split;
         if(options.touch_players) {
             display.clear(0);std::copy(split.pixels().begin(),split.pixels().end(),display.pixels().begin());
-            draw_arena_touch(touch,touch_text,display,192);
+            draw_arena_touch(touch,touch_text,display,192,false,true,
+                live_retry && (combat.state().clear_tick || combat.state().lost)?ArenaTouchAction::retry:
+                paused || scheduled_pause?ArenaTouchAction::resume:ArenaTouchAction::pause);
         }
         render::expand_rgba(display,rgba);
         check(SDL_UpdateTexture(surface.texture,nullptr,rgba.data(),448*4));

@@ -211,7 +211,11 @@ int run_interception_desktop(int argc,char** argv) try {
             }
         }
         if(!running)break;
-        const auto sampled=ui.input.sample(merge_arena_touch(touch,keyboard()));if(!verify && sampled.pause_pressed)paused=!paused;
+        const auto sampled=ui.input.sample(merge_arena_touch(touch,keyboard()));
+        if(!verify && sampled.pause_pressed) {
+            if(!ticks && (game.strategy().won || game.strategy().lost))break;
+            paused=!paused;
+        }
         ++frames;auto elapsed=std::chrono::nanoseconds{started-previous};previous=started;
         if(ticks) {
             elapsed=std::chrono::nanoseconds{std::uint64_t(frames)*1000000000/fps-std::uint64_t(frames-1)*1000000000/fps};
@@ -340,8 +344,10 @@ int run_interception_desktop(int argc,char** argv) try {
             }
         }
         text.draw_ascii("HOME "+std::to_string(game.strategy().home_health)+"  TIME "+std::to_string(game.strategy().ticks/20)+"  TARGET "+std::to_string(game.strategy().selected),8,196,frame,14,0);
-        text.draw_ascii(game.strategy().won?"SECTOR SECURED - ESC TO EXIT":game.strategy().lost?"HOME LOST - ESC TO EXIT":frozen?"PAUSED - P/START TO RESUME":game.strategy().definition.crew && !game.arena()?"P/START PAUSE  V/F SWAP  ESC EXIT":"P/START PAUSE  V/F TRANSFORM  ESC EXIT",8,218,frame,14,0);
-        draw_arena_touch(touch,text,frame,240,!game.arena(),game.strategy().definition.crew.has_value());
+        text.draw_ascii(game.strategy().won?"SECTOR SECURED - START/ESC EXIT":game.strategy().lost?"HOME LOST - START/ESC EXIT":frozen?"PAUSED - P/START TO RESUME":game.strategy().definition.crew && !game.arena()?"P/START PAUSE  V/F SWAP  ESC EXIT":"P/START PAUSE  V/F TRANSFORM  ESC EXIT",8,218,frame,14,0);
+        draw_arena_touch(touch,text,frame,240,!game.arena(),game.strategy().definition.crew.has_value(),
+            game.strategy().won || game.strategy().lost?ArenaTouchAction::exit:
+            frozen?ArenaTouchAction::resume:ArenaTouchAction::pause);
         render::expand_rgba(frame,rgba);check(SDL_UpdateTexture(ui.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(ui.renderer));check(SDL_RenderTexture(ui.renderer,ui.texture,nullptr,nullptr));check(SDL_RenderPresent(ui.renderer));
         if(ticks && (game.strategy().ticks>=ticks || game.strategy().won || game.strategy().lost))running=false;
