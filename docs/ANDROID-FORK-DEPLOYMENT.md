@@ -138,3 +138,31 @@ authorized ADB `run-as`, then remove it before normal launch. Release APKs
 ignore the file, and exported activity Intent extras cannot configure it.
 This permits silent startup and deterministic replay tests without embedding
 test inputs or private assets in distributable packages.
+
+## Phone and TV build 24
+
+Version 24 is installed in place on the ARM64 phone and ARMv7 TV. It packages
+campaign-library touch navigation, validated native/strategic pack import,
+strategic touch-pilot ownership, Android library entry and per-campaign device
+preference seeding. Both full Gradle builds passed. Package checks verified all
+38 backdrops, four current feature markers, ELF segment alignment and 16 KiB ZIP
+alignment. Existing device settings remained byte-identical after installation.
+
+The reusable `tools/fork-android-install.py` checks package/version, target product,
+ABI, free space and foreground state before updating. It backs up existing
+settings, rejects redundant updates/downgrades, verifies the resulting version
+and settings, and writes a receipt. It never launches the app.
+
+Receipts under the validation root:
+- `android/phone-build-24.log` and `android/phone-install-24/receipt.json`
+- `android/tv-build-24.log` and `android/tv-install-24/receipt.json`
+
+Retained APKs are `android/StarFoxEnhanced-phone-arm64-v24.apk` (SHA-256
+`bd879f60f13e538f774166ecadbc22070d553c1594a248f25b00c2694dcda1b3`)
+and `android/StarFoxEnhanced-tv-armv7-v24.apk` (SHA-256
+`091cb2845723a1693319222dbbbfb83ec3eab4f4adc684018864d484597df106`).
+Phone runtime remains deferred at the owner's request; YouTube was foregrounded
+on the TV. Neither game was launched. Native document-provider selection, window
+lifecycle and on-device campaign save/settings round trips remain unverified.
+Post-deployment scratch totals 4.159 GiB including the separate SDK34 footprint,
+within the approved temporary 5 GiB cap; C: has 34.28 GiB free.

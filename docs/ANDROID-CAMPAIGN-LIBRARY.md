@@ -162,3 +162,12 @@ device runtime result.
 
 Android window lifecycle, native document-provider selection and on-device
 settings/save behavior still require the next device acceptance batch.
+
+## Packaged version 24
+
+Both Android architectures now contain the implementation above and are installed
+as version 24. The package and background-install checks passed with byte-exact
+settings preservation; see [deployment evidence](ANDROID-FORK-DEPLOYMENT.md#phone-and-tv-build-24).
+Earlier references to installed build 23 describe the state at those milestones.
+No version-24 device runtime acceptance is claimed; the remaining device gates
+above still apply.
