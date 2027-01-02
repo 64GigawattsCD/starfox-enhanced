@@ -767,3 +767,40 @@ passes software/GPU, pause/stall, saved continuation and retry comparisons.
 Final state remains `1f8108efa96f3c76`, with boss clear at tick 62, damage 130/110
 and both cores at 100 health. These are host regression checks; they do not
 establish rendered Android overlay or physical touch acceptance.
+
+
+### Authored sealed-core transfer component
+
+`simulation/water_transfer.hpp` adds `SealedCoreTransfers`, a source-tick
+component for the Aquas/Zoness layer adapter. Each stable lane binds a body ID,
+progress-segment ID, 2–8 authored points from submerged socket to air arrival,
+and a bounded duration. Ascent and reverse descent follow the same Q8 path;
+ordinary flight is not enabled during the transfer. Begin requires the exact
+source endpoint and matching progress segment, so a request cannot teleport a
+core from elsewhere or silently advance mission progress.
+
+Both pilots progress independently. Whole corridor volumes and body IDs remain
+reserved until the destination layer accepts the arrival. Conflicting requests
+use P1-first arbitration; diagonal corridor boxes are conservative and may
+serialize transfers that a more precise corridor test could safely overlap.
+Authoring validation checks both the ideal sweep and every actual rounded tick
+step against scenery using the core's full 24-unit half extents. Arrival and
+submerged endpoints must fully clear the authored water surface. Pause freezes
+both new requests and transfer progress.
+
+The explicit component save binds surface, sorted lane definitions and sorted
+interior geometry; it rejects changed layouts, conflicting reservations,
+invalid progress/flags, truncation and trailing bytes without changing live
+state. `water-transfer-final-tests.log` passes all 38 source suites;
+`water-transfer-clearance-tests.log` adds rounded-path validation, paused begin
+and malformed reservation/progress checks. Every transfer-tick checkpoint
+resumes to identical final bytes, with simultaneous ascent/descent, independent
+P2 operation, blocked geometry and source-position rejection covered.
+
+This is the transfer component, not playable Aquas/Zoness. The next adapter must
+authorize docking/ejection against persistent body ownership, handle wrecks and
+core death, preserve heading/health, bind the current stage segment and commit
+layer changes before releasing corridor reservations. Submarine movement,
+weapons, dynamic-body clearance, moving socket paths, stage/boss recovery when
+all subs are lost, pack/editor integration, rendering and device validation
+remain open. Ground `DockableWorld` still rejects submarines intentionally.
