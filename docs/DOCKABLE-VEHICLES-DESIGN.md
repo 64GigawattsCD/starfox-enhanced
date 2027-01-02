@@ -94,9 +94,10 @@ comparisons, plus every truncation of the component save.
 This is not wired into `AllRangeFlight`, campaign saves or player controls yet.
 Requests must represent geometry-confirmed transactions; the ownership class
 cannot authorize an approach, move a core, bypass a blocked socket or approve
-underwater flight. Persistent world poses, swept socket capture, safe egress,
-retry/respawn, body movement, rendering, editor/mobile integration and completed
-content remain open. The foundation does not close vehicle acceptance.
+underwater flight. The new fixed-site world adapter below supplies authored body placements,
+core positions and checked approaches/egress. Moving/rotating chassis,
+retry/respawn, rendering, editor/mobile integration and completed content remain
+open. These foundations do not close vehicle acceptance.
 
 ## Aquas and Zoness: upper and lower routes
 
@@ -133,3 +134,45 @@ Validate both stages with two submarines, two Arwings and mixed-layer co-op;
 manual/emergency ejection at early/middle/boss segments; return docking; body
 loss; saved continuation mid-transfer; and all required objective/exit paths.
 These are stage-production requirements, not completed content or runtime code.
+
+
+## Fixed-site world adapter
+
+`include/starfox/simulation/dockable_world.hpp` now connects the ownership
+component to persistent authored body placements and Q8 core positions. A
+`DockSite` supplies the hull box, socket offset/capture volume and outward egress
+point. Its `DockableWorld` consumes bounded proposed free-flight endpoints and
+explicit actions once per source tick; it does not calculate flight forces.
+
+- Swept socket capture detects an opening even when both movement endpoints
+  are outside it. The approach must first reach that opening without crossing
+  any closed hull or scene solid. Only the final socket segment may enter the
+  requested body's authored bay. This prevents docking through the underside.
+- Other bodies, occupied or empty, remain solid. Blocked proposed free flight
+  stays at its previous location; flight acceleration/terrain/sliding remain
+  responsibilities of the movement adapter.
+- Ejection checks the entire outward path against scene solids and other bodies.
+  A blocked path retains ownership and position. Wrecked bodies request an
+  emergency exit even if the controller is disconnected, but retain a living
+  core when that path is blocked. No health is replenished.
+- Ejections still precede docking arbitration. Two pilots may exchange an emptied
+  body in the same tick; independent bodies can have different outcomes.
+- World component save version 1 binds the complete sorted body definitions,
+  hull/socket/egress geometry and scene solids, then stores checked ownership and
+  core positions. Changed geometry, invalid occupancy/positions and malformed
+  data are rejected before live state changes.
+
+`dockable-world-tests.log` records both targeted suites passing. Coverage includes
+swept/grazing/missed sockets, closed-hull and roof obstructions, independent
+mech/tank body occupancy, blocked P1/clear P2 ejection and redocking, emergency
+exit, disconnection, pause, resumed/uninterrupted ticks, changed geometry,
+overlapping layouts, all truncated saves and atomic rejection of invalid input.
+The arena collision implementation is reused without changing Original mode.
+
+This adapter currently uses fixed axis-aligned body placements and commits the
+checked docking/ejection position at the source tick. It is not connected to
+`AllRangeFlight`, the combat host, visual transition animation or campaign saves
+yet. Chassis movement/rotation, real mech/tank handling and a rendered two-player
+stage remain required. Submarine sites are explicitly rejected here: a separate
+authored upper/lower-route transfer must supply sealed-core ascent and safe
+Arwing arrival before that vehicle can use a production world adapter.
