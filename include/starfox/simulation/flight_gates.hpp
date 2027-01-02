@@ -15,12 +15,13 @@ struct GatePilot {
     std::int32_t x{},y{};
     bool active{};
     std::uint64_t incarnation{}; // Change on respawn or a discontinuous relocation.
+    std::int32_t depth{}; // Signed offset from the shared rail reference, in source units.
     bool operator==(const GatePilot&) const=default;
 };
 struct FlightGateProgress {
     std::uint32_t distance{};
     std::array<GatePilot,2> pilots{};
-    std::array<std::uint8_t,64> cleared_by{};
+    std::array<std::uint8_t,64> cleared_by{},passed_by{};
     std::size_t cleared{};
     bool initialized{},failed{};
     bool operator==(const FlightGateProgress&) const=default;
@@ -43,29 +44,42 @@ public:
     bool alternate_route(bool ally_rescued) const noexcept {return ally_rescued && complete();}
     void advance(std::uint32_t distance,const std::array<GatePilot,2>& pilots) {
         if(distance>maximum_distance || (state_.initialized && distance<state_.distance))throw std::invalid_argument("Flight gate distance regressed or exceeded bounds");
-        for(const auto& pilot:pilots)if(pilot.x< -65536 || pilot.x>65536 || pilot.y< -65536 || pilot.y>65536)
+        for(const auto& pilot:pilots)if(pilot.x< -65536 || pilot.x>65536 || pilot.y< -65536 || pilot.y>65536
+            || pilot.depth< -32768 || pilot.depth>32767)
             throw std::invalid_argument("Flight gate pilot position exceeds bounds");
-        if(!state_.initialized) {
-            state_.initialized=true;state_.failed=state_.failed || distance>=gates_.front().distance;
-        } else if(!state_.failed && distance>state_.distance) {
-            while(state_.cleared<gates_.size() && gates_[state_.cleared].distance<=distance) {
-                const auto& gate=gates_[state_.cleared];std::uint8_t contributors{};
-                const std::int64_t span=distance-state_.distance,into=gate.distance-state_.distance;
+        if(!state_.failed) {
+            for(std::size_t index=0;index<gates_.size();++index) {
+                const auto& gate=gates_[index];
                 for(unsigned p=0;p<2;++p) {
+                    const auto bit=std::uint8_t(1U<<p);
+                    if(state_.passed_by[index]&bit)continue;
                     const auto& a=state_.pilots[p];const auto& b=pilots[p];
-                    if(!a.active || !b.active || a.incarnation!=b.incarnation)continue;
-                    // Rational intersection, without division or rounding near
-                    // aperture edges. Bounds above keep products within int64.
-                    const auto inside=[&](std::int32_t before,std::int32_t after,std::int32_t centre,std::int32_t half) {
-                        const auto value=(std::int64_t(before)-centre)*span+(std::int64_t(after)-before)*into;
+                    const std::int64_t after=std::int64_t(distance)+b.depth;
+                    if(after<gate.distance)continue;
+                    // A pilot gets one forward crossing attempt, including
+                    // inactive/newly spawned ships. Never credit starting ahead.
+                    state_.passed_by[index]|=bit;
+                    const std::int64_t before=std::int64_t(state_.distance)+a.depth;
+                    if(!state_.initialized || before>=gate.distance || !a.active || !b.active
+                        || a.incarnation!=b.incarnation)continue;
+                    const auto span=after-before,into=gate.distance-before;
+                    const auto inside=[&](std::int32_t from,std::int32_t to,std::int32_t centre,std::int32_t half) {
+                        const auto value=(std::int64_t(from)-centre)*span+(std::int64_t(to)-from)*into;
                         return value>=-std::int64_t(half)*span && value<=std::int64_t(half)*span;
                     };
-                    if(inside(a.x,b.x,gate.x,gate.half_width) && inside(a.y,b.y,gate.y,gate.half_height))contributors|=std::uint8_t(1U<<p);
+                    if(inside(a.x,b.x,gate.x,gate.half_width) && inside(a.y,b.y,gate.y,gate.half_height))
+                        state_.cleared_by[index]|=bit;
                 }
-                if(!contributors){state_.failed=true;break;}
-                state_.cleared_by[state_.cleared++]=contributors;
+                // Bounded depth means every possible ship has passed once
+                // the reference is 32768 units beyond the plane.
+                if(!state_.cleared_by[index] && (state_.passed_by[index]==3
+                    || std::int64_t(distance)>=std::int64_t(gate.distance)+32768)) {
+                    state_.failed=true;break;
+                }
             }
+            while(state_.cleared<gates_.size() && state_.cleared_by[state_.cleared])++state_.cleared;
         }
+        state_.initialized=true;
         state_.distance=distance;state_.pilots=pilots;
     }
 private:

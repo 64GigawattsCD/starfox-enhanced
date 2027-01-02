@@ -125,3 +125,35 @@ positions at the same native phase as consumed map distance, and per-pilot
 depth offsets (P2 can be ahead of P1). The current diagnostic evaluates lateral
 openings at a shared rail plane; it is not proof of either ship physically
 passing visible arch geometry. Pack/editor/save integration is still open.
+
+## Per-pilot depth and aligned samples
+
+The current gate component accepts each pilot's signed depth relative to the
+rail reference (-32768..32767). It sweeps that pilot's own longitudinal motion
+against each plane, including movement while the shared reference is still.
+Each pilot gets one attempt per plane. If the ahead pilot misses, the trailing
+pilot may still satisfy the gate. Failure occurs when neither pilot succeeds
+and both opportunities have passed. Starting ahead, respawning across a plane,
+or backing up after a missed crossing cannot earn credit. Completion still
+requires the contiguous ordered set of gates. Crossings of later gates are
+retained while a trailing pilot still has an opportunity at an earlier gate.
+
+The native diagnostic now uses P1's post-tick world Z as its reference and
+computes P2's signed wrapped Z offset. X, Y and Z therefore come from the same
+post-strategy snapshot; the older LASTPLAYZ reference was sampled at an earlier
+native phase. This supersedes the shared-plane diagnostic described above.
+It does not add a production origin marker or activate gates in a campaign.
+
+`flight-depth-receipt.json` records matching 60/120 FPS (with stalls) results:
+seven gates complete at reference distance 3391, contributor masks `3333332`.
+P2 crosses the final plane ahead of P1 and completes the objective; the adapter
+then latches completion rather than waiting for P1. Both pilots contributed to
+the earlier six planes. The deliberately early origin fails on the launch
+reset at distance 378. All three game states remain `dee91569b60d4268`.
+The expanded component suite passes delayed trailing-pilot rescue, depth-only
+crossing, interpolation at the actual pilot plane, respawn rejection, no retry
+after a missed crossing, depth bounds and continuation from a pending gate.
+
+Visible arch geometry, authored origin markers, pack/editor records, serialized
+save state and actual Corneria gameplay remain outstanding. These diagnostic
+apertures are intentionally wide and do not prove visual/control alignment.

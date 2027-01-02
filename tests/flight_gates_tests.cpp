@@ -39,6 +39,34 @@ int main() try {
     pilots[0].x=65537;rejects([&]{team.advance(800,pilots);});check(team.state()==before);
     rejects([]{OrderedFlightGates bad{{}};});rejects([]{OrderedFlightGates bad{{{100,0,0,0,10}}};});
     rejects([]{OrderedFlightGates bad{{{100,0,0,10,10},{100,0,0,10,10}}};});
+    // P2 reaches the plane first and misses; P1 behind still gets its turn.
+    OrderedFlightGates stagger{{{100,0,0,10,10}}};
+    pilots={{{0,0,true,1,-20},{50,0,true,2,20}}};stagger.advance(0,pilots);
+    stagger.advance(80,pilots);check(!stagger.state().failed && !stagger.complete() && stagger.state().passed_by[0]==2);
+    auto stagger_copy=stagger;
+    stagger.advance(120,pilots);stagger_copy.advance(120,pilots);
+    check(stagger.complete() && stagger.state().cleared_by[0]==1 && stagger.state()==stagger_copy.state());
+    // Cross at the pilot's plane, not at the shared reference plane.
+    OrderedFlightGates depth_sweep{{{100,0,0,1,1}}};
+    pilots={{{100,0,false,1},{-10,0,true,2,20}}};depth_sweep.advance(70,pilots);
+    pilots[1].x=10;depth_sweep.advance(90,pilots);
+    check(depth_sweep.complete() && depth_sweep.state().cleared_by[0]==2);
+    // Relative movement alone can cross while the shared reference is still.
+    OrderedFlightGates stationary{{{100,0,0,10,10}}};
+    pilots={{{0,0,false,1,-30},{0,0,true,2,-20}}};stationary.advance(90,pilots);
+    pilots[1].depth=20;stationary.advance(90,pilots);check(stationary.complete());
+    OrderedFlightGates depth_respawn{{{100,0,0,10,10}}};
+    pilots={{{0,0,false,1},{0,0,true,2,-20}}};depth_respawn.advance(80,pilots);
+    pilots[1].depth=20;pilots[1].incarnation=3;depth_respawn.advance(100,pilots);
+    check(depth_respawn.state().failed && !depth_respawn.complete());
+    // Missing a plane cannot be repaired by backing up and crossing again.
+    OrderedFlightGates retry_plane{{{100,0,0,10,10}}};
+    pilots={{{0,0,true,1,-100},{50,0,true,2,20}}};retry_plane.advance(70,pilots);
+    retry_plane.advance(80,pilots);pilots[1].depth=-20;pilots[1].x=0;retry_plane.advance(80,pilots);
+    pilots[1].depth=20;retry_plane.advance(80,pilots);check(retry_plane.state().cleared_by[0]==0);
+    OrderedFlightGates depth_bounds{{{100,0,0,10,10}}};
+    pilots={{{0,0,true,1},{0,0,true,2}}};depth_bounds.advance(0,pilots);const auto valid=depth_bounds.state();
+    pilots[1].depth=32768;rejects([&]{depth_bounds.advance(1,pilots);});check(depth_bounds.state()==valid);
     pilots={{{0,0,true,1},{0,0,true,2}}};
     RailFlightGates wrap{{{20,0,0,10,10}},100};wrap.advance(65530,pilots);wrap.advance(14,pilots);
     check(wrap.gates().complete() && wrap.gates().state().cleared_by[0]==3);

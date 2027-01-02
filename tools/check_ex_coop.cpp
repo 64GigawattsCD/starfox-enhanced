@@ -999,13 +999,17 @@ int main(int argc, char** argv) try {
             if(gate_probe && ticks>=*gate_origin_tick && !gate_probe->gates().complete()) {
                 std::array<starfox::simulation::GatePilot,2> samples{};
                 const std::array handles{p1,p2};
+                if(!game->objects().is_active(p1))throw std::runtime_error("Gate probe lost rail reference ship");
+                const auto reference_z=game->objects().at(p1).world_z;
                 for(unsigned index=0;index<2;++index) {
                     const auto handle=handles[index];
                     if(!game->objects().is_active(handle) || (index==1 && !active2))continue;
                     const auto& ship=game->objects().at(handle);
-                    samples[index]={ship.world_x,ship.world_y,ship.health!=0,game->objects().generation(handle)};
+                    const auto wrapped=static_cast<std::uint16_t>(int(ship.world_z)-int(reference_z));
+                    const auto depth=wrapped<=32767?int(wrapped):int(wrapped)-65536;
+                    samples[index]={ship.world_x,ship.world_y,ship.health!=0,game->objects().generation(handle),depth};
                 }
-                gate_probe->advance(word("LASTPLAYZ"),samples);
+                gate_probe->advance(static_cast<std::uint16_t>(reference_z),samples);
             }
             if(trace_flight) {
                 std::cout<<"flight,"<<ticks<<','<<game->scene_revision()<<','<<word("LASTPLAYZ");
@@ -1246,7 +1250,9 @@ int main(int argc, char** argv) try {
         for(unsigned n=0;n<7;++n)std::cerr<<unsigned(progress.cleared_by[n]);
         std::cerr<<'\n';
         if(!gate_probe->gates().complete())return 1;
-        for(unsigned n=0;n<7;++n)if(progress.cleared_by[n]!=3)return 1;
+        unsigned contributors{};
+        for(unsigned n=0;n<7;++n)contributors|=progress.cleared_by[n];
+        if(contributors!=3)return 1;
     }
     if (require_clear) return both_alive_ticks && independent_input_ticks
         && movement_ticks[0] && movement_ticks[1] && boss_defeated
