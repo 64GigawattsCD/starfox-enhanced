@@ -366,6 +366,8 @@ int run_all_range_desktop(int argc,char** argv) try {
         const auto started=SDL_GetTicksNS();
         bool retry_requested=options.retry_on_clear && combat.state().clear_tick && !retries;
         SDL_Event event;
+        touch.set_tank_aim((combat.occupied_body_kind(0)==simulation::DockBodyKind::tank?1U:0U)
+            |(combat.occupied_body_kind(1)==simulation::DockBodyKind::tank?2U:0U));
         while(SDL_PollEvent(&event)) {
             surface.input.note_event(event);
             arena_touch_event(touch,event,surface.renderer,448,display_height,192);

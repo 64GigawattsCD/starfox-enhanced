@@ -1,3 +1,4 @@
+#include "starfox/app/campaign_touch.hpp"
 #if defined(STARFOX_HAS_SF2_HOST)
 #include "starfox/app/sf2_desktop.hpp"
 #endif
@@ -1810,7 +1811,7 @@ public:
 
 void draw_touch_overlay(SDL_Renderer* renderer,
     const starfox::app::TouchOverlayLayout& layout,bool editing=false,
-    std::optional<starfox::app::TouchGroup> selected_group={}) {
+    std::optional<starfox::app::TouchGroup> selected_group={},int aim_button=-1) {
     SDL_BlendMode prior_blend{};
     float prior_scale_x=1.0F,prior_scale_y=1.0F;
     SDL_GetRenderDrawBlendMode(renderer,&prior_blend);
@@ -1856,7 +1857,10 @@ void draw_touch_overlay(SDL_Renderer* renderer,
         const auto p=layout.actions[i];
         const auto radius=layout.action_unit;
         box({p.x-radius,p.y-radius,p.x+radius,p.y+radius},action_colours[i]);
-        label(p.x,p.y,action_labels[i],std::clamp(radius*0.065F,1.0F,2.0F));
+        if(!editing && int(i)==aim_button) {
+            const auto size=std::max(0.5F,std::min(1.0F,radius/18.0F));
+            label(p.x,p.y-5*size,"FIRE",size);label(p.x,p.y+5*size,"DRAG",size);
+        } else label(p.x,p.y,action_labels[i],std::clamp(radius*0.065F,1.0F,2.0F));
     }
     for(std::size_t i=0;i<layout.shoulders.size();++i) {
         const auto rect=layout.shoulders[i];
@@ -2312,12 +2316,13 @@ public:
     }
     // The on-screen buttons over a frame the MODERN renderer composed, placed
     // in window coordinates exactly as present_rgba_pixels places them.
+    void set_touch_aim_button(int button) noexcept {touch_aim_button_=button;}
     void draw_touch_controls_over_frame() {
         const auto layout=touch_layout();
         if(!SDL_SetRenderLogicalPresentation(renderer_,int(layout.width),
             int(layout.height),SDL_LOGICAL_PRESENTATION_STRETCH))
             throw std::runtime_error(SDL_GetError());
-        draw_touch_overlay(renderer_,layout,touch_editor_active_,touch_editor_selected_);
+        draw_touch_overlay(renderer_,layout,touch_editor_active_,touch_editor_selected_,touch_aim_button_);
     }
     void set_touch_layout_config(const starfox::app::TouchLayoutConfig* config) noexcept {
         touch_layout_config_=config;
@@ -6695,7 +6700,7 @@ private:
             if(!SDL_SetRenderLogicalPresentation(renderer_,int(layout.width),
                 int(layout.height),SDL_LOGICAL_PRESENTATION_STRETCH))
                 throw std::runtime_error(SDL_GetError());
-            draw_touch_overlay(renderer_,layout,touch_editor_active_,touch_editor_selected_);
+            draw_touch_overlay(renderer_,layout,touch_editor_active_,touch_editor_selected_,touch_aim_button_);
             if(!SDL_SetRenderLogicalPresentation(renderer_,
                 int(starfox::render::presentation_width(width,height)),int(height),
                 presentation_mode(width,height)))
@@ -6741,7 +6746,7 @@ private:
                         if(!SDL_SetRenderLogicalPresentation(renderer_,target_width,
                             capture_height,SDL_LOGICAL_PRESENTATION_STRETCH))
                             throw std::runtime_error(SDL_GetError());
-                        draw_touch_overlay(renderer_,layout,touch_editor_active_,touch_editor_selected_);
+                        draw_touch_overlay(renderer_,layout,touch_editor_active_,touch_editor_selected_,touch_aim_button_);
                         if(!SDL_SetRenderLogicalPresentation(renderer_,
                             int(starfox::render::presentation_width(width,height)),int(height),
                             capture_drawable?presentation_mode(width,height):SDL_LOGICAL_PRESENTATION_LETTERBOX))
@@ -6834,6 +6839,7 @@ private:
     std::uint16_t fixed_window_width_{},fixed_window_height_{};
     SDL_Window* window_{};
     const starfox::app::TouchLayoutConfig* touch_layout_config_{};
+    int touch_aim_button_{-1};
     bool touch_editor_active_{};
     std::optional<starfox::app::TouchGroup> touch_editor_selected_;
     DlssHost* dlss_{};
@@ -7675,7 +7681,7 @@ public:
     TouchControls() noexcept : visible_{enabled} {}
 
     void update(SDL_FingerID finger, float x, float y,
-        const starfox::app::TouchOverlayLayout& layout) {
+        const starfox::app::TouchOverlayLayout& layout,bool down) {
         if constexpr (!enabled) {
             static_cast<void>(finger);
             static_cast<void>(x);
@@ -7684,22 +7690,18 @@ public:
             return;
         }
         visible_ = true;
-        fingers_[finger] = layout.hit_test(x, y);
+        fingers_.update(finger,x,y,layout,down);
     }
-    void release(SDL_FingerID finger) noexcept { fingers_.erase(finger); }
-    void reset() noexcept { fingers_.clear(); }
+    void release(SDL_FingerID finger) noexcept { fingers_.release(finger); }
+    void reset() noexcept { fingers_.reset(); }
+    void tank_aim(bool tank,bool swapped) noexcept {fingers_.tank_aim(tank,swapped);}
     [[nodiscard]] bool visible() const noexcept { return visible_; }
     [[nodiscard]] ButtonMask buttons() const noexcept {
-        auto result = ButtonMask{};
-        for (const auto& [finger, buttons] : fingers_) {
-            static_cast<void>(finger);
-            result = static_cast<ButtonMask>(result | buttons);
-        }
-        return result;
+        return fingers_.buttons();
     }
 
 private:
-    std::unordered_map<SDL_FingerID, ButtonMask> fingers_;
+    starfox::app::CampaignTouch fingers_;
     bool visible_{};
 };
 
@@ -10595,6 +10597,10 @@ int main(int argc, char** argv) {
             bool step_frame_forward{};
             bool step_frame_backward{};
             SDL_Event event;
+            const bool tank_touch=!game.in_setup_menu() && game.campaign_arena()
+                && game.campaign_arena()->occupied_body_kind(0)==starfox::simulation::DockBodyKind::tank;
+            touch_controls.tank_aim(tank_touch,game.swap_face_buttons());
+            window.set_touch_aim_button(tank_touch?(game.swap_face_buttons()?0:1):-1);
             while (SDL_PollEvent(&event)) {
                 // Android Back (button or gesture), one level out at a time:
                 // gameplay -> OPTIONS -> EXIT GAME?; the pre-game menu goes
@@ -10833,12 +10839,14 @@ int main(int argc, char** argv) {
                         secondary_inputs[player].reset(held);
                     }
                 }
+                if(event.type==SDL_EVENT_WINDOW_RESIZED || event.type==SDL_EVENT_WINDOW_HIDDEN)
+                    touch_controls.reset();
                 if (event.type == SDL_EVENT_FINGER_DOWN
                     || event.type == SDL_EVENT_FINGER_MOTION) {
                     if(touch_controls_enabled()
                         && !hud_editor.active && !touch_editor.active)
                         touch_controls.update(event.tfinger.fingerID,
-                            event.tfinger.x, event.tfinger.y,window.touch_layout());
+                            event.tfinger.x, event.tfinger.y,window.touch_layout(),event.type==SDL_EVENT_FINGER_DOWN);
                 } else if (event.type == SDL_EVENT_FINGER_UP
                            || event.type == SDL_EVENT_FINGER_CANCELED) {
                     touch_controls.release(event.tfinger.fingerID);

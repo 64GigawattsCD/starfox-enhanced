@@ -35,10 +35,13 @@ int main(int argc,char** argv) {
     b.position={48,-32,-1400};b.half_extent={48,32,48};b.socket_offset={0,-40,0};b.egress_offset={0,-128,0};b.capture_half_extent=48;
     const std::array<DockPoint,2> entry{q(-48,-256,-1400),q(48,-112,-1400)};
     ArenaCombat game{{},{},std::nullopt,{},false,{a,b},entry};
+    check(!game.occupied_body_kind(0) && !game.occupied_body_kind(2));
     std::array<AllRangeControls,2> input{};input[0].transform=input[1].transform=true;
     game.tick(input,{},trig,false,{10,20});
     check(controller(game.state()).world().ownership().cores[0].body==10);
     check(controller(game.state()).world().ownership().cores[1].body==20);
+    check(game.occupied_body_kind(0)==DockBodyKind::mech);
+    check(game.occupied_body_kind(1)==DockBodyKind::tank);
     check(game.state().flight.pilots[1].position[1]==-72*256);
     input={};input[0].brake=input[1].brake=true;
     std::array<ArenaTurretControls,2> aim{};aim[1].elevation=-1;

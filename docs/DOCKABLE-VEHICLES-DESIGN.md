@@ -738,3 +738,32 @@ shows P2's free Arwing and the parked tank while P1 remains docked in the mech.
 The existing `--redock-mechs` alias remains supported; the earlier mech-only
 recording is byte-identical (`legacy-redock-comparison.json`). Mobile touch aim,
 physical-controller handling acceptance and production stage content remain open.
+
+
+### Tank touch aiming
+
+While docked in a tank, hold the fire control and drag from the initial contact
+point to turn the turret or raise/lower the barrel. The other thumb can steer
+independently. The campaign overlay labels the active button FIRE / DRAG and
+honors swapped A/B controls and saved layout sizing. The standalone two-player
+arena labels each occupied tank's control AIM/FIRE, retaining per-player finger
+ownership. Mech and free-flight controls retain their normal hit testing.
+
+Aim uses the same recorded fixed-tick mask bits as keyboard/gamepad aiming.
+Release, canceled contact, focus loss, hidden window, resize and a change of
+vehicle context cancel the gesture; motion alone cannot revive a canceled
+contact. The campaign gesture uses the current action-button scale for its dead
+zone. No new touch-layout file format or saved configuration is required.
+
+The source-only batch in `tank-touch-tests.log` passes all 37 suites, including
+body-kind lookup and native touch behavior. `tank-touch-layout-tests.log` adds
+portrait/landscape dimensions, safe insets, custom button scaling, dead zone,
+independent movement, swapped fire, invalid coordinates and reset coverage.
+Android packaging, actual phone touch feel and device acceptance remain open.
+
+The full desktop rebuild passes (`tank-touch-desktop-build.log`). The hidden,
+silent seven-case mixed-ground regression (`tank-touch-runtime/receipt.json`)
+passes software/GPU, pause/stall, saved continuation and retry comparisons.
+Final state remains `1f8108efa96f3c76`, with boss clear at tick 62, damage 130/110
+and both cores at 100 health. These are host regression checks; they do not
+establish rendered Android overlay or physical touch acceptance.

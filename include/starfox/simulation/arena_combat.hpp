@@ -54,6 +54,12 @@ public:
               const std::array<std::uint32_t,2>& dock_targets = {},
               const std::array<ArenaTurretControls,2>& turret = {});
     [[nodiscard]] const ArenaCombatState& state() const noexcept { return state_; }
+    [[nodiscard]] std::optional<DockBodyKind> occupied_body_kind(unsigned player) const noexcept {
+        if(!mechs_ || player>=2)return std::nullopt;
+        const auto& world=mechs_->world();const auto id=world.ownership().cores[player].body;
+        for(const auto& site:world.sites())if(site.body.id==id)return site.body.kind;
+        return std::nullopt;
+    }
     void restore(const ArenaCombatState& state);
     [[nodiscard]] std::array<std::uint32_t,2> dock_targets() const;
     [[nodiscard]] const std::array<ArenaMotion,2>& motions() const noexcept { return motions_; }

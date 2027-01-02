@@ -57,7 +57,7 @@ inline void draw_arena_touch(const input::ArenaTouch& touch,const render::Scaled
             if(!strategic){text.draw_ascii("U",left+w+w/2-3,top+h/2-4,frame,ink,0);text.draw_ascii("D",left+w+w/2-3,bottom-h/2-4,frame,ink,0);}
         } else {
             const auto label=index==6?(action==ArenaTouchAction::resume?"RESUME":action==ArenaTouchAction::retry?"RETRY":action==ArenaTouchAction::exit?"EXIT":"PAUSE"):
-                strategic && index==5?"SWAP":strategic && index==3?"GO":region.label;
+                !strategic && index==3 && touch.tank_aim(p)?"AIM/FIRE":strategic && index==5?"SWAP":strategic && index==3?"GO":region.label;
             text.draw_ascii(label,left+2,(top+bottom)/2-4,frame,ink,0);
         }
     }
