@@ -51,6 +51,18 @@ int main(int argc,char** argv) try {
         recording<<"SFE_COOP_INPUT_V1 "<<pack->start_symbol<<' '<<manifest<<'\n';
         std::array<input::InputLatch,2> latches;
         bool arena_seen=false,native_seen=false;unsigned last_mission=campaign::ending;
+        std::unique_ptr<simulation::GameSimulation> gate_reference;
+        if(pack->route->has_flight_gates()) {
+            gate_reference=make();gate_reference->configure_campaign_route(*pack->route);gate_reference->configure_local_players(2);
+        }
+        unsigned gate_continuation_checks{};
+        std::vector<bool> gate_completed(pack->route->missions.size()),gate_saved(pack->route->missions.size()),gate_visited(pack->route->missions.size());
+        if(pack->route->has_flight_gates()) {
+            const auto gate_bytes=game->campaign_flight_gates()?game->campaign_flight_gates()->save_state():std::vector<std::uint8_t>{};
+            game=game->restored_state(game->save_state());
+            check((game->campaign_flight_gates()?game->campaign_flight_gates()->save_state():std::vector<std::uint8_t>{})==gate_bytes,
+                "pending gate checkpoint changed during game restoration");
+        }
         std::tuple<bool,bool,bool,std::uint32_t> previous_dialogue{};
         for(unsigned tick=0;tick<5000;++tick) {
             // Match the runtime's host phases. Native intermission/frontend
@@ -59,7 +71,7 @@ int main(int argc,char** argv) try {
             do {game->present_frame();check(++phases<=120,"campaign phase gate did not advance");}
             while(!game->logic_tick_ready());
             if(game->campaign_mission()!=last_mission) {
-                last_mission=game->campaign_mission();
+                last_mission=game->campaign_mission();gate_visited[last_mission]=true;
                 std::cout<<"mission-entry tick="<<tick<<" mission="<<last_mission<<" arena="<<bool(game->campaign_arena())<<'\n';
             }
             std::array<input::ButtonMask,2> masks;
@@ -106,7 +118,44 @@ int main(int argc,char** argv) try {
             recording<<tick<<' '<<masks[0]<<' '<<masks[1]<<'\n';
             for(unsigned p=0;p<2;++p) latches[p].sample(masks[p]);
             const std::array secondary{latches[1].consume()};game->set_secondary_inputs(secondary);
-            static_cast<void>(game->tick(latches[0].consume()));
+            const auto primary=latches[0].consume();
+            static_cast<void>(game->tick(primary));
+            if(gate_reference) {
+                for(unsigned n=0;n<phases;++n)gate_reference->present_frame();
+                check(gate_reference->logic_tick_ready(),"gate checkpoint changed source timing");
+                gate_reference->set_secondary_inputs(secondary);static_cast<void>(gate_reference->tick(primary));
+                check(game->campaign_mission()==gate_reference->campaign_mission()
+                    && game->campaign_clears()==gate_reference->campaign_clears(),"gate checkpoint changed route progression");
+                check(game->objects().save_state()==gate_reference->objects().save_state(),"gate checkpoint changed native objects");
+                const auto* a=game->campaign_flight_gates();const auto* b=gate_reference->campaign_flight_gates();
+                check(bool(a)==bool(b) && (!a || a->save_state()==b->save_state()),"gate checkpoint continuation diverged");
+                if(game->campaign_arena())check(gate_reference->campaign_arena()
+                    && game->campaign_arena()->state()==gate_reference->campaign_arena()->state(),"gate checkpoint changed arena continuation");
+                ++gate_continuation_checks;
+            }
+            if(const auto* gates=game->campaign_flight_gates()) {
+                const auto index=game->campaign_mission();
+                check(!gates->gates().state().failed,"campaign flight gates failed");
+                if(gates->active() && !gate_saved[index] && gates->gates().state().distance>=1000) {
+                    const auto gate_bytes=gates->save_state();
+                    const auto snapshot=game->save_state();auto restored=game->restored_state(snapshot);
+                    check(restored->campaign_flight_gates() && restored->campaign_flight_gates()->save_state()==gate_bytes,
+                        "active gate checkpoint changed during game restoration");
+                    auto changed=*pack->route;++changed.missions[index].flight_gates->gates[0].x;
+                    auto incompatible=make();incompatible->configure_campaign_route(changed);
+                    bool rejected=false;try{static_cast<void>(incompatible->restored_state(snapshot));}
+                    catch(const std::runtime_error&){rejected=true;}
+                    check(rejected,"game checkpoint accepted changed gate geometry");
+                    game=std::move(restored);gate_saved[index]=true;
+                    std::cout<<"gate-game-checkpoint mission="<<index<<" tick="<<tick+1<<'\n';
+                }
+                const auto* current=game->campaign_flight_gates();
+                if(current->gates().complete() && !gate_completed[index]) {
+                    gate_completed[index]=true;std::cout<<"gate-complete mission="<<index<<" tick="<<tick+1<<" owners=";
+                    for(std::size_t n=0;n<current->gates().state().cleared;++n)std::cout<<unsigned(current->gates().state().cleared_by[n]);
+                    std::cout<<'\n';
+                }
+            } else check(!pack->route->missions[game->campaign_mission()].flight_gates,"mission gate owner missing");
             if(std::getenv("STARFOX_TEST_DIALOGUE_EDGES")) {
                 const auto line=game->dialogue_state();
                 const auto current=std::tuple{line.active,line.text_visible,line.alternate_portraits,line.text_address};
@@ -120,6 +169,11 @@ int main(int argc,char** argv) try {
             if(game->campaign_complete()) {
                 recording.flush();check(bool(recording),"recording write failed");
                 check(arena_seen && native_seen,"mixed route did not visit both adapters");
+                for(std::size_t n=0;n<gate_completed.size();++n)
+                    if(gate_visited[n] && pack->route->missions[n].flight_gates)
+                        check(gate_completed[n] && gate_saved[n],"visited mission gates did not activate, restore and complete");
+                if(pack->route->has_flight_gates())check(std::find(gate_completed.begin(),gate_completed.end(),true)!=gate_completed.end(),"no campaign gates completed");
+                if(gate_reference)std::cout<<"gate-game-continuation checks="<<gate_continuation_checks<<'\n';
                 std::cout<<"mixed-route complete=1 ticks="<<tick+1<<" clears="<<game->campaign_clears()<<'\n';return 0;
             }
         }

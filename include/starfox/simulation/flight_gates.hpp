@@ -165,6 +165,7 @@ public:
         if(!restored.state().initialized && z)throw std::runtime_error("Uninitialized rail reference");
         gates_=std::move(restored);previous_z_=z;
     }
+    void fail() noexcept {gates_.fail();}
     const OrderedFlightGates& gates() const noexcept {return gates_;}
     void advance(std::uint16_t native_z,const std::array<GatePilot,2>& pilots) {
         if(gates_.state().failed || gates_.complete())return;
@@ -196,6 +197,7 @@ public:
             || origin_wait_>32767 || origin_wait_<=maximum_step)
             throw std::invalid_argument("Invalid authored flight gate origin");
     }
+    void fail() noexcept {if(active())rail_.fail();}
     bool active() const noexcept {return rail_.gates().state().initialized;}
     const OrderedFlightGates& gates() const noexcept {return rail_.gates();}
     void observe(std::uint32_t cursor,std::int16_t countdown,std::uint16_t native_z,

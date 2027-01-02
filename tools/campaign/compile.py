@@ -143,6 +143,24 @@ def encode(project, image, manifest, symbols=None):
             framed.extend(struct.pack('<I',len(briefing)));framed.extend(briefing)
         require(len(framed)+4<=1024*1024,'pack','compiled pack exceeds 1 MiB')
         framed.extend(struct.pack('<I',zlib.crc32(framed)));output=framed
+    if any('flight_gates' in m for m in project['missions']):
+        from flight_gates import bind, bind_authored
+        framed=bytearray(b'SFECPK15')+struct.pack('<I',len(output))+output
+        framed.extend(struct.pack('<I',len(project['missions'])))
+        for mission in project['missions']:
+            plan=mission.get('flight_gates')
+            framed.extend(struct.pack('<I',int(plan is not None)))
+            if plan is None:continue
+            if 'origin_program' in plan:
+                require(symbols is not None,'flight gates','authored origins require native symbols')
+                bound=bind_authored(plan,mission,project,image,symbols)
+            else:
+                bound=bind(plan,mission,image,patches=patches,owned_spans=owned)
+            framed.extend(struct.pack('<4I',bound['origin_cursor'],bound['origin_wait'],bound['maximum_step'],len(bound['gates'])))
+            for gate in bound['gates']:
+                framed.extend(struct.pack('<I4i',gate['distance'],gate['x'],gate['y'],gate['half_width'],gate['half_height']))
+        require(len(framed)+4<=1024*1024,'pack','compiled pack exceeds 1 MiB')
+        framed.extend(struct.pack('<I',zlib.crc32(framed)));output=framed
     return output
 
 def main():

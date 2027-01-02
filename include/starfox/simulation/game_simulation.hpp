@@ -368,6 +368,7 @@ public:
     [[nodiscard]] std::uint32_t campaign_mission() const noexcept { return campaign_mission_; }
     [[nodiscard]] std::uint32_t campaign_clears() const noexcept { return campaign_clears_; }
     [[nodiscard]] std::uint64_t campaign_score() const noexcept { return campaign_score_; }
+    [[nodiscard]] const AuthoredFlightGates* campaign_flight_gates() const noexcept {return campaign_flight_gates_?&*campaign_flight_gates_:nullptr;}
     [[nodiscard]] const ArenaCombat* campaign_arena() const noexcept {return campaign_arena_?&*campaign_arena_:nullptr;}
     void synchronize_apu_output_ports(
         const std::array<std::uint8_t, 4>& ports) noexcept {
@@ -890,6 +891,9 @@ private:
     void enter_campaign_arena();
     GameTickResult tick_campaign_arena(const input::TickInput& input);
     std::optional<ArenaCombat> campaign_arena_;
+    std::optional<AuthoredFlightGates> campaign_flight_gates_;
+    void reset_campaign_flight_gates();
+    void update_campaign_flight_gates();
     void update_authored_boss_meter();
     std::shared_ptr<const campaign::Route> campaign_route_;
     std::uint32_t campaign_mission_{}, campaign_clears_{};

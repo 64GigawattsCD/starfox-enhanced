@@ -2903,10 +2903,16 @@ void GameSimulation::configure_campaign_route(campaign::Route route) {
     route.validate();
     for(const auto& mission:route.missions) if(mission.kind==campaign::MissionKind::native)
         static_cast<void>(rom_symbol(mission.start_symbol));
+    for(const auto& mission:route.missions) if(mission.flight_gates) {
+        const auto& gates=*mission.flight_gates;
+        if(rom_->read8(gates.origin_cursor-3)!=18 || rom_->read16(gates.origin_cursor-2)!=gates.origin_wait)
+            throw std::runtime_error("Campaign gate origin does not match native wait bytes");
+    }
     if(!starfox_ex_cartridge_) throw std::runtime_error("Authored routes currently require EX");
     campaign_mission_=route.entry;campaign_clears_=0;campaign_score_=0;campaign_complete_=false;
     campaign_route_=std::make_shared<const campaign::Route>(std::move(route));
     campaign_arena_.reset();
+    reset_campaign_flight_gates();
     if(campaign_route_->has_arena()) configure_local_players(2);
     campaign_boss_meter_mode_=0;campaign_component_maxima_={};
     if(campaign_route_->authored_component_meter) map_.write_native_word(ram_symbol("MAPVAR1"),0);
@@ -2918,7 +2924,37 @@ void GameSimulation::configure_campaign_route(campaign::Route route) {
         enter_campaign_arena();
 }
 
+void GameSimulation::reset_campaign_flight_gates() {
+    campaign_flight_gates_.reset();
+    if(campaign_route_ && campaign_route_->missions[campaign_mission_].flight_gates)
+        campaign_flight_gates_=campaign_route_->missions[campaign_mission_].flight_gates->create();
+}
+
+void GameSimulation::update_campaign_flight_gates() {
+    if(!campaign_flight_gates_ || campaign_complete_)return;
+    if(!objects_.is_active(player_)){campaign_flight_gates_->fail();return;}
+    const auto reference=objects_.at(player_).world_z;
+    const auto second=handle_from_native_pointer(map_.read_native_word(ram_symbol("PLAYPTTWO")));
+    const std::array handles{player_,second};std::array<GatePilot,2> pilots{};
+    for(unsigned p=0;p<2;++p) {
+        const auto handle=handles[p];
+        if(!objects_.is_active(handle) || (p==1 && (local_players()!=2 || handle==player_
+            || !(map_.read_native_byte(ram_symbol("PLAYERTWOACTIVATED"))&1))))continue;
+        const auto& ship=objects_.at(handle);
+        // PLAYPTTWO can outlive its allocation. A recycled enemy slot is not
+        // a pilot merely because the native pointer still names that slot.
+        if(p==1 && ship.shape!=ram_symbol("PLAYERTWO1") && ship.shape!=ram_symbol("PLAYER2SHPARWING")
+            && ship.shape!=ram_symbol("WIREPLAYERTWO"))continue;
+        const auto wrapped=static_cast<std::uint16_t>(int(ship.world_z)-int(reference));
+        const int depth=wrapped<=32767?int(wrapped):int(wrapped)-65536;
+        const bool alive=ship.health!=0 && (p!=0 || !(map_.read_native_byte(ram_symbol("PSHIPFLAGS2"))&0x80));
+        pilots[p]={ship.world_x,ship.world_y,alive,objects_.generation(handle),depth};
+    }
+    campaign_flight_gates_->observe(map_.cursor(),map_.countdown(),static_cast<std::uint16_t>(reference),pilots);
+}
+
 void GameSimulation::enter_campaign_arena() {
+    reset_campaign_flight_gates();
     reset_scene_transition_state();
     campaign_arena_.emplace(ArenaTerrain{campaign_route_->missions[campaign_mission_].terrain},
         campaign_route_->missions[campaign_mission_].interior,
@@ -3028,6 +3064,7 @@ void GameSimulation::advance_campaign_mission() {
 
 void GameSimulation::start_map(const std::string& symbol) {
     reset_scene_transition_state();
+    reset_campaign_flight_gates();
     map_.start(rom_symbol(symbol), player_);
     map_.advance_distance(1);
     ++scene_revision_;
@@ -5048,6 +5085,7 @@ void GameSimulation::launch_pending_stage() {
         route_display_order_ = false;
     }
     initialize_native_map(map_address);
+    reset_campaign_flight_gates();
     if(routed_two_humans && map_.read_native_byte(ram_symbol("LIVESTWO"))!=0U) {
         map_.write_native_byte(ram_symbol("NUMPLAYERS"),2U);
         map_.write_native_byte(ram_symbol("PLAYERTWOREADY"),2U);
@@ -6646,6 +6684,7 @@ GameTickResult GameSimulation::tick(const input::TickInput& input) {
                 map_.read_native_word(special_weapon_count_)));
         }
         service_god_nuke(input, nukes_before_strategies);
+        update_campaign_flight_gates();
     }
 
     // TRANS.ASM snapshots these after strategies for release-edge controls

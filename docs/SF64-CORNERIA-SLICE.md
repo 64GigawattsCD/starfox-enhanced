@@ -1,5 +1,11 @@
 # SF64 Corneria demake slice
 
+Current integration: SFECPK15 carries gate plans into GameSimulation, including
+source-tick updates and whole-game checkpoint restoration. The historical
+sections below describe earlier milestones; the session-integration section at
+the end gives current evidence and remaining work. Visible arches, rescue
+tracking, route consequences and the actual Corneria content remain unfinished.
+
 ## Reference and acceptance scope
 
 Nintendo's [Star Fox 64 3D Corneria guide](https://www.guiasnintendo.com/0a_NINTENDO_3DS/star_fox_64_3d/star_fox_64_3d_sp/corneria.html)
@@ -268,3 +274,54 @@ the relay still produces SHA-256
 `c915d11a19e3ed04de6c89de7664cb69cd7998338329046fc150936308891328`.
 This proves binding and byte compatibility, not active gate gameplay. The gate
 descriptors still need a pack representation and normal GameSimulation wiring.
+
+## Campaign pack and game-session integration
+
+`mission.flight_gates` is now accepted with `native-route` and
+`native-flight-gates` capabilities, on EX native missions only. The compiler
+binds imported or authored origins and emits an SFECPK15 envelope. The decoder
+retains briefings and legacy gameplay data, validates definitions, and uses the
+outer checksum as the route identity. Packs without gate plans keep their
+existing binary format and bytes.
+
+GameSimulation validates the actual ROM wait instruction before accepting the
+route. It owns the gate attempt, samples both local pilots after native source
+strategies, filters dead/inactive ships and stale P2 pointers, and updates at
+source cadence only. Native mission launch and explicit map restart create a
+fresh attempt; transitions to ungated or arena missions release it. P2 credit
+requires two local pilots and a supported native P2 ship shape. Missing P1
+reference while active fails the attempt instead of freezing a stale crossing.
+
+Gate state is now part of the enclosing whole-game save when the route uses
+gates. Restore checks mission ownership and all serialized gate definitions;
+changed geometry is rejected even with the same route identity. Older routes
+without gates retain their previous save layout. Progress is accessible through
+`campaign_flight_gates()`; no HUD or physical arch geometry is rendered yet.
+Gates currently track the objective but do not select a route exit or combine
+with the still-unimplemented Falco rescue latch.
+
+The local `flight-session/campaign.sfcp` is a 3841-byte test-only derivative of
+Sentry Relay, with broad diagnostic gates on its two authored native approaches.
+Python compilation -> C++ decoding passes. All 176 Python campaign tests and
+the C++ pack/gate suites pass, including malformed/truncated envelopes and
+legacy-byte preservation. The default branch clears at tick 1886 and the
+alternate at 1857 with both pilots damaging every arena boss. Gate ownership
+is `3333332` at completion: P2 reaches the last plane first. Whole-game saves
+restore during each visited gate approach; subsequent source timing, native
+object state, gate state, mission progression and arena state match an
+uninterrupted game for all 1886/1857 ticks. The alternate branch also proves
+fresh gate ownership on the next native mission and cleanup on arena entry.
+Changing gate geometry is rejected during whole-game restore.
+
+Receipts are `flight-session/receipt.json`, `flight-session/final-default.log`,
+`flight-session/final-alternate.log`,
+`flight-session/input-parity.json`, `flight-session-python-tests.log` and the
+`flight-session-*-build.log` files. The default completed input recording is
+byte-identical to the prior relay recording (SHA-256
+`3dc4a7d3a82a4c71abcfcb2452c4a79e18b91368237aa5cb4e02347ed0d3a9ed`).
+The first probe's startup assertion compared entire archive bytes and failed;
+startup restoration is not byte-canonical. The final checks compare exact gate
+bytes and continued gameplay against an independent unresumed instance instead.
+No desktop rendering or Android update has been built for this milestone yet.
+Editor controls, rendered arches/HUD, full retry acceptance, rescue/boss/content
+work and physical playtests remain open.

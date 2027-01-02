@@ -10,16 +10,26 @@
 #include "starfox/simulation/arena_interior.hpp"
 #include "starfox/simulation/arena_terrain.hpp"
 #include "starfox/simulation/arena_boss.hpp"
+#include "starfox/simulation/flight_gates.hpp"
 namespace starfox::campaign {
 inline constexpr std::uint32_t ending=std::numeric_limits<std::uint32_t>::max();
 struct Exit {std::string name;std::uint32_t target{ending};};
 enum class MissionKind : std::uint8_t {native,arena_sentry};
-struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;bool lock_on{};};
+struct FlightGates {
+    std::uint32_t origin_cursor{};
+    std::uint16_t origin_wait{},maximum_step{};
+    std::vector<simulation::FlightGate> gates;
+    simulation::AuthoredFlightGates create() const {return {origin_cursor,origin_wait,gates,maximum_step};}
+};
+struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;bool lock_on{};std::optional<FlightGates> flight_gates;};
 struct Route {
     std::uint32_t identity{},entry{};
     std::vector<Mission> missions;
     bool authored_boss_meter{};
     bool authored_component_meter{};
+    [[nodiscard]] bool has_flight_gates() const noexcept {
+        return std::any_of(missions.begin(),missions.end(),[](const auto& m){return m.flight_gates.has_value();});
+    }
     [[nodiscard]] bool has_arena() const noexcept {
         return std::any_of(missions.begin(),missions.end(),[](const auto& mission) {return mission.kind==MissionKind::arena_sentry;});
     }
@@ -54,6 +64,10 @@ struct Route {
         std::vector<bool> reached(missions.size()),finishes(missions.size());
         for(std::size_t i=0;i<missions.size();++i) {
             const auto& m=missions[i];
+            if(m.flight_gates) {
+                if(m.kind!=MissionKind::native)fail();
+                try {static_cast<void>(m.flight_gates->create());}catch(const std::invalid_argument&){fail();}
+            }
             if(m.lock_on && m.kind!=MissionKind::arena_sentry)fail();
             if(m.boss_program) {
                 if(m.kind!=MissionKind::arena_sentry)fail();

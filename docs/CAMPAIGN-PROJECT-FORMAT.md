@@ -1079,3 +1079,29 @@ Software and GPU-window playback match all 19 checkpoints and final state
 from the old pack because the new envelope deliberately binds a different route
 identity. Arena geometry remains software inside either window backend. This
 verifies the tested relay, not every possible briefing pack or Android runtime.
+
+## Native flight gates (SFECPK15)
+
+An EX native mission may contain `flight_gates` when `required_mechanics`
+includes both `native-route` and `native-flight-gates`. The descriptor has
+`format_version: 1`, `maximum_step` (1..32767), `gates` (1..64), and exactly one
+origin form: `origin_record`, or `origin_program` plus `origin_command`.
+Each gate has strictly increasing `distance` (1..2^24), `x`/`y` (-32768..32768)
+and `half_width`/`half_height` (1..32768). An authored origin names an explicit
+wait-distance command in a program belonging to that mission. Imported origins
+must be unchanged imported wait records outside compiled patches/programs.
+The origin wait must exceed maximum_step and remain within one ROM bank.
+
+SFECPK15 is an outer envelope: 8-byte magic, u32 inner length, a complete v1..14
+pack, u32 mission count, then one u32 presence flag per mission. Present entries
+contain u32 origin CPU cursor, wait, maximum step and gate count, followed by
+each gate's u32 distance and four signed i32 geometry fields. All integers are
+little-endian. The final u32 CRC32 covers the preceding envelope. Mission count
+must match the native route; at least one entry must be present. Nested v15
+wrappers, arena gate definitions, oversized values and trailing data are rejected.
+The entire pack remains bounded to 1 MiB. A v14 inner pack retains its briefings.
+
+These records now drive the normal source-tick game session and participate in
+whole-game saves. They currently expose progress only: route selection, rescue
+conjunction, editor controls, visual arch geometry and HUD remain separate work.
+Existing installed v25 Android builds do not support this new pack version.

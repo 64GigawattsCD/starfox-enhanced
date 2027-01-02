@@ -44,7 +44,33 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     if (!std::equal(magic.begin(), magic.end(), data.begin())
         || data[6]<'0' || data[6]>'9' || data[7]<'0' || data[7]>'9') fail();
     const unsigned version=(data[6]-'0')*10+data[7]-'0';
-    if(version<1 || version>14)fail();
+    if(version<1 || version>15)fail();
+    if(version==15) {
+        std::size_t at=8;const auto end=data.size()-4;
+        const auto read=[&]() {if(at>end || end-at<4)fail();std::uint32_t n{};for(unsigned i=0;i<4;++i)n|=std::uint32_t(data[at++])<<(8*i);return n;};
+        std::uint32_t checksum{};for(unsigned i=0;i<4;++i)checksum|=std::uint32_t(data[end+i])<<(8*i);
+        if(assets::crc32(data.first(end))!=checksum)fail();
+        const auto size=read();if(size<48 || size>end-at)fail();
+        const auto base=data.subspan(at,size);at+=size;
+        if(base[6]>'1' || (base[6]=='1' && base[7]>'4'))fail();
+        auto pack=decode(base);if(!pack.route || !pack.ex)fail();
+        const auto count=read();if(count!=pack.route->missions.size())fail();
+        bool any=false;
+        for(auto& mission:pack.route->missions) {
+            const auto present=read();if(present>1)fail();if(!present)continue;any=true;
+            FlightGates gates;gates.origin_cursor=read();const auto wait=read(),step=read(),total=read();
+            if(wait>32767 || step>32767 || !total || total>64)fail();
+            gates.origin_wait=static_cast<std::uint16_t>(wait);gates.maximum_step=static_cast<std::uint16_t>(step);
+            for(unsigned n=0;n<total;++n) {
+                simulation::FlightGate gate;gate.distance=read();
+                gate.x=std::bit_cast<std::int32_t>(read());gate.y=std::bit_cast<std::int32_t>(read());
+                gate.half_width=std::bit_cast<std::int32_t>(read());gate.half_height=std::bit_cast<std::int32_t>(read());
+                gates.gates.push_back(gate);
+            }
+            mission.flight_gates=std::move(gates);
+        }
+        if(at!=end || !any)fail();pack.route->validate();pack.route->identity=checksum;return pack;
+    }
     if(version==14) {
         std::size_t at=8;const auto end=data.size()-4;
         const auto read=[&]() {if(at>end || end-at<4)fail();std::uint32_t n{};for(unsigned i=0;i<4;++i)n|=std::uint32_t(data[at++])<<(8*i);return n;};

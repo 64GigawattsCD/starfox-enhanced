@@ -15,7 +15,7 @@ MAX_BYTES = 4 * 1024 * 1024
 ID = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}\Z")
 CAPABILITIES = {"original": {"native-map", "native-path", "native-path-program", "native-map-program"},
-                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior", "arena-boss-program", "arena-lock-on"}}
+                "ex": {"native-map", "native-path", "native-path-program", "native-map-program", "native-dialogue", "native-route", "ex-two-player", "ex-bomb-collector", "ex-laser-collector", "ex-wireframe-collector", "ex-player-pickups", "arena-sentry", "arena-terrain", "arena-interior", "arena-boss-program", "arena-lock-on", "native-flight-gates"}}
 
 class ProjectError(ValueError):
     pass
@@ -102,7 +102,12 @@ def validate(project):
     routed='native-route' in mechanics
     ids, spans = set(), []
     for mission in missions:
-        obj(mission, "id start_symbol exits records" + ''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on','brief','briefing') if key in mission), "mission")
+        obj(mission, "id start_symbol exits records" + ''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on','brief','briefing','flight_gates') if key in mission), "mission")
+        if 'flight_gates' in mission:
+            require(routed and 'native-flight-gates' in mechanics and mission.get('kind','native')=='native',
+                    'mission.flight_gates','requires native-route, native-flight-gates and a native mission')
+            from flight_gates import validate as validate_gates
+            validate_gates(mission['flight_gates'])
         if 'briefing' in mission:
             from mission_briefs import validate_player_briefing
             require(routed,'mission.briefing','player briefings require native-route')

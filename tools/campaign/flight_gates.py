@@ -1,7 +1,7 @@
 """Checked authoring contract for native rail gate origins.
 
-Not yet an accepted project field or a pack extension. Keep descriptors explicit
-until the runtime consumes them; existing compilers must not silently drop them.
+Mission flight_gates descriptors require native-flight-gates and native-route.
+The pack compiler binds them to SFECPK15 runtime gate definitions.
 """
 from project import obj, array, ident, integer, require
 
@@ -34,7 +34,7 @@ def bind(plan, mission, image, *, patches=(), owned_spans=()):
 
     The caller supplies all compiled patch spans and authored-program ownership
     spans, including programs whose replacement bytes happen to equal the base.
-    The resulting descriptor is for the upcoming runtime/pack adapter.
+    The resulting descriptor is encoded in the SFECPK15 envelope.
     """
     validate(plan)
     require('origin_record' in plan, 'flight gates.origin', 'use bind_authored for a program origin')

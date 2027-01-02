@@ -109,4 +109,25 @@ class AuthoredGateOriginTests(unittest.TestCase):
         with self.assertRaises(ProjectError): mission.assemble(program, project, image, symbols, wait_markers=markers)
         self.assertEqual(markers, {'existing': {'origin_cursor': 123}})
 
+class CompiledGatePlanTests(unittest.TestCase):
+    def test_project_capability_and_pack_envelope(self):
+        import struct, zlib
+        from campaign_project_tests import fixture as project_fixture
+        import project as project_module
+        from compile import encode
+        plan, marker, image = fixture();p = project_fixture()
+        p['base'].update(size=len(image), crc32=zlib.crc32(image))
+        p['missions'][0]['records'] = marker['records'];p['missions'][0]['records'][0]['fields'] = []
+        p['required_mechanics'] += ['native-route', 'native-flight-gates']
+        legacy = encode(p, image, 123)
+        p['missions'][0]['flight_gates'] = plan
+        project_module.validate(p);packed = encode(p, image, 123)
+        self.assertEqual(packed[:8], b'SFECPK15')
+        size = struct.unpack_from('<I', packed, 8)[0]
+        self.assertEqual(packed[12:12+size], legacy)
+        self.assertEqual(struct.unpack_from('<6I', packed, 12+size), (1, 1, 0x8003, 1024, 512, 1))
+        self.assertEqual(struct.unpack_from('<I', packed, len(packed)-4)[0], zlib.crc32(packed[:-4]))
+        p['required_mechanics'].remove('native-flight-gates')
+        with self.assertRaises(ProjectError): project_module.validate(p)
+
 if __name__ == '__main__': unittest.main()

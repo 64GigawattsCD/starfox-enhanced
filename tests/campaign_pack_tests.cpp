@@ -109,6 +109,22 @@ int main(int argc,char** argv) try {
     rejected([&]{(void)starfox::campaign::decode(briefing_pack(bytes,{"No route"}));});
     rejected([&]{(void)starfox::campaign::decode(briefing_pack(briefing,{"Nested",""}));});
     auto corrupt_brief=briefing;corrupt_brief.back()^=1;rejected([&]{(void)starfox::campaign::decode(corrupt_brief);});
+    const auto gated_pack=[&](const std::vector<std::uint8_t>& base,unsigned wait=1000,unsigned step=100) {
+        std::vector<std::uint8_t> out{'S','F','E','C','P','K','1','5'};word(out,static_cast<std::uint32_t>(base.size()));
+        out.insert(out.end(),base.begin(),base.end());word(out,2);
+        word(out,1);word(out,0x018003);word(out,wait);word(out,step);word(out,1);
+        word(out,100);word(out,0);word(out,0);word(out,10);word(out,10);word(out,0);
+        word(out,starfox::assets::crc32(out));return out;
+    };
+    const auto gate_bytes=gated_pack(briefing);const auto gate_pack=starfox::campaign::decode(gate_bytes);
+    check(gate_pack.route->has_flight_gates() && gate_pack.mission_briefings==briefed.mission_briefings);
+    check(gate_pack.route->missions[0].flight_gates->origin_cursor==0x018003 && !gate_pack.route->missions[1].flight_gates);
+    check(gate_pack.route->identity==starfox::assets::crc32(std::span(gate_bytes).first(gate_bytes.size()-4)));
+    for(std::size_t n=0;n<gate_bytes.size();++n)rejected([&]{(void)starfox::campaign::decode(std::span(gate_bytes).first(n));});
+    rejected([&]{(void)starfox::campaign::decode(gated_pack(gate_bytes));});
+    rejected([&]{(void)starfox::campaign::decode(gated_pack(briefing,100,100));});
+    rejected([&]{(void)starfox::campaign::decode(gated_pack(briefing,65537,100));});
+    auto corrupt_gate=gate_bytes;corrupt_gate.back()^=1;rejected([&]{(void)starfox::campaign::decode(corrupt_gate);});
     check(routed.route->identity==starfox::assets::crc32(std::span(v3).first(v3.size()-4)));
     for(std::size_t length=0;length<v3.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v3).first(length));});

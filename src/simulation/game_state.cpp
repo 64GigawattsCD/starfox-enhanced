@@ -99,6 +99,8 @@ std::vector<std::uint8_t> GameSimulation::save_state() const {
             :std::vector<std::uint8_t>{};
         a(arena);
     }
+    if(campaign_route_ && campaign_route_->has_flight_gates())
+        a(campaign_flight_gates_?campaign_flight_gates_->save_state():std::vector<std::uint8_t>{});
     return state::pack(0x47414d01U, assets::crc32(rom_->bytes()), a.bytes());
 }
 
@@ -204,6 +206,13 @@ std::unique_ptr<GameSimulation> GameSimulation::restored_state(
                     throw std::runtime_error("Completed arena campaign has no clear");
             }
         }
+    }
+    if(campaign_route_ && campaign_route_->has_flight_gates()) {
+        std::vector<std::uint8_t> gates;a(gates);
+        result->reset_campaign_flight_gates();
+        if(bool(result->campaign_flight_gates_)!=!gates.empty())
+            throw std::runtime_error("Saved campaign gate ownership mismatch");
+        if(result->campaign_flight_gates_)result->campaign_flight_gates_->load_state(gates);
     }
     a.finish();
     if(legacy_stereo_menu && result->pregame_page_==PregamePage::stereo && result->pregame_selection_>=3U)
