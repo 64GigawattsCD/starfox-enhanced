@@ -16,6 +16,24 @@ def routed():
     return p
 
 class RouteTests(unittest.TestCase):
+    def test_player_briefing_envelope_and_legacy_payload(self):
+        import zlib
+        p=routed();base=encode(p,IMAGE,123)
+        p['missions'][0]['briefing']='CLEAR THE BLOCKADE\nWork together.'
+        packed=encode(p,IMAGE,123)
+        self.assertEqual(packed[:8],b'SFECPK14')
+        size=struct.unpack_from('<I',packed,8)[0]
+        self.assertEqual(packed[12:12+size],base)
+        self.assertEqual(struct.unpack_from('<I',packed,len(packed)-4)[0],zlib.crc32(packed[:-4]))
+        del p['missions'][0]['briefing'];self.assertEqual(encode(p,IMAGE,123),base)
+        p['missions'][0]['brief']='Author notes stay out of runtime packs.'
+        self.assertEqual(encode(p,IMAGE,123),base)
+        for invalid in ('','  ', 'X'*321,'bad\ttext','bad'+chr(128)):
+            p['missions'][0]['briefing']=invalid
+            with self.assertRaises(ProjectError):encode(p,IMAGE,123)
+        q=fixture();q['missions'][0]['briefing']='No route'
+        with self.assertRaisesRegex(ProjectError,'native-route'):validate(q)
+
     def test_boss_program_versions_features_and_legacy_bytes(self):
         from arena_boss import pulse_sentry
         from interior import training_room

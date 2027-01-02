@@ -34,6 +34,7 @@ struct Pack {
     std::vector<Patch> patches;
     std::vector<Dialogue> dialogue;
     std::optional<Route> route;
+    std::vector<std::string> mission_briefings; // Presentation only, indexed by route mission.
 };
 
 inline Pack decode(std::span<const std::uint8_t> data) {
@@ -43,7 +44,31 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     if (!std::equal(magic.begin(), magic.end(), data.begin())
         || data[6]<'0' || data[6]>'9' || data[7]<'0' || data[7]>'9') fail();
     const unsigned version=(data[6]-'0')*10+data[7]-'0';
-    if(version<1 || version>13)fail();
+    if(version<1 || version>14)fail();
+    if(version==14) {
+        std::size_t at=8;const auto end=data.size()-4;
+        const auto read=[&]() {if(at>end || end-at<4)fail();std::uint32_t n{};for(unsigned i=0;i<4;++i)n|=std::uint32_t(data[at++])<<(8*i);return n;};
+        std::uint32_t checksum{};for(unsigned i=0;i<4;++i)checksum|=std::uint32_t(data[end+i])<<(8*i);
+        if(assets::crc32(data.first(end))!=checksum)fail();
+        const auto size=read();if(size<48 || size>end-at)fail();
+        const auto base=data.subspan(at,size);at+=size;
+        // Never permit nested envelopes, even when their checksums are valid.
+        if(base[6]>'1' || (base[6]=='1' && base[7]>'3'))fail();
+        auto pack=decode(base);if(!pack.route)fail();
+        const auto count=read();if(count!=pack.route->missions.size())fail();
+        bool any=false;
+        for(unsigned i=0;i<count;++i) {
+            const auto length=read();if(length>320 || length>end-at)fail();
+            const auto bytes=data.subspan(at,length);at+=length;
+            if(!std::all_of(bytes.begin(),bytes.end(),[](unsigned char c){return (c>=32 && c<=126) || c=='\n';}))fail();
+            const bool visible=std::any_of(bytes.begin(),bytes.end(),[](unsigned char c){return c>32;});
+            if(length && !visible)fail();any|=visible;
+            pack.mission_briefings.emplace_back(bytes.begin(),bytes.end());
+        }
+        if(at!=end || !any)fail();
+        pack.route->identity=checksum;
+        return pack;
+    }
     const bool version2=version>=2;
     const bool version3=version==3;
     const bool version4=version>=4;

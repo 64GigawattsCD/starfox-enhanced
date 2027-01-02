@@ -102,7 +102,11 @@ def validate(project):
     routed='native-route' in mechanics
     ids, spans = set(), []
     for mission in missions:
-        obj(mission, "id start_symbol exits records" + ''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on','brief') if key in mission), "mission")
+        obj(mission, "id start_symbol exits records" + ''.join(' '+key for key in ('kind','terrain','interior','boss_program','lock_on','brief','briefing') if key in mission), "mission")
+        if 'briefing' in mission:
+            from mission_briefs import validate_player_briefing
+            require(routed,'mission.briefing','player briefings require native-route')
+            validate_player_briefing(mission['briefing'])
         if 'brief' in mission:
             from mission_briefs import validate_brief
             validate_brief(mission['brief'])

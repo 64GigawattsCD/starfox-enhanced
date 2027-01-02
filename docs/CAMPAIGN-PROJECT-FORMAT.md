@@ -1021,3 +1021,31 @@ a priced pool; repeatable bosses and impossible caps are rejected. The review
 includes the cap alongside route minimum/maximum. These are authored boss-cost
 bounds, not measured difficulty or a price for native combat. See
 [selection rules and evidence](ARENA-BOSS-AUTHORING.md#whole-route-boss-budgets).
+
+### Player briefing pack contract
+
+`mission.briefing` is distinct from the editor-only `brief` notes. It accepts
+1-320 printable ASCII characters or newlines, must contain visible text, and
+requires `native-route`. Missions without a briefing use an empty entry. The
+compiler emits an opt-in SFECPK14 envelope: the complete existing version-1-13
+pack, followed by one bounded briefing string per route mission and an outer
+CRC32. Nested envelopes are rejected. The usual 1 MiB whole-pack cap remains.
+
+The C++ loader validates both checksums, the existing gameplay pack, route/count
+agreement, text bounds and characters, and at least one nonempty briefing.
+Briefings live in `Pack::mission_briefings`, outside simulation route fields.
+The outer checksum binds the route identity, so an opted-in pack has a distinct
+checkpoint identity; authors must use a new revision when changing published
+content. Existing packs and editor-only notes retain their previous bytes.
+
+This commit establishes transport and validation only. The library briefing
+screen and authoring controls still need integration; installed Android version
+24 cannot load this new envelope yet. Do not distribute briefing packs to it.
+
+All 166 campaign tests pass (`player-briefing-authoring-tests.log`) and C++ pack
+checks pass (`player-briefing-pack-tests.log`), including truncated/corrupt data,
+nested envelopes, missing routes, count mismatches and invalid text. The actual
+Python-compiled relay decodes in C++ with six mission entries and an embedded
+gameplay payload byte-identical to the verified original relay
+(`player-briefing-cross-language/receipt.json`). This is not UI or gameplay
+acceptance for the new format.

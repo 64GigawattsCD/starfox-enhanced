@@ -133,6 +133,16 @@ def encode(project, image, manifest, symbols=None):
         output.extend(struct.pack('<I',(3 if components else 1 if metered else 0) | (4 if terrain else 0) | (8 if interior else 0) | (16 if boss else 0) | (32 if lock_on else 0)))
     require(len(output)+4 <= 1024*1024, "pack", "compiled pack exceeds 1 MiB")
     output.extend(struct.pack("<I", zlib.crc32(output)))
+    if any('briefing' in m for m in project['missions']):
+        # Envelope retains the existing gameplay format without introducing
+        # artificial arena/lock-on requirements into native-only briefings.
+        framed=bytearray(b'SFECPK14')+struct.pack('<I',len(output))+output
+        framed.extend(struct.pack('<I',len(project['missions'])))
+        for mission in project['missions']:
+            briefing=mission.get('briefing','').encode('ascii')
+            framed.extend(struct.pack('<I',len(briefing)));framed.extend(briefing)
+        require(len(framed)+4<=1024*1024,'pack','compiled pack exceeds 1 MiB')
+        framed.extend(struct.pack('<I',zlib.crc32(framed)));output=framed
     return output
 
 def main():

@@ -26,7 +26,7 @@ std::vector<std::uint8_t> encoded(const std::vector<std::uint8_t>& image,std::st
 int main(int argc,char** argv) try {
     if(argc==2) {
         const auto pack=starfox::campaign::load(argv[1]);
-        std::cout<<pack.id<<" patches="<<pack.patches.size()<<'\n';return 0;
+        std::cout<<pack.id<<" patches="<<pack.patches.size()<<" briefings="<<pack.mission_briefings.size()<<'\n';return 0;
     }
     const std::vector<std::uint8_t> source{0x70,1,0xfc,3,4,5,6,0xaa};
     const auto bytes=encoded(source);
@@ -93,6 +93,22 @@ int main(int argc,char** argv) try {
     };
     const auto v3=version3(route);const auto routed=starfox::campaign::decode(v3);
     check(routed.route && routed.route->missions.size()==2 && routed.route->entry==0);
+    const auto briefing_pack=[&](const std::vector<std::uint8_t>& base,const std::vector<std::string>& lines) {
+        std::vector<std::uint8_t> out{'S','F','E','C','P','K','1','4'};word(out,static_cast<unsigned>(base.size()));
+        out.insert(out.end(),base.begin(),base.end());word(out,static_cast<unsigned>(lines.size()));
+        for(const auto& line:lines)text(out,line);word(out,starfox::assets::crc32(out));return out;
+    };
+    const auto briefing=briefing_pack(v3,{"CLEAR THE BLOCKADE\nKeep both pilots firing.",""});
+    const auto briefed=starfox::campaign::decode(briefing);
+    check(briefed.mission_briefings.size()==2 && briefed.mission_briefings[1].empty());
+    check(briefed.route->missions.size()==2 && briefed.route->entry==routed.route->entry);
+    auto applied=source;starfox::campaign::apply(briefed,applied,123);check(applied[2]==5);
+    for(std::size_t n=0;n<briefing.size();++n)rejected([&]{(void)starfox::campaign::decode(std::span(briefing).first(n));});
+    for(const auto& lines:std::vector<std::vector<std::string>>{{},{"one"},{"",""},{" \n",""},{std::string(321,'A'),""},{"bad\ttext",""},{std::string(1,char(128)),""}})
+        rejected([&]{(void)starfox::campaign::decode(briefing_pack(v3,lines));});
+    rejected([&]{(void)starfox::campaign::decode(briefing_pack(bytes,{"No route"}));});
+    rejected([&]{(void)starfox::campaign::decode(briefing_pack(briefing,{"Nested",""}));});
+    auto corrupt_brief=briefing;corrupt_brief.back()^=1;rejected([&]{(void)starfox::campaign::decode(corrupt_brief);});
     check(routed.route->identity==starfox::assets::crc32(std::span(v3).first(v3.size()-4)));
     for(std::size_t length=0;length<v3.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v3).first(length));});

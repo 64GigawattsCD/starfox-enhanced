@@ -32,3 +32,10 @@ def campaign_briefs(missions):
             text+='Review the selected phase program and any shield parts before tuning the encounter.'
         result[mission['id']]=validate_brief(text)
     return result
+
+
+def validate_player_briefing(text):
+    require(type(text) is str and 1<=len(text)<=320 and bool(text.strip())
+            and all(32<=ord(c)<=126 or c=='\n' for c in text),
+            'mission.briefing','use 1..320 printable ASCII characters or newlines')
+    return text
