@@ -42,12 +42,13 @@ No snapshot or battery save is written to the source ROM directory.
 
 ## Integration boundaries still required
 
-- Host-owned lifecycle and complete cold reset; the upstream core has process
-  globals and its reset routine alone is not a proven full reinitialization.
-- Encapsulated core symbols and one active session, with clean return to the
-  campaign library and repeat launch without changing SF1/EX state.
+- Connect the verified host-owned lifecycle/reset interface described below to
+  the desktop and mobile menu flow.
+- Exercise return to the actual campaign library and relaunch without changing
+  SF1/EX state; module-level isolation alone does not prove this host behavior.
 - Real menu/library entry, local import validation and isolated battery saves.
-- Host video/audio/input, controller disconnect behavior and original timing.
+- Connect host video/audio/input and controller disconnect behavior while
+  scheduling the module at its declared original hardware frame rate.
 - Bounded, validated, versioned production saves. The upstream raw native
   serializer silently skips truncated reads and is ABI-dependent; trusted
   in-memory checkpoints in this probe are not a safe public save-file interface.
@@ -70,3 +71,40 @@ Normal/Hard/Expert difficulty menu. Both trusted snapshots are 396,318 bytes.
 All 13 imported runtime/license files match their upstream manifest hashes.
 These runs prove boot, menu input and checkpoint continuation through this
 sequence; they do not prove an SF2 mission clear, audio output or host menu use.
+
+## Host session interface
+
+`include/starfox/sf2/session.h` exposes six C functions from the separate
+`starfox_sf2_runtime` shared module: open, step, video, audio, battery and close.
+The Windows export audit confirms exactly those six names; no CPU/PPU/global
+runtime symbols are exported. Static `starfox_sf2_core` is only an internal
+implementation and the raw diagnostic probe's dependency. No filesystem or
+host device operations occur inside the session interface.
+
+Open validates the supported ROM's size/CRC and optional 64 KiB battery buffer,
+then copies both into module-owned memory. Busy/invalid opens do not replace an
+active session. One session is allowed per module, with all calls on one host
+thread. Close releases its ROM and clears exposed video/audio. A bounded 1 MiB
+private pristine-state allocation remains for later cold launches; its actual
+snapshot is 396,318 bytes. This is trusted process-local state, never a public
+save-file import. The original upstream bytes remain unchanged: two fork-owned
+translation-unit wrappers add resets for otherwise private bus/controller and
+audio FIFO/resampling state omitted by the upstream machine serializer.
+
+The host owns scheduling (21477272 / 357368 frames per second), button mapping,
+ARGB presentation, the 48 kHz stereo audio queue and isolated battery-file I/O.
+It must drain audio each emulated frame on the session thread; a device callback
+uses the host queue. Video is a borrowed buffer until the next step/close.
+Battery import/export uses exactly 65,536 bytes and performs no implicit writes.
+No public checkpoint-file restore is exposed until validation/versioning exists.
+
+`sf2-session-test.log` passes two 1200-frame launches separated by a 360-frame
+session with different inputs, an imported synthetic battery image and undrained
+audio. Each of the 1200 video frames, audio batches and sample counts matches
+between the clean launches. Both finish at clock 428795132, visible-frame CRC
+8fd66703 (also matching the independent raw-runtime capture), 958308 stereo
+sample frames and battery CRC 41c747b9. Battery import/export round-trips exactly;
+invalid ROM/battery sizes, second ownership and closed access are rejected.
+The test opens no window/audio device and never writes the original game/save.
+This establishes repeatable module lifecycle and output, not a playable host
+menu entry, disk save policy, audible playback or Android ABI acceptance.

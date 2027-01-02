@@ -14,5 +14,8 @@ APU mode are used; optional smoothing, HD and slowdown removal stay disabled.
 The headless integration check reads the owner's existing supported ROM directly
 and writes only bounded captures under validation scratch. It never writes SRAM
 beside that ROM. This is not yet a selectable game, mobile port or production
-save-file interface. Runtime globals, complete reset, state validation, namespaced
-symbols, host video/audio/input and isolated battery saves still need an adapter.
+save-file interface. A fork-owned shared module now isolates runtime globals and exposes six host
+session functions, with repeatable cold launch, video/audio/input and byte-level
+battery import/export. The host menu, isolated battery files and validated
+production checkpoint format remain separate work. See
+`docs/VANILLA-SF2-INTEGRATION.md`.
