@@ -1054,3 +1054,28 @@ The desktop library now exposes a paginated, read-only **MISSION BRIEFINGS**
 action for packs using this contract. See [viewer behavior and validation](ANDROID-CAMPAIGN-LIBRARY.md#player-briefings-in-the-library).
 This supersedes the earlier format milestone's missing-screen status; Android
 packages and automatic in-mission presentation have not yet been updated.
+
+Player briefings can now be edited in **Routes > Mission > Player briefing**.
+The separate author-notes field is unchanged. The form marks briefing edits as
+pending, validates before changing the draft (including before a mission rename),
+and supports Store, Revert, clear-to-remove, Validate and apply, save/reopen and
+Undo. Applying a briefing adds the existing `native-route` dependency through the
+route editor. Bulk route JSON includes the field; older bulk edits that omit it
+preserve existing briefing text. Use the dedicated field to remove it explicitly.
+
+All 167 campaign tests pass in `briefing-editor-tests.log`. Six hidden editor UI
+cases pass in `briefing-editor-ui.log`, including invalid briefing rejection,
+reverting pending edits, reopening stored text, removal and Undo. These tests
+also retain the existing author-note and boss editor workflows.
+
+The briefing-bearing relay also has gameplay acceptance on this desktop. The
+native verifier clears five missions at tick 1886 with both pilots damaging all
+three arena bosses; its complete input recording is byte-identical to the prior
+unbriefed relay (`player-briefing-cross-language/input-parity.json`, SHA-256
+`3dc4a7d3a82a4c71abcfcb2452c4a79e18b91368237aa5cb4e02347ed0d3a9ed`).
+Software and GPU-window playback match all 19 checkpoints and final state
+`2bef9b4d507eee51`, with no checkpoint or native-dispatch errors
+(`player-briefing-cross-language/runtime/receipt.json`). The state hash differs
+from the old pack because the new envelope deliberately binds a different route
+identity. Arena geometry remains software inside either window backend. This
+verifies the tested relay, not every possible briefing pack or Android runtime.

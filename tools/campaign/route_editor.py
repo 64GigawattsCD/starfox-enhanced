@@ -76,6 +76,13 @@ class RouteDraft:
         if text:mission['brief']=text
         else:mission.pop('brief',None)
 
+    def set_briefing(self, mid, text):
+        from mission_briefs import validate_player_briefing
+        if text:validate_player_briefing(text)
+        mission=self.mission(mid)
+        if text:mission['briefing']=text
+        else:mission.pop('briefing',None)
+
     def set_terrain(self, mid, heights):
         mission=self.mission(mid)
         require(mission.get('kind')=='arena-sentry',mid,'terrain requires a sentry arena')
@@ -169,6 +176,8 @@ class RouteEditor:
         self.start_entry=ttk.Entry(right,textvariable=self.start);self.start_entry.pack(fill='x')
         ttk.Label(right,text='Mission brief (author notes; not in-game dialogue)').pack(anchor='w',pady=(8,0))
         self.brief=self.tk.Text(right,height=5,wrap='word',undo=True);self.brief.pack(fill='x')
+        ttk.Label(right,text='Player briefing (library viewer; 320 ASCII characters, blank removes)').pack(anchor='w',pady=(8,0))
+        self.briefing=self.tk.Text(right,height=4,wrap='word',undo=True);self.briefing.pack(fill='x')
         self.terrain_button=ttk.Button(right,text='Edit terrain heights',command=lambda:editor.safe(self.edit_terrain))
         self.terrain_button.pack(fill='x',pady=6)
         self.interior_button=ttk.Button(right,text='Edit interior solids',command=lambda:editor.safe(self.edit_interior))
@@ -200,7 +209,7 @@ class RouteEditor:
         selected=self.missions.selection()
         return selected[0] if selected else None
 
-    def state(self):return (self.mid.get(),self.start.get(),{k:v.get() for k,v in self.exit_values.items()},self.lock_on.get(),self.brief.get('1.0','end-1c'))
+    def state(self):return (self.mid.get(),self.start.get(),{k:v.get() for k,v in self.exit_values.items()},self.lock_on.get(),self.brief.get('1.0','end-1c'),self.briefing.get('1.0','end-1c'))
 
     def dirty(self):return self.snapshot is not None and self.state()!=self.snapshot
 
@@ -235,6 +244,7 @@ class RouteEditor:
         self.exit_button.configure(state='disabled' if arena else 'normal')
         self.mid.set(mid);self.start.set(mission['start_symbol'])
         self.brief.delete('1.0','end');self.brief.insert('1.0',mission.get('brief',''))
+        self.briefing.delete('1.0','end');self.briefing.insert('1.0',mission.get('briefing',''))
         self.exit_values={name:self.tk.StringVar(value=ENDING if target is None else target) for name,target in mission['exits'].items()}
         self.render_exits();self.snapshot=self.state()
 
@@ -462,11 +472,15 @@ class RouteEditor:
         from mission_briefs import validate_brief
         brief=self.brief.get('1.0','end-1c')
         if brief:validate_brief(brief)
+        from mission_briefs import validate_player_briefing
+        briefing=self.briefing.get('1.0','end-1c')
+        if briefing:validate_player_briefing(briefing)
         self.draft.entry=self.entry.get()
         self.draft.update(self.loaded,self.mid.get(),self.start.get(),
                           {name:None if value.get()==ENDING else value.get() for name,value in self.exit_values.items()})
         if self.draft.mission(self.mid.get()).get('kind')=='arena-sentry':self.draft.set_lock_on(self.mid.get(),self.lock_on.get())
         self.draft.set_brief(self.mid.get(),brief)
+        self.draft.set_briefing(self.mid.get(),briefing)
         self.refresh(self.mid.get());self.message.set('Mission stored in draft. Validate and apply to update the project.')
 
     def revert(self):

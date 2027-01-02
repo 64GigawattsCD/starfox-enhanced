@@ -247,3 +247,9 @@ Physical controller/touch ergonomics, Android lifecycle and gameplay acceptance
 for briefing-bearing packs remain pending. The library viewer is implemented;
 authoring controls and automatic mission-transition presentation are separate
 remaining work.
+
+The route editor now authors the player text directly, and the tested briefing
+relay passes full desktop gameplay. See [authoring and gameplay evidence](CAMPAIGN-PROJECT-FORMAT.md#player-briefing-pack-contract).
+Android runtime acceptance and automatic mission-transition presentation remain
+open; the earlier statements about missing authoring controls and desktop
+briefing-pack gameplay describe the previous milestone.

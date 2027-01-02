@@ -10,6 +10,23 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_player_briefing_preservation_removal_and_undo(self):
+        from route_editor import RouteDraft
+        doc=Document(fixture());draft=RouteDraft(doc)
+        draft.set_brief('stage','Author notes');draft.set_briefing('stage','BLOCKADE\nDefeat the commander.');draft.apply()
+        authored=copy.deepcopy(doc.project)
+        doc.replace_routes('stage',[dict(id='stage',start_symbol='LEVEL1_1',exits={'clear':None})])
+        self.assertEqual(doc.project,authored)
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'briefing.json';doc.save(path);self.assertEqual(load(path),authored)
+        draft=RouteDraft(doc)
+        for invalid in ('X'*321,'bad\ttext',chr(128)):
+            with self.assertRaises(ProjectError):draft.set_briefing('stage',invalid)
+            self.assertEqual(draft.missions,authored['missions'])
+        draft.set_briefing('stage','');draft.apply()
+        self.assertNotIn('briefing',doc.project['missions'][0]);self.assertEqual(doc.project['missions'][0]['brief'],'Author notes')
+        doc.undo();self.assertEqual(doc.project,authored)
+
     def test_mission_brief_roundtrip_bulk_preservation_and_undo(self):
         from route_editor import RouteDraft
         doc=Document(fixture());draft=RouteDraft(doc);draft.set_brief('stage','RELAY\nClear the blockade together.');draft.apply()

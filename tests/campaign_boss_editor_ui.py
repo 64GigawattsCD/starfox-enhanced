@@ -27,6 +27,23 @@ class BossEditorUI(unittest.TestCase):
         route.store();route.apply();authored=copy.deepcopy(doc.project)
         reopened=RouteEditor(host);self.assertEqual(reopened.brief.get('1.0','end-1c'),authored['missions'][0]['brief'])
         reopened.window.destroy();doc.undo();self.assertEqual(doc.project,before)
+    def test_player_briefing_dirty_validation_revert_store_and_undo(self):
+        root=tk.Tk();root.withdraw();self.addCleanup(lambda:(root.update_idletasks(),root.destroy()))
+        doc=Document(fixture());host=SimpleNamespace(tk=tk,doc=doc,window=root,safe=lambda fn:fn(),populate=lambda:None)
+        route=RouteEditor(host);before=copy.deepcopy(doc.project)
+        route.briefing.insert('1.0','x'*321);self.assertTrue(route.dirty())
+        route.mid.set('renamed')
+        with self.assertRaises(ProjectError):route.store()
+        self.assertEqual(route.draft.missions,before['missions'])
+        route.revert();self.assertFalse(route.dirty());self.assertEqual(route.briefing.get('1.0','end-1c'),'')
+        route.briefing.insert('1.0','BLOCKADE\nDefeat the commander together.')
+        route.store();route.apply();authored=copy.deepcopy(doc.project)
+        reopened=RouteEditor(host)
+        self.assertEqual(reopened.briefing.get('1.0','end-1c'),authored['missions'][0]['briefing'])
+        reopened.briefing.delete('1.0','end');reopened.store();reopened.apply()
+        self.assertNotIn('briefing',doc.project['missions'][0]);doc.undo();self.assertEqual(doc.project,authored)
+        doc.undo();self.assertEqual(doc.project,before)
+
     def setUp(self):
         original=tk.Toplevel
         class HiddenWindow(original):
