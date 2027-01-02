@@ -496,3 +496,44 @@ mech/tank/core play, connect turret aim to combat/cameras and real device contro
 add original tank art and typed campaign layout support, then clear an appropriate
 authored tank stage and boss. Separate worlds per vehicle type would not satisfy
 cross-type collision, damage, ownership or the user's mixed-vehicle co-op goal.
+
+
+## Shared mech/tank world controller
+
+`DockableGroundVehicles` in `dockable_ground.hpp` now owns one DockableWorld for
+both mech and tank sites. A pilot's occupied body selects its movement policy;
+body kind is not attached to the pilot. Both proposals resolve through the same
+P1-then-P2 swept collision/ownership transaction, so a tank cannot drive through
+a mech, occupy its body ID twice or avoid a damaged body by changing adapters.
+Damage, empty/wrecked geometry, input edges, disconnects and checked exits share
+that same registry. This is source integration, not yet a selectable combat mode.
+
+`GroundControls` carries ordinary flight/mech movement controls plus independent
+turret/elevation axes. Tanks interpret negative movement pitch as forward
+throttle. Mechs reuse `advance_ground_controls`, retaining the established yaw,
+weapon pitch, acceleration, braking and boost policy; their turret heading
+matches their hull and their track phases remain zero. Tank handling and complete
+footprint support stay unchanged. Parked headings, aim and health belong to the
+body when pilots swap from mech to tank or back.
+
+`DockableTanks` is now a compatibility facade over this implementation. Its
+existing controls and version-1 bytes are preserved. Mixed/mech ground saves use
+a separate GRD1 type marker, version 1, with the same explicit layout/state
+binding. The existing DockableMechs controller and legacy arena saves are not
+migrated or changed. A future combat adapter must explicitly select/read the
+correct controller and retain old save compatibility.
+
+`ground-tank-compatibility.json` compares a captured pre-refactor tank scenario
+with the same post-refactor run: all 445 save bytes match. The new mixed suite
+covers both pilot/type assignments, independent handling, cross-type blocking,
+simultaneous competition, cross-type redocking, parked damage/aim persistence,
+controls after swapping, emergency ejection, all truncated save prefixes,
+changed-kind rejection and paused/resumed continuation. An 80-tick comparison
+matches the established mech world's bytes and drive values exactly.
+`ground-targeted.log` passes; `ground-tests.log` passes all 36 source-only suites.
+
+The next required integration is ArenaCombat/save encoding, shared rendering
+with separate hull/turret orientation, device controls and typed campaign packs.
+Then validate an authored mixed-vehicle stage/boss and mobile behavior. No tank
+runtime build, hardware deployment or production-content acceptance is claimed
+by this controller milestone.

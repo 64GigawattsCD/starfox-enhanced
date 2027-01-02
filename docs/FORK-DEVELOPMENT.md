@@ -1668,3 +1668,11 @@ and versioned saved continuation. All 35 source-only suites pass in
 `tank-controls-tests.log`. This is not yet a selectable tank mode: the shared
 mixed-vehicle combat host, art, campaign schema, devices and authored tank content
 remain open. See [the controller contract](DOCKABLE-VEHICLES-DESIGN.md#tank-source-controller-foundation).
+
+
+The shared mech/tank controller now resolves both types in one persistent world,
+including cross-type collision and pilot handoff. The tank-only compatibility
+facade preserves all captured version-1 save bytes, and legacy mech movement
+matches tick-for-tick. All 36 baseline suites pass in `ground-tests.log`.
+Combat/save, presentation, controls and campaign integration remain next; see
+[the mixed-world contract](DOCKABLE-VEHICLES-DESIGN.md#shared-mechtank-world-controller).

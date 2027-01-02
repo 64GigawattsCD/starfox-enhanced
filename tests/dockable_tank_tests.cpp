@@ -2,6 +2,8 @@
 #include <cmath>
 #include <iostream>
 #include <numbers>
+#include <fstream>
+#include <filesystem>
 using namespace starfox::simulation;
 #define check(ok) do {if(!(ok))throw std::runtime_error("tank check at line "+std::to_string(__LINE__));} while(false)
 template<class F>void rejects(F f){bool caught=false;try{f();}catch(const std::exception&){caught=true;}check(caught);}
@@ -11,7 +13,8 @@ TrigTables trig_fixture() {
     for(unsigned i=0;i<256;++i){auto bits=static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(32767*std::sin(2*std::numbers::pi*i/256))));bytes[512+i*2]=bits;bytes[513+i*2]=bits>>8;}
     return TrigTables::load(starfox::assets::RomImage{std::move(bytes)},starfox::assets::SymbolMap::parse("SINTAB $008000\nCOSTAB $008100\nSINTAB16 $008200\n"));
 }
-int main() try {
+int main(int argc,char** argv) try {
+    check(argc==1 || argc==2);
     const auto trig=trig_fixture();DockSite a{{10,DockBodyKind::tank,150}},b;
     a.position={-256,-32,0};a.half_extent={64,32,64};a.socket_offset={0,-48,0};a.egress_offset={0,-128,0};a.capture_half_extent=32;
     b=a;b.body.id=20;b.position[0]=256;
@@ -55,6 +58,10 @@ int main() try {
     result=tanks.tick(input,ends,{10,0},trig);check(result[0].ownership==DockingResult::docked);
     check(tanks.world().body_positions()[0]==parked && tanks.world().ownership().bodies[0].health==127 && tanks.drives()[0].turret_yaw==turret);
     const auto saved=tanks.save_state();
+    if(argc==2) {
+        check(!std::filesystem::exists(argv[1]));std::ofstream out(argv[1],std::ios::binary);
+        out.write(reinterpret_cast<const char*>(saved.data()),saved.size());out.close();check(bool(out));
+    }
     for(std::size_t n=0;n<saved.size();++n){rejects([&]{tanks.load_state(std::span(saved).first(n));});check(tanks.save_state()==saved);}
     auto corrupt=saved;corrupt.push_back(0);rejects([&]{tanks.load_state(corrupt);});check(tanks.save_state()==saved);
     auto changed=a;changed.body.maximum_health=151;DockableTanks incompatible{DockableWorld({changed,b},{},spawn)};
