@@ -12,16 +12,16 @@ code, assets or exact tuning are imported.
 The shared map shows home, fleet, approaching threats and a target list. Either
 player can choose with left/right and confirm with fire; P1 wins simultaneous
 conflicting commands. Confirmed travel continues while threats move. Contact
-switches to the existing split-screen software arena and a clear/defeat returns
+switches to the existing split-screen arena and a clear/defeat returns
 to the map. Home health and strategic time remain visible below the fight.
 
 Keyboard P1 uses arrows, C fire, Z boost, X brake and V transform. P2 uses WASD,
 Space fire, left Shift boost, left Ctrl brake and F transform. Enter also confirms
 the map selection. Existing arena gamepad mappings and stable player slots are
 reused. P/Start pauses both clocks; focus loss pauses the visible window. Escape
-exits. The prototype is silent and uses software rendering. Arena combat uses
-the shared interpolated presentation; GPU geometry, touch controls and
-physical-controller acceptance remain unverified here.
+exits. The prototype is silent and defaults to software rendering. Arena combat
+uses the shared interpolated presentation. Optional GPU geometry is described
+below; touch controls and physical-controller acceptance remain unverified here.
 
 The fixed demo scenario has three inbound threats and two encounter definitions:
 the default sentry and the two-part shield boss. `--save NEW_FILE` writes the
@@ -60,6 +60,30 @@ The midpoint image was inspected. Four malformed capture/pause option combinatio
 are rejected before asset loading. Reproduce the runtime batch with
 `tools/fork-interception-presentation.py`, supplying the existing executable,
 asset companion, demo scenario, historical final save and a fresh output folder.
+
+`--gpu` requires GPU geometry for both arena views, using the existing `GpuScene`
+renderer. `--auto-gpu` tries the same path and falls back to software if device
+creation or scene rendering fails. These modes are mutually exclusive; neither
+changes simulation or checkpoints. Each pilot has its own offscreen GPU scene,
+read back into the existing palette framebuffer for HUD/map composition. This
+is not a GPU presentation swapchain or a performance claim. Software remains the
+default, including campaign-library launches. The editor's Use GPU for previews
+when available option selects automatic fallback and defaults off. Driver and
+fallback details are recorded in the preview log; required GPU failures report an
+error rather than silently passing a GPU check. Lighting presets remain separate
+work.
+
+The full desktop build and all 11 hidden editor tests pass. The five-case
+`interception-gpu/receipt.json` batch uses Direct3D 12: an interpolated flight
+capture is byte-identical to software, both bosses clear with the historical
+final save, and a fresh-process tick-400 GPU continuation produces that same
+save (`5c3f9f6948ec2462`, home 70 at tick 600). The successful runs render 122,
+684 and 1870 GPU views respectively. Forcing an unavailable driver exercises
+automatic software fallback with exact image/save parity and required-mode
+failure without a checkpoint. Device-creation fallback is exercised; a real
+mid-render device-loss failure has not been injected. Reproduce this batch using
+`tools/fork-interception-gpu.py` with the successful software presentation
+receipt directory as `--reference`.
 
 `InterceptionSession` now joins the strategy core to the production two-player
 `ArenaCombat` simulation. Its bounded mission table owns terrain, interiors and

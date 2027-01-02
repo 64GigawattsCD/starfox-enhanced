@@ -11,7 +11,7 @@ from arena_boss import pulse_sentry,patrol_sentry,shield_sentry
 
 PRESETS={'Default':None,'Pulse':pulse_sentry,'Patrol':patrol_sentry,'Shield':shield_sentry}
 
-def launch_preview(executable,bundle,pack,hidden=True):
+def launch_preview(executable,bundle,pack,hidden=True,gpu=False):
     executable,bundle,pack=(Path(p).resolve() for p in (executable,bundle,pack))
     for path in (executable,bundle,pack):require(path.is_file(),'preview','missing input: '+str(path))
     outputs={key:pack.with_suffix(suffix) for key,suffix in
@@ -23,6 +23,7 @@ def launch_preview(executable,bundle,pack,hidden=True):
     env.update(SDL_AUDIO_DRIVER='dummy',SDL_AUDIODRIVER='dummy')
     command=[str(executable),'--interception',str(bundle),'--scenario',str(pack),
              '--save',str(outputs['save']),'--capture',str(outputs['capture'])]
+    if gpu:command.append('--auto-gpu')
     if hidden:
         command.extend(['--hidden','--ticks','200'])
         for driver in ('HIDAPI','XINPUT','RAWINPUT','WGI','DINPUT','GAMEINPUT'):env['SDL_JOYSTICK_'+driver]='0'
@@ -115,6 +116,7 @@ class Editor:
             ttk.Button(bar,text=label,command=lambda f=action:self.safe(f)).pack(side='left',padx=2)
         self.preview_hidden=tk.BooleanVar(value=True)
         ttk.Checkbutton(bar,text='Hidden preview',variable=self.preview_hidden).pack(side='left')
+        self.preview_gpu=tk.BooleanVar(value=False)
         self.status=tk.StringVar();ttk.Label(window,textvariable=self.status,padding=6).pack(side='bottom',fill='x')
         notebook=ttk.Notebook(window);notebook.pack(fill='both',expand=True,padx=8,pady=8)
         settings=ttk.Frame(notebook,padding=10);threats=ttk.Frame(notebook,padding=10);missions=ttk.Frame(notebook,padding=10)
@@ -123,6 +125,7 @@ class Editor:
         ttk.Button(settings,text='Apply all form edits',command=lambda:self.safe(self.apply_settings)).pack(anchor='w',pady=8)
         ttk.Button(settings,text='Pressure and boss estimates',command=lambda:self.safe(self.report)).pack(anchor='w')
         ttk.Button(settings,text='Generate boss variant',command=lambda:self.safe(self.generate_variant)).pack(anchor='w')
+        ttk.Checkbutton(settings,text='Use GPU for previews when available',variable=self.preview_gpu).pack(anchor='w',pady=4)
         ttk.Label(settings,text='Two players share one fleet. Launch times are fixed ticks (20 per second).\nOther threats keep moving during a boss fight. Home health reaching zero ends the scenario.').pack(anchor='w')
         self.map=tk.Canvas(settings,width=380,height=220,background='#101a27',highlightthickness=0);self.map.pack(side='right',fill='both',expand=True)
         self.threat_list=ttk.Treeview(threats,columns=('mission','launch','speed','damage'),height=9,selectmode='browse')
@@ -225,7 +228,7 @@ class Editor:
         compiled=self.compile()
         if not compiled:return
         pack,bundle=compiled
-        self.preview_process,outputs=launch_preview(executable,bundle,pack,self.preview_hidden.get())
+        self.preview_process,outputs=launch_preview(executable,bundle,pack,self.preview_hidden.get(),self.preview_gpu.get())
         process=self.preview_process
         self.status.set('Silent preview running. '+('Hidden: 10 seconds of simulation, no pilot input. ' if self.preview_hidden.get() else 'Use game controls; Escape exits. ')+'Log: '+str(outputs['log']))
         def finished():

@@ -72,8 +72,9 @@ class ScenarioUiTests(unittest.TestCase):
         self.assertTrue(outputs['log'].is_file())
         other=self.folder/'interactive.sfei';other.write_bytes(b'fixture')
         with patch('interception_editor.subprocess.Popen') as start:
-            launch_preview(exe,bundle,other,False)
+            launch_preview(exe,bundle,other,False,True)
             self.assertNotIn('--hidden',start.call_args.args[0]);self.assertNotIn('--ticks',start.call_args.args[0])
+            self.assertIn('--auto-gpu',start.call_args.args[0])
 
     def test_preview_pending_cancel_and_active_guards(self):
         e=self.editor;e.settings['title'][0].set('Unapplied')

@@ -14,6 +14,9 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+#include "starfox/render/gpu_scene.hpp"
+#endif
 
 namespace starfox::app {
 namespace {
@@ -42,14 +45,52 @@ std::array<input::ButtonMask,2> keyboard() {
 }
 struct Surface {
     SDL_Window* window{};SDL_Renderer* renderer{};SDL_Texture* texture{};ArenaInput input;
-    bool initialized{};
-    ~Surface(){input.close();SDL_DestroyTexture(texture);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);if(initialized)SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD);}
+    bool initialized{},gpu_active{},gpu_fallback{};std::uint64_t gpu_views{};
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+    SDL_GPUDevice* device{};std::array<render::GpuScene,2> scenes;
+#endif
+    void release_gpu() {
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+        for(auto& scene:scenes)scene.release_device();
+        if(device)SDL_DestroyGPUDevice(device);device=nullptr;
+#endif
+        gpu_active=false;
+    }
+    ~Surface(){input.close();release_gpu();SDL_DestroyTexture(texture);SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);if(initialized)SDL_QuitSubSystem(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD);}
+    void start_gpu(bool fallback) {
+        gpu_fallback=fallback;
+        std::string reason="GPU scenes are unavailable in this build";
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+        device=SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV|SDL_GPU_SHADERFORMAT_DXIL|SDL_GPU_SHADERFORMAT_MSL,false,nullptr);
+        if(device) {
+            gpu_active=true;
+            std::cout<<"interception_geometry=gpu driver="<<SDL_GetGPUDeviceDriver(device)<<" composition=readback\n";return;
+        }
+        reason=SDL_GetError();
+#endif
+        if(!fallback)throw std::runtime_error("interception GPU: "+reason);
+        std::cout<<"interception_geometry=software fallback="<<reason<<'\n';
+    }
+    void draw(const render::AllRangeView& view,render::Framebuffer& target,unsigned pilot) {
+#if defined(STARFOX_SDL_GPU_EFFECTS)
+        if(gpu_active) {
+            std::vector<render::GpuSceneDraw> draws;draws.reserve(view.draws.size());
+            for(const auto& draw:view.draws)draws.emplace_back(render::GpuModelDraw{draw.shape,draw.pose,{},false});
+            auto& scene=scenes.at(pilot);
+            if(scene.render_resident(device,224,192,draws) && scene.readback(target,nullptr)){++gpu_views;return;}
+            const auto reason=scene.status();
+            if(!gpu_fallback)throw std::runtime_error("interception GPU scene: "+reason);
+            release_gpu();std::cout<<"interception_geometry=software fallback="<<reason<<'\n';
+        }
+#endif
+        render::draw_all_range_view(view,target);
+    }
 };
 }
 int run_interception_desktop(int argc,char** argv) try {
-    if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP --capture-alpha 0..1000 --no-interpolation --stalls --pause-at-frame N --pause-frames N]");
+    if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP --capture-alpha 0..1000 --no-interpolation --gpu | --auto-gpu --stalls --pause-at-frame N --pause-frames N]");
     const auto assets=std::filesystem::u8path(argv[1]);std::filesystem::path save_path,load_path,capture,scenario_path,checkpoint_path;
-    bool hidden=false,verify=false,require_win=false,interpolate=true,stalls=false,sample_capture=false;
+    bool hidden=false,verify=false,require_win=false,interpolate=true,stalls=false,sample_capture=false,gpu=false,auto_gpu=false;
     unsigned ticks=0,fps=60,capture_alpha=1000,pause_at=0,pause_frames=0;
     for(int i=2;i<argc;++i) {
         const std::string_view option=argv[i];
@@ -58,6 +99,8 @@ int run_interception_desktop(int argc,char** argv) try {
         else if(option=="--require-win")require_win=true;
         else if(option=="--no-interpolation")interpolate=false;
         else if(option=="--stalls")stalls=true;
+        else if(option=="--gpu")gpu=true;
+        else if(option=="--auto-gpu")auto_gpu=true;
         else {
             if(++i>=argc)throw std::invalid_argument("missing interception option value");
             if(option=="--ticks")ticks=number(argv[i],100000);
@@ -75,6 +118,7 @@ int run_interception_desktop(int argc,char** argv) try {
     }
     if(verify){hidden=true;if(!ticks){ticks=2000;require_win=true;}}
     if(hidden && !ticks)throw std::invalid_argument("hidden interception run must be finite");
+    if(gpu && auto_gpu)throw std::invalid_argument("choose required GPU or automatic fallback, not both");
     if(sample_capture && (!ticks || capture.empty()))throw std::invalid_argument("capture-alpha requires a finite run and capture path");
     if(bool(pause_at)!=bool(pause_frames) || ((pause_at || stalls) && !ticks))throw std::invalid_argument("pause/stall checks require a finite run and both pause options");
     if((!save_path.empty() && std::filesystem::exists(save_path)) || (!capture.empty() && std::filesystem::exists(capture)))throw std::invalid_argument("choose fresh interception output files");
@@ -103,6 +147,7 @@ int run_interception_desktop(int argc,char** argv) try {
     Surface ui;const auto check=[](bool ok){if(!ok)throw std::runtime_error(SDL_GetError());};
     check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD)); // Prototype has no audio.
     ui.initialized=true;
+    if(gpu || auto_gpu)ui.start_gpu(auto_gpu);
     const auto window_title="Star Fox Enhanced - "+(scenario?scenario->encounters.title:std::string("Interception prototype"));
     ui.window=SDL_CreateWindow(window_title.c_str(),896,480,SDL_WINDOW_RESIZABLE|(hidden?SDL_WINDOW_HIDDEN:0));check(ui.window!=nullptr);
     ui.renderer=SDL_CreateRenderer(ui.window,"software");check(ui.renderer!=nullptr);
@@ -200,7 +245,8 @@ int run_interception_desktop(int argc,char** argv) try {
             if(!interpolate || frozen || terminal)render_alpha=1;
             const auto visual=presentation.sample(render_alpha);
             if(visual.previous && render_alpha<1 && (visual.blend_pilot[0] || visual.blend_pilot[1]))++blended_frames;
-            scene.draw(arena.state().flight,&arena.state(),trig,arena_frame,frozen,{}, {},&visual);
+            scene.draw(arena.state().flight,&arena.state(),trig,arena_frame,frozen,{},
+                [&](const auto& view,auto& target,unsigned pilot){ui.draw(view,target,pilot);},&visual);
             std::copy(arena_frame.pixels().begin(),arena_frame.pixels().end(),frame.pixels().begin());
         } else {
             text.draw_ascii("INTERCEPTION - SHARED FLEET",8,6,frame,14,0);
@@ -254,6 +300,7 @@ int run_interception_desktop(int argc,char** argv) try {
     std::uint64_t hash=0;for(unsigned i=0;i<8;++i)hash|=std::uint64_t(checkpoint[checkpoint.size()-8+i])<<(i*8);
     std::cout<<"interception_final ticks="<<game.strategy().ticks<<" won="<<game.strategy().won<<" lost="<<game.strategy().lost<<" home="<<game.strategy().home_health<<" clears="<<clears<<" state="<<std::hex<<hash<<std::dec<<" hidden="<<hidden<<'\n';
     std::cout<<std::dec<<"interception_presentation blended_frames="<<blended_frames<<" paused_frames="<<paused_frames<<" interpolation="<<interpolate<<'\n';
+    std::cout<<"interception_gpu views="<<ui.gpu_views<<" active="<<ui.gpu_active<<'\n';
     return require_win && !game.strategy().won?1:0;
 } catch(const std::exception& error){std::cerr<<"Interception prototype: "<<error.what()<<'\n';return 1;}
 
