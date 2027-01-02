@@ -50,3 +50,8 @@ Relevant build/check receipts are `touch-panel-final-build.log`,
 `touch-panel-baseline-tests.log` and `touch-panel-input-tests.log` under the local
 validation root. `tools/fork-arena-touch-runtime.py` reproduces the host batch
 from the existing local assets and reference checkpoints without copying a ROM.
+
+Android NDK r27d also compiles the arena host, strategic host and input adapter
+for `arm64-v8a` (`android/touch-arm64-objects-receipt.json`). This is source-object
+compatibility only. Linking/packaging needs more temporary scratch than the
+remaining approved allowance; no new APK or device result is claimed.
