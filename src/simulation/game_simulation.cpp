@@ -3036,7 +3036,8 @@ void GameSimulation::update_authored_boss_meter() {
 
 void GameSimulation::advance_campaign_mission() {
     if(!campaign_route_ || campaign_complete_) throw std::runtime_error("No active authored route");
-    const auto next=campaign_route_->next(campaign_mission_,pending_level_exit_);
+    const auto next=campaign_route_->next(campaign_mission_,pending_level_exit_,
+        campaign_flight_gates_ && campaign_flight_gates_->gates().complete());
     if(campaign_clears_==std::numeric_limits<std::uint32_t>::max())
         throw std::runtime_error("Campaign visit count exceeded its limit");
     ++campaign_clears_;campaign_score_+=stage_hit_score_;

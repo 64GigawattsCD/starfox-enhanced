@@ -125,6 +125,28 @@ int main(int argc,char** argv) try {
     rejected([&]{(void)starfox::campaign::decode(gated_pack(briefing,100,100));});
     rejected([&]{(void)starfox::campaign::decode(gated_pack(briefing,65537,100));});
     auto corrupt_gate=gate_bytes;corrupt_gate.back()^=1;rejected([&]{(void)starfox::campaign::decode(corrupt_gate);});
+    const auto gate_route_pack=[&](unsigned outcome) {
+        auto out=gate_bytes;out.resize(out.size()-4);out[7]='6';
+        // The first mission owns one gate; append its rule before mission two's presence flag.
+        std::vector<std::uint8_t> rule;word(rule,outcome);out.insert(out.end()-4,rule.begin(),rule.end());
+        word(out,starfox::assets::crc32(out));return out;
+    };
+    const auto gate_routed=starfox::campaign::decode(gate_route_pack(11));
+    auto objective=gate_routed.route->missions[0].flight_gates->create();
+    const auto choose=[&] {return gate_routed.route->next(0,1,objective.gates().complete());};
+    check(choose()==1); // Pending is not a success.
+    const std::array<starfox::simulation::GatePilot,2> pilots{{{0,0,true,1,0},{0,0,false,2,0}}};
+    objective.observe(0x018003,1000,0,pilots);objective.observe(0x018003,900,100,pilots);
+    check(choose()==starfox::campaign::ending);
+    const auto saved=objective.save_state();objective=gate_routed.route->missions[0].flight_gates->create();
+    objective.load_state(saved);check(choose()==starfox::campaign::ending);
+    objective=gate_routed.route->missions[0].flight_gates->create();objective.observe(0x018003,1000,0,pilots);
+    objective.fail();check(choose()==1);
+    check(gate_pack.route->next(0,1,true)==1); // v15 never changes routing.
+    check(gate_routed.route->next(0,11,false)==starfox::campaign::ending); // Native outcomes retained.
+    for(unsigned invalid:{2U,8U,9U,10U,17U,256U})rejected([&]{(void)starfox::campaign::decode(gate_route_pack(invalid));});
+    const auto rule_bytes=gate_route_pack(11);
+    for(std::size_t n=0;n<rule_bytes.size();++n)rejected([&]{(void)starfox::campaign::decode(std::span(rule_bytes).first(n));});
     check(routed.route->identity==starfox::assets::crc32(std::span(v3).first(v3.size()-4)));
     for(std::size_t length=0;length<v3.size();++length)
         rejected([&]{(void)starfox::campaign::decode(std::span(v3).first(length));});

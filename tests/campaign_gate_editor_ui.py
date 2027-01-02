@@ -45,6 +45,17 @@ class GateEditorUI(unittest.TestCase):
         self.doc.undo();self.assertEqual(self.doc.project,authored)
         self.doc.undo();self.assertEqual(self.doc.project,original)
 
+    def test_completion_exit_roundtrip_and_removed_exit_rejected(self):
+        self.route.draft.mission('stage')['exits']['native-11']=None
+        self.route.refresh('stage')
+        g=self.route.edit_flight_gates();g.add();g.completion_exit.set('native-11');g.store()
+        self.route.apply();authored=copy.deepcopy(self.doc.project)
+        reopened=RouteEditor(self.host);g=reopened.edit_flight_gates()
+        self.assertEqual(g.completion_exit.get(),'native-11');g.close()
+        reopened.draft.mission('stage')['exits'].pop('native-11')
+        with self.assertRaises(ProjectError):reopened.draft.apply()
+        self.assertEqual(self.doc.project,authored)
+
     def test_update_delete_cancel_and_invalid_origin(self):
         g=self.route.edit_flight_gates();g.add();g.add()
         g.table.selection_set('0');g.select();g.values['half_width'].set('64');g.update()

@@ -145,7 +145,8 @@ def encode(project, image, manifest, symbols=None):
         framed.extend(struct.pack('<I',zlib.crc32(framed)));output=framed
     if any('flight_gates' in m for m in project['missions']):
         from flight_gates import bind, bind_authored
-        framed=bytearray(b'SFECPK15')+struct.pack('<I',len(output))+output
+        gate_routes=any('completion_exit' in m.get('flight_gates',{}) for m in project['missions'])
+        framed=bytearray(b'SFECPK16' if gate_routes else b'SFECPK15')+struct.pack('<I',len(output))+output
         framed.extend(struct.pack('<I',len(project['missions'])))
         for mission in project['missions']:
             plan=mission.get('flight_gates')
@@ -159,6 +160,7 @@ def encode(project, image, manifest, symbols=None):
             framed.extend(struct.pack('<4I',bound['origin_cursor'],bound['origin_wait'],bound['maximum_step'],len(bound['gates'])))
             for gate in bound['gates']:
                 framed.extend(struct.pack('<I4i',gate['distance'],gate['x'],gate['y'],gate['half_width'],gate['half_height']))
+            if gate_routes:framed.extend(struct.pack('<I',int(plan['completion_exit'][7:]) if 'completion_exit' in plan else 0))
         require(len(framed)+4<=1024*1024,'pack','compiled pack exceeds 1 MiB')
         framed.extend(struct.pack('<I',zlib.crc32(framed)));output=framed
     return output

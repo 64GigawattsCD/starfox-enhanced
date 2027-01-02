@@ -127,6 +127,16 @@ class CompiledGatePlanTests(unittest.TestCase):
         self.assertEqual(packed[12:12+size], legacy)
         self.assertEqual(struct.unpack_from('<6I', packed, 12+size), (1, 1, 0x8003, 1024, 512, 1))
         self.assertEqual(struct.unpack_from('<I', packed, len(packed)-4)[0], zlib.crc32(packed[:-4]))
+        plan['completion_exit']='native-11'
+        with self.assertRaises(ProjectError): project_module.validate(p)
+        p['missions'][0]['exits']['native-11']=None
+        project_module.validate(p);routed=encode(p,image,123)
+        self.assertEqual(routed[:8],b'SFECPK16')
+        self.assertEqual(struct.unpack_from('<I',routed,len(routed)-8)[0],11)
+        for invalid in ('clear','native-8','native-10','native-17',11,None):
+            plan['completion_exit']=invalid
+            with self.assertRaises(ProjectError): project_module.validate(p)
+        plan['completion_exit']='native-11'
         p['required_mechanics'].remove('native-flight-gates')
         with self.assertRaises(ProjectError): project_module.validate(p)
 

@@ -19,6 +19,7 @@ class GateEditor:
         self.record=self.tk.StringVar(value=old.get('origin_record',next(iter(records),'')))
         self.program=self.tk.StringVar(value=old.get('origin_program',next(iter(self.programs),'')))
         self.command=self.tk.StringVar(value=old.get('origin_command',''))
+        self.completion_exit=self.tk.StringVar(value=old.get('completion_exit','(Native route)'))
         self.maximum_step=self.tk.StringVar(value=str(old.get('maximum_step',512)))
         form=ttk.Frame(self.window,padding=10);form.pack(fill='x')
         self.choices={}
@@ -33,6 +34,8 @@ class GateEditor:
         self.choices['Encounter'].bind('<<ComboboxSelected>>',lambda e:self.origins(True))
         ttk.Label(form,text='Maximum source step').grid(row=4,column=0,sticky='w')
         ttk.Entry(form,textvariable=self.maximum_step,width=12).grid(row=4,column=1,sticky='w')
+        ttk.Label(form,text='When all gates clear').grid(row=5,column=0,sticky='w')
+        ttk.Combobox(form,textvariable=self.completion_exit,values=['(Native route)']+[e for e in self.mission['exits'] if e!='clear'],state='readonly',width=50).grid(row=5,column=1,sticky='ew')
         ttk.Label(self.window,text='Distance and X/Y use native world units. Width/height are half apertures.\n'
             'Store this draft, then Validate and apply in Routes. Compiling verifies the native origin.',padding=10).pack(fill='x')
         table_frame=ttk.Frame(self.window);table_frame.pack(fill='both',expand=True,padx=10)
@@ -71,6 +74,7 @@ class GateEditor:
         except ValueError:raise ProjectError('Maximum source step must be an integer.')
         origin={'origin_record':self.record.get()} if self.mode.get()=='Imported wait' else {
             'origin_program':self.program.get(),'origin_command':self.command.get()}
+        if self.completion_exit.get()!='(Native route)':origin['completion_exit']=self.completion_exit.get()
         return dict(format_version=1,maximum_step=step,gates=copy.deepcopy(self.gates if gates is None else gates),**origin)
 
     def refresh(self):

@@ -1,7 +1,7 @@
 """Checked authoring contract for native rail gate origins.
 
 Mission flight_gates descriptors require native-flight-gates and native-route.
-The pack compiler binds them to SFECPK15 runtime gate definitions.
+The pack compiler binds them to SFECPK15/16 runtime gate definitions.
 """
 from project import obj, array, ident, integer, require
 
@@ -9,7 +9,10 @@ from project import obj, array, ident, integer, require
 def validate(plan):
     require(type(plan) is dict, 'flight gates', 'expected object')
     origins = 'origin_record' if 'origin_record' in plan else 'origin_program origin_command'
-    obj(plan, 'format_version maximum_step gates ' + origins, 'flight gates')
+    obj(plan, 'format_version maximum_step gates ' + origins + (' completion_exit' if 'completion_exit' in plan else ''), 'flight gates')
+    if 'completion_exit' in plan:
+        require(plan['completion_exit'] in [f'native-{n}' for n in range(1,17) if n not in (8,9,10)],
+                'flight gates.completion_exit','expected native exit name')
     integer(plan['format_version'], 1, 1, 'flight gates.version')
     for key in origins.split():
         ident(plan[key], 'flight gates.' + key)
@@ -101,6 +104,8 @@ def validate_reference(plan, mission, programs):
     """Check authoring references before a document edit is committed."""
     validate(plan)
     require(mission.get('kind', 'native') == 'native', 'flight gates', 'native mission required')
+    if 'completion_exit' in plan:
+        require(plan['completion_exit'] in mission['exits'],'flight gates.completion_exit','exit must be declared on this mission')
     if 'origin_record' in plan:
         matches=[r for r in mission['records'] if r['id']==plan['origin_record']]
         require(len(matches)==1,'flight gates.origin','missing or ambiguous origin record')

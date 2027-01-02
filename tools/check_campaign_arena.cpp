@@ -22,7 +22,8 @@ void tick(simulation::GameSimulation& game,input::ButtonMask p1=input::b|input::
 }
 }
 int main(int argc,char** argv) try {
-    if(argc!=2 && argc!=5) throw std::runtime_error("usage: starfox_campaign_arena_check ASSETS.BIN [PACK NATIVE_INPUTS NEW_RECORDING]");
+    const bool expect_failed_gates=argc==6 && std::string_view{argv[5]}=="--expect-failed-gates";
+    if(argc!=2 && argc!=5 && !expect_failed_gates) throw std::runtime_error("usage: starfox_campaign_arena_check ASSETS.BIN [PACK NATIVE_INPUTS NEW_RECORDING [--expect-failed-gates]]");
     if(std::filesystem::file_size(argv[1])>64*1024*1024) throw std::runtime_error("asset companion too large");
     std::ifstream file(argv[1],std::ios::binary);
     const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(file),{}};
@@ -30,7 +31,7 @@ int main(int argc,char** argv) try {
     const auto manifest=std::uint32_t(bytes[8])|(std::uint32_t(bytes[9])<<8)|(std::uint32_t(bytes[10])<<16)|(std::uint32_t(bytes[11])<<24);
     auto bundle=assets::decode_runtime_bundle(bytes,manifest);
     std::optional<campaign::Pack> pack;
-    if(argc==5) {
+    if(argc>=5) {
         pack=campaign::load(argv[2]);check(pack->ex && pack->route && pack->route->has_arena(),"expected EX arena route pack");
         campaign::apply(*pack,bundle.starfox_ex_rom,manifest);
     }
@@ -135,13 +136,15 @@ int main(int argc,char** argv) try {
             }
             if(const auto* gates=game->campaign_flight_gates()) {
                 const auto index=game->campaign_mission();
-                check(!gates->gates().state().failed,"campaign flight gates failed");
-                if(gates->active() && !gate_saved[index] && gates->gates().state().distance>=1000) {
+                check(expect_failed_gates || !gates->gates().state().failed,"campaign flight gates failed");
+                check(!expect_failed_gates || !gates->gates().complete(),"expected gate failure but sequence completed");
+                if(gates->active() && !gate_saved[index] && (gates->gates().state().distance>=1000 || gates->gates().state().failed)) {
                     const auto gate_bytes=gates->save_state();
                     const auto snapshot=game->save_state();auto restored=game->restored_state(snapshot);
                     check(restored->campaign_flight_gates() && restored->campaign_flight_gates()->save_state()==gate_bytes,
                         "active gate checkpoint changed during game restoration");
-                    auto changed=*pack->route;++changed.missions[index].flight_gates->gates[0].x;
+                    auto changed=*pack->route;auto& changed_x=changed.missions[index].flight_gates->gates[0].x;
+                    changed_x+=changed_x==32768?-1:1;
                     auto incompatible=make();incompatible->configure_campaign_route(changed);
                     bool rejected=false;try{static_cast<void>(incompatible->restored_state(snapshot));}
                     catch(const std::runtime_error&){rejected=true;}
@@ -150,8 +153,8 @@ int main(int argc,char** argv) try {
                     std::cout<<"gate-game-checkpoint mission="<<index<<" tick="<<tick+1<<'\n';
                 }
                 const auto* current=game->campaign_flight_gates();
-                if(current->gates().complete() && !gate_completed[index]) {
-                    gate_completed[index]=true;std::cout<<"gate-complete mission="<<index<<" tick="<<tick+1<<" owners=";
+                if((expect_failed_gates?current->gates().state().failed:current->gates().complete()) && !gate_completed[index]) {
+                    gate_completed[index]=true;std::cout<<(expect_failed_gates?"gate-failed mission=":"gate-complete mission=")<<index<<" tick="<<tick+1<<" owners=";
                     for(std::size_t n=0;n<current->gates().state().cleared;++n)std::cout<<unsigned(current->gates().state().cleared_by[n]);
                     std::cout<<'\n';
                 }
@@ -171,8 +174,8 @@ int main(int argc,char** argv) try {
                 check(arena_seen && native_seen,"mixed route did not visit both adapters");
                 for(std::size_t n=0;n<gate_completed.size();++n)
                     if(gate_visited[n] && pack->route->missions[n].flight_gates)
-                        check(gate_completed[n] && gate_saved[n],"visited mission gates did not activate, restore and complete");
-                if(pack->route->has_flight_gates())check(std::find(gate_completed.begin(),gate_completed.end(),true)!=gate_completed.end(),"no campaign gates completed");
+                        check(gate_completed[n] && gate_saved[n],"visited mission gates did not activate, restore and reach the expected outcome");
+                if(pack->route->has_flight_gates())check(std::find(gate_completed.begin(),gate_completed.end(),true)!=gate_completed.end(),"no campaign gate outcomes observed");
                 if(gate_reference)std::cout<<"gate-game-continuation checks="<<gate_continuation_checks<<'\n';
                 std::cout<<"mixed-route complete=1 ticks="<<tick+1<<" clears="<<game->campaign_clears()<<'\n';return 0;
             }

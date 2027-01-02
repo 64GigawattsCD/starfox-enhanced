@@ -4,7 +4,8 @@ Current integration: SFECPK15 carries gate plans into GameSimulation, including
 source-tick updates and whole-game checkpoint restoration. The historical
 sections below describe earlier milestones; the session-integration section at
 the end gives current evidence and remaining work. Visible arches, rescue
-tracking, route consequences and the actual Corneria content remain unfinished.
+tracking, the rescue-and-gates conjunction and the actual Corneria content remain unfinished.
+Generic gate-completion routing is available as described below.
 
 ## Reference and acceptance scope
 
@@ -372,3 +373,36 @@ without FPS enabled: 19 matching checkpoints, clear at source tick 1886, state
 local validation directory. Both final frame-1240 captures were inspected:
 `GATES 5/7` and FPS occupy opposite ends of the top row, above the shield bars.
 Android has not yet been rebuilt for pack v15 or this HUD.
+
+## Gate-completion route rule
+
+Optional `completion_exit` selects an existing mission exit after all authored
+flight gates clear. It is evaluated at the normal successful mission handoff,
+using source-owned state; it does not end the stage early or simulate a native
+exit command. Pending/missed gates retain native routing. Packs without the
+field keep their v15 bytes; plans with it use v16. The gate editor offers the
+mission's declared exits and rejects removal of an exit still used by a rule.
+This gate-only rule is not the required Corneria rescue conjunction.
+
+Native validation in `gate-route/receipt.json` uses identical two-player inputs
+through the first handoff at tick 647. Cleared gates override the recorded
+return-flight request and enter city-return (mission 2); missed gates retain
+return-flight (mission 1). Both routes clear all three bosses with both pilots
+contributing damage, at ticks 1886 and 1857 respectively. An active gate save
+and two failed gate saves restore into fresh whole-game sessions; independent
+uninterrupted sessions match all 1886/1857 subsequent source-tick comparisons.
+The original v15 pack recompiles byte-identically. `missed.log` records a test
+harness coordinate-boundary mistake; `missed-final.log` supersedes it.
+
+All 29 baseline C++ suites and 177 campaign Python tests pass. Four hidden Tk
+workflows include completion-exit persistence and rejected referenced-exit
+removal. Unit tests also cover pending, completed/restored and failed selection,
+missing/forbidden exit references, truncated v16 payloads and legacy routing.
+The rebuilt desktop passed both outcomes in software and GPU: cleared route
+19/19 matching checkpoints, final tick 1886 state `d8e736a6d6129c22`; missed route
+19/19 matching checkpoints, final tick 1857 state `48e19e5883b0cb8a`. No checkpoint
+or dispatch errors occurred. Both frame-1420 captures per outcome were inspected:
+`GATES CLEAR 7/7` and `GATES MISSED 0/7` are readable above the shields with FPS
+on the right. Receipts are `gate-route/cleared-runtime/receipt.json` and
+`gate-route/missed-runtime/receipt.json`. Android v25 remains without v15/v16
+support; its next build and hardware acceptance are still pending.

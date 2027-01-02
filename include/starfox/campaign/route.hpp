@@ -19,6 +19,7 @@ struct FlightGates {
     std::uint32_t origin_cursor{};
     std::uint16_t origin_wait{},maximum_step{};
     std::vector<simulation::FlightGate> gates;
+    std::uint8_t completion_exit{}; // Zero preserves native routing; otherwise selects a declared exit.
     simulation::AuthoredFlightGates create() const {return {origin_cursor,origin_wait,gates,maximum_step};}
 };
 struct Mission {std::string id,start_symbol;std::vector<Exit> exits;MissionKind kind{MissionKind::native};std::array<std::uint16_t,81> terrain{};simulation::ArenaInterior interior{};std::optional<simulation::ArenaBossProgram> boss_program;bool lock_on{};std::optional<FlightGates> flight_gates;};
@@ -66,6 +67,10 @@ struct Route {
             const auto& m=missions[i];
             if(m.flight_gates) {
                 if(m.kind!=MissionKind::native)fail();
+                if(m.flight_gates->completion_exit) {
+                    const auto name="native-"+std::to_string(m.flight_gates->completion_exit);
+                    if(!valid_exit(name) || std::none_of(m.exits.begin(),m.exits.end(),[&](const auto& e){return e.name==name;}))fail();
+                }
                 try {static_cast<void>(m.flight_gates->create());}catch(const std::invalid_argument&){fail();}
             }
             if(m.lock_on && m.kind!=MissionKind::arena_sentry)fail();
@@ -108,8 +113,10 @@ struct Route {
         if(std::find(reached.begin(),reached.end(),false)!=reached.end()
             || std::find(finishes.begin(),finishes.end(),false)!=finishes.end()) fail();
     }
-    std::uint32_t next(std::uint32_t current,unsigned native_exit) const {
+    std::uint32_t next(std::uint32_t current,unsigned native_exit,bool gates_complete=false) const {
         if(current>=missions.size()) throw std::runtime_error("Invalid campaign position");
+        const auto& gates=missions[current].flight_gates;
+        if(gates_complete && gates && gates->completion_exit) native_exit=gates->completion_exit;
         const auto specific="native-"+std::to_string(native_exit);
         const auto& exits=missions[current].exits;
         for(const auto& e:exits) if(e.name==specific) return e.target;

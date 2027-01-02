@@ -44,8 +44,8 @@ inline Pack decode(std::span<const std::uint8_t> data) {
     if (!std::equal(magic.begin(), magic.end(), data.begin())
         || data[6]<'0' || data[6]>'9' || data[7]<'0' || data[7]>'9') fail();
     const unsigned version=(data[6]-'0')*10+data[7]-'0';
-    if(version<1 || version>15)fail();
-    if(version==15) {
+    if(version<1 || version>16)fail();
+    if(version==15 || version==16) {
         std::size_t at=8;const auto end=data.size()-4;
         const auto read=[&]() {if(at>end || end-at<4)fail();std::uint32_t n{};for(unsigned i=0;i<4;++i)n|=std::uint32_t(data[at++])<<(8*i);return n;};
         std::uint32_t checksum{};for(unsigned i=0;i<4;++i)checksum|=std::uint32_t(data[end+i])<<(8*i);
@@ -66,6 +66,10 @@ inline Pack decode(std::span<const std::uint8_t> data) {
                 gate.x=std::bit_cast<std::int32_t>(read());gate.y=std::bit_cast<std::int32_t>(read());
                 gate.half_width=std::bit_cast<std::int32_t>(read());gate.half_height=std::bit_cast<std::int32_t>(read());
                 gates.gates.push_back(gate);
+            }
+            if(version==16) {
+                const auto outcome=read();if(outcome>16)fail();
+                gates.completion_exit=static_cast<std::uint8_t>(outcome);
             }
             mission.flight_gates=std::move(gates);
         }

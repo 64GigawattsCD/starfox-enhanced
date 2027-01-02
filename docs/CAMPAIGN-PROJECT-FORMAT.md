@@ -1102,8 +1102,8 @@ wrappers, arena gate definitions, oversized values and trailing data are rejecte
 The entire pack remains bounded to 1 MiB. A v14 inner pack retains its briefings.
 
 These records now drive the normal source-tick game session and participate in
-whole-game saves. They currently expose progress only: route selection, rescue
-conjunction, editor controls, visual arch geometry and HUD remain separate work.
+whole-game saves. The editor and progress HUD are available. Rescue conjunction
+and visual arch geometry remain separate work.
 Existing installed v25 Android builds do not support this new pack version.
 
 Flight gate plans can now be edited through Routes -> Edit flight gates for an
@@ -1114,3 +1114,28 @@ existing gate plans; use Remove all gates in the dedicated editor to remove one.
 Deleting a referenced origin program/command is rejected until the gate plan
 is updated or removed. Compilation still verifies actual native bytes and patch
 ownership against the user's local asset companion.
+
+### Gate-completion routing (SFECPK16)
+
+A gate plan may additionally specify `completion_exit`, for example `native-12`.
+It must name an exit already declared on the same mission; `clear` and native
+terminal/death codes 8, 9 and 10 are not accepted. At a successful mission
+handoff, a completed gate sequence selects that exit's target. Pending, missed
+or incomplete gates retain the normal native exit/fallback selection. This
+rule chooses a route target; it does not emit a native exit command, advance the
+mission early, change its tally/fade, or prevent the native map from taking a
+separately authored exit. Authors requiring an exclusive objective branch must
+not emit that same exit independently from their native timeline.
+
+In Routes -> Edit flight gates, **When all gates clear** lists the mission's
+explicit exits; **(Native route)** removes the rule. Deleting its referenced
+exit is rejected when applying the document. The selection survives editor
+reopening and ordinary mission/target renaming through the existing exit map.
+
+The compiler emits SFECPK16 only if at least one plan has a completion rule.
+It has the same layout as v15, with one additional u32 after each present
+mission's gate array: 0 for native routing, otherwise the declared native exit
+number (1..16 excluding 8, 9, 10). No extra word follows an absent mission.
+The inner pack is still limited to v1..14, and the outer checksum remains the
+route identity used by whole-game saves. Plans without rules retain v15 bytes.
+This is a reusable gate-only rule, not the Corneria rescue-and-gates conjunction.
