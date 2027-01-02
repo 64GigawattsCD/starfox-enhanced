@@ -69,6 +69,16 @@ public:
         }
     }
     const std::array<WaterTransferState,2>& state() const noexcept {return state_;}
+    const WaterTransferLane& lane(std::uint32_t id) const {return find(id);}
+    const std::vector<WaterTransferLane>& lanes() const noexcept {return lanes_;}
+    // Emergency ascent retraces the validated path without changing position.
+    void return_to_air(unsigned pilot) {
+        auto& s=state_.at(pilot);
+        if(!s.lane || !s.descending)return;
+        s.elapsed=static_cast<std::uint16_t>(duration(find(s.lane))-s.elapsed);s.descending=false;
+    }
+    // Only the owning lifecycle adapter may discard a dead core's reservation.
+    void discard_dead_core(unsigned pilot) {state_.at(pilot)={};}
     bool arrived(unsigned pilot) const {const auto& s=state_.at(pilot);return s.lane && s.elapsed==duration(find(s.lane));}
     bool sealed(unsigned pilot) const {return state_.at(pilot).lane && !arrived(pilot);}
     WaterPoint position(unsigned pilot) const {

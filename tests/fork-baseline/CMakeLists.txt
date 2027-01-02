@@ -263,3 +263,11 @@ add_executable(starfox_fork_water_transfer_tests
 target_include_directories(starfox_fork_water_transfer_tests PRIVATE "${STARFOX_ROOT}/include")
 target_compile_features(starfox_fork_water_transfer_tests PRIVATE cxx_std_20)
 add_test(NAME starfox_fork_water_transfer_tests COMMAND starfox_fork_water_transfer_tests)
+
+add_executable(starfox_fork_submarine_transfer_tests
+    "${STARFOX_ROOT}/tests/submarine_transfer_tests.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_interior.cpp"
+    "${STARFOX_ROOT}/src/simulation/arena_terrain.cpp")
+target_include_directories(starfox_fork_submarine_transfer_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_submarine_transfer_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_submarine_transfer_tests COMMAND starfox_fork_submarine_transfer_tests)

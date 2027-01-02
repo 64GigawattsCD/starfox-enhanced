@@ -804,3 +804,41 @@ layer changes before releasing corridor reservations. Submarine movement,
 weapons, dynamic-body clearance, moving socket paths, stage/boss recovery when
 all subs are lost, pack/editor integration, rendering and device validation
 remain open. Ground `DockableWorld` still rejects submarines intentionally.
+
+
+### Submarine ownership and transfer lifecycle
+
+`simulation/submarine_transfers.hpp` now joins the persistent body registry to
+sealed transfers. Descent reserves a live unoccupied submarine; ascent retains
+that ownership until a checked air arrival, then releases the same body without
+healing it or its core. Each pilot independently reports upper, lower, sealed or
+dead state. A sealed transfer continues safely through disconnect; new voluntary
+requests do not. The registry advances once per source tick, and pause advances
+neither registry nor transfers.
+
+Body destruction during descent reverses the current path coordinate toward air
+without a position discontinuity. Destruction after lower arrival requests an
+emergency ascent using the stage's current position/segment-matched path, even
+if the pilot is disconnected. Missing or invalid recovery geometry produces an
+explicit recovery-required result and retains the submerged core; it never
+silently enables underwater Arwing flight. Core death releases only that pilot's
+occupancy and corridor reservation. No core or body is respawned automatically.
+
+The adapter returns arrival positions for the stage movement state. It does not
+authorize arbitrary pose changes: input positions must come from that state,
+and ordinary movement must remain disabled while the layer is sealed. The
+submarine movement host, moving-body/socket clearance and complete recovery-lane
+coverage across every gameplay segment are still required. In particular, the
+fixture with both bodies lost does not prove complete Aquas/Zoness boss or exit
+reachability.
+
+Composite saves bind both component layouts and cross-check body ownership
+against every pending transfer, including wreck/direction consistency. Invalid
+requests and malformed restores leave live state unchanged. The full 39-suite
+source batch passes in `submarine-transfer-final-tests.log`; the expanded
+`submarine-recovery-tests.log` covers P1-only/P2-only/mixed operation, both lower
+bodies lost, no healing, competing reservations, disconnects, core death, every
+descent-tick destruction/return, saved continuation and every truncated save.
+This source component is not yet selected by a campaign pack or deployed to
+phone/TV; submarine controls, weapons, rendering and production stages remain
+open.
