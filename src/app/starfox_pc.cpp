@@ -1,3 +1,4 @@
+#include "starfox/app/flight_gate_status.hpp"
 #include "starfox/render/arena_scene.hpp"
 #include "starfox/simulation/arena_save.hpp"
 #if defined(_WIN32) && !defined(NOMINMAX)
@@ -9856,6 +9857,7 @@ int main(int argc, char** argv) {
         starfox::render::Framebuffer planet_text_overlay{
             snes_width, snes_height};
         starfox::render::Framebuffer live_fps_overlay{64U, 12U};
+        starfox::render::Framebuffer flight_gate_overlay{1U,12U};
         starfox::render::Framebuffer pipeline_preparation_overlay{224U,12U};
         bool ray_preparation_was_pending=false;
         starfox::render::Framebuffer exit_confirmation_overlay{112U, 40U};
@@ -16676,6 +16678,18 @@ int main(int argc, char** argv) {
                     static_cast<std::int32_t>(display_width
                         - live_fps_overlay.width() - 4U);
                 presentation_effects.host_overlay_y = 4;
+            }
+            if(const auto* gates=game.campaign_flight_gates();gates
+                && game.flow_state()==starfox::simulation::GameFlowState::gameplay
+                && !game.in_setup_menu() && !hud_editor.active) {
+                if(flight_gate_overlay.width()!=display_width)
+                    flight_gate_overlay=starfox::render::Framebuffer{display_width,12U};
+                flight_gate_overlay.clear();
+                text_renderer.draw_ascii(starfox::app::flight_gate_status(*gates),4,0,flight_gate_overlay,1U,0U);
+                if(game.show_fps())text_renderer.draw_ascii("FPS "+std::to_string(live_fps.fps()),
+                    int(display_width)-68,0,flight_gate_overlay,1U,0U);
+                presentation_effects.host_overlay=&flight_gate_overlay;
+                presentation_effects.host_overlay_x=0;presentation_effects.host_overlay_y=4;
             }
             const bool ray_preparation_pending=window.preparing_ray_pipelines();
             if(ray_preparation_pending!=ray_preparation_was_pending) {

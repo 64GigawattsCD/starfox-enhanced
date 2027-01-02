@@ -351,3 +351,24 @@ also pass. No visible windows, game audio or device launches were used.
 Rendered gate geometry, objective HUD, game preview acceptance, rescue tracking
 and route consequences remain outstanding; these editor controls do not claim
 completion of the whole level-tool roadmap.
+
+## Gate progress HUD
+
+The desktop presentation now reads gate state through a presentation-only
+formatter: `GATES READY 0/N`, `GATES X/N`, `GATES CLEAR N/N`, or
+`GATES MISSED X/N`. The shared host overlay draws outlined white text beneath
+the top margin, independent of scene palette and lighting. FPS remains available
+on the right side of the same top row. Gate status is hidden in setup and HUD editing; ungated routes
+use the unchanged overlay path. The formatter does not advance objectives or
+modify checkpoint state. The targeted gate suite covers all four labels and
+verifies state remains unchanged when formatting.
+
+This is progress feedback, not rendered arch geometry or a route-branch rule.
+
+The rebuilt desktop passed the full relay replay on software and GPU with and
+without FPS enabled: 19 matching checkpoints, clear at source tick 1886, state
+`5bf9e69729f4e36a`, no checkpoint or dispatch errors. Receipts are
+`flight-hud-runtime/receipt.json` and `flight-hud-final/receipt.json` in the
+local validation directory. Both final frame-1240 captures were inspected:
+`GATES 5/7` and FPS occupy opposite ends of the top row, above the shield bars.
+Android has not yet been rebuilt for pack v15 or this HUD.

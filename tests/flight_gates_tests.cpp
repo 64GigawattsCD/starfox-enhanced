@@ -1,5 +1,6 @@
 #include "starfox/simulation/flight_gates.hpp"
 #include <iostream>
+#include "starfox/app/flight_gate_status.hpp"
 using namespace starfox::simulation;
 void check(bool okay){if(!okay)throw std::runtime_error("Flight gate check failed");}
 template<class F>void rejects(F f){bool rejected=false;try{f();}catch(const std::invalid_argument&){rejected=true;}check(rejected);}
@@ -148,6 +149,13 @@ int main() try {
     rejects([]{AuthoredFlightGates bad{0x018002,1000,{{100,0,0,10,10}},100};});
     rejects([]{AuthoredFlightGates bad{0x1008003,1000,{{100,0,0,10,10}},100};});
     rejects([]{AuthoredFlightGates bad{0x018003,100,{{100,0,0,10,10}},100};});
+    using starfox::app::flight_gate_status;
+    check(flight_gate_status(waiting)=="GATES READY 0/1");
+    check(flight_gate_status(loaded_origin)=="GATES CLEAR 1/1");
+    check(flight_gate_status(restored_failure)=="GATES MISSED 0/1");
+    auto active_hud=authored();active_hud.load_state(active_bytes);
+    const auto hud_before=active_hud.save_state();check(flight_gate_status(active_hud)=="GATES 0/1");
+    check(active_hud.save_state()==hud_before);
     std::cout<<"Ordered flight gates: team ownership, rescue conjunction, swept edges, missed gates, discontinuity and state-copy continuation passed\n";
     return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

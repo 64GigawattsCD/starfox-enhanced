@@ -95,6 +95,7 @@ public:
         }
         state_=restored;
     }
+    std::size_t size() const noexcept {return gates_.size();}
     const FlightGateProgress& state() const noexcept {return state_;}
     void fail() noexcept {state_.failed=true;}
     bool complete() const noexcept {return state_.cleared==gates_.size() && !state_.failed;}

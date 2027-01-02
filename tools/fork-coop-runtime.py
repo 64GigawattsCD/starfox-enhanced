@@ -38,6 +38,7 @@ def main():
     parser.add_argument('--frames', type=int, default=20000)
     parser.add_argument('--renderer', choices=('BOTH', 'SOFTWARE', 'GPU'), default='BOTH')
     parser.add_argument('--effects', action='store_true')
+    parser.add_argument('--show-fps', action='store_true', help='Include the FPS overlay in the captured gameplay')
     parser.add_argument('--language', type=int, choices=range(6), default=0)
     parser.add_argument('--capture-frame', type=int, help='Keep one bounded gameplay capture at this presentation frame')
     parser.add_argument('--save-at-frame', type=int, help='Save slot 0 at this frame for a fresh-process continuation check')
@@ -113,6 +114,7 @@ def main():
             'STARFOX_TEST_TIMING_MODE': 'UNLOCKED', 'STARFOX_TEST_GOD_MODE': '0',
             'STARFOX_CAPTURE_PATH': str(capture), 'SDL_AUDIO_DRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy',
         })
+        if args.show_fps:env['STARFOX_TEST_SHOW_FPS']='1'
         if args.library_selection:
             env['STARFOX_TEST_CAMPAIGN_ACTIONS'] = ('0:down,1:down,2:enter,3:down,4:enter' if args.resume
                 else '0:down,1:down,2:enter,3:right,4:enter')
@@ -148,7 +150,7 @@ def main():
         resume_ticks.append(resume_tick)
         selected = re.search(r'renderer-picker:.*actual=(\S+)', log)
         actual = selected.group(1) if selected else None
-        result = {'renderer': renderer, 'actual_renderer': actual, 'effects': args.effects, 'language': args.language, 'exit_code': exit_code, 'capture': capture.is_file(),
+        result = {'renderer': renderer, 'actual_renderer': actual, 'effects': args.effects, 'fps_overlay': args.show_fps, 'language': args.language, 'exit_code': exit_code, 'capture': capture.is_file(),
             'stage_clear': 'coop-replay clear=1 two_seen=1' in log,
             'resume_tick': resume_tick, 'checkpoint_errors': log.count('campaign checkpoint failed:'),
             'path_dispatch_errors': len(re.findall(r'(?:recovered failed path object|native path cleanup failed|native strategy dispatch failed)', log)),
