@@ -368,7 +368,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             else paused=!paused;
         }
         if(retry_requested) {
-            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program,{combat.state().flight.pilots[0].ship,combat.state().flight.pilots[1].ship},combat.state().lock_on,combat.state().mechs?combat.state().mechs->sites:std::vector<simulation::DockSite>{}};clock.reset();paused=false;
+            combat=simulation::ArenaCombat{combat.state().flight.terrain,combat.state().flight.interior,combat.state().boss_program,{combat.state().flight.pilots[0].ship,combat.state().flight.pilots[1].ship},combat.state().lock_on,combat.state().mechs?combat.state().mechs->sites:std::vector<simulation::DockSite>{},combat.state().mechs?std::optional{combat.state().mechs->spawn}:std::nullopt};clock.reset();paused=false;
             downs={};respawns={};surface.input.discard_pending_actions();previous=started;++retries;
             std::cout<<"arena_retry count="<<retries<<" health=100,100 reserves=2,2 boss=240\n";
         }
@@ -478,7 +478,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         <<" respawns="<<respawns[0]<<','<<respawns[1]<<" retries="<<retries<<'\n';
     if(options.boss && combat.state().mechs) {
         const auto& saved=*combat.state().mechs;
-        simulation::DockableMechs mechs{simulation::DockableWorld(saved.sites,current().interior,saved.spawn),current().terrain};mechs.load_state(saved.controller);
+        simulation::ArenaGroundController mechs{simulation::DockableWorld(saved.sites,current().interior,saved.spawn),current().terrain};mechs.load_state(saved.controller);
         const auto& world=mechs.world();std::cout<<"arena_mechs occupancy="<<world.ownership().cores[0].body<<','<<world.ownership().cores[1].body;
         for(unsigned i=0;i<world.sites().size();++i)std::cout<<" body"<<world.sites()[i].body.id<<'='<<world.ownership().bodies[i].health<<','<<world.body_positions()[i][0]<<','<<world.body_positions()[i][1]<<','<<world.body_positions()[i][2];
         std::cout<<'\n';

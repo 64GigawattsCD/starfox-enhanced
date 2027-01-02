@@ -2,6 +2,7 @@
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/render/walker_model.hpp"
 #include "starfox/render/dockable_mech_model.hpp"
+#include "starfox/render/dockable_tank_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
 #include "starfox/render/arena_interior.hpp"
 #include <stdexcept>
@@ -41,7 +42,7 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
  const simulation::TrigTables& trig,Framebuffer& split,bool paused,std::string_view outcome_hint,const DrawView& draw_view,const ArenaVisualState* visual,std::string_view lock_hint,std::array<std::string_view,2> pilot_names) const {
  if(split.width()!=448 || split.height()!=192 || split.draw_scale()!=1 || split.command_buffer())
   throw std::invalid_argument("arena scene needs a 448x192 raster target");
-        std::optional<simulation::DockableMechs> mechs;
+        std::optional<simulation::ArenaGroundController> mechs;
         if(combat && combat->mechs) {
             const auto& saved=*combat->mechs;
             mechs.emplace(simulation::DockableWorld(saved.sites,flight.interior,saved.spawn),flight.terrain);mechs->load_state(saved.controller);
@@ -107,9 +108,14 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             const auto& world=mechs->world();
             for(unsigned i=0;i<world.sites().size();++i) {
                 unsigned occupant=0;for(unsigned p=0;p<2;++p)if(world.ownership().cores[p].body==world.sites()[i].body.id)occupant=p+1;
-                chassis.push_back(dockable_mech_model(world.sites()[i],occupant,!world.ownership().bodies[i].health));
-                simulation::AllRangePilot pose;pose.position=world.body_positions()[i];pose.yaw=mechs->drives()[i].yaw;
+                simulation::AllRangePilot pose;pose.position=world.body_positions()[i];pose.yaw=mechs->drive(i).hull_yaw;
                 if(visual)for(const auto& body:visual->mechs)if(body.id==world.sites()[i].body.id){pose.position=body.position;pose.yaw=body.yaw;}
+                auto aim=mechs->drive(i).aim_yaw;auto pitch=mechs->drive(i).pitch;
+                if(visual)for(const auto& body:visual->mechs)if(body.id==world.sites()[i].body.id){aim=body.aim_yaw;pitch=body.gun_pitch;}
+                const auto& site=world.sites()[i];const bool wreck=!world.ownership().bodies[i].health;
+                chassis.push_back(site.body.kind==simulation::DockBodyKind::tank
+                    ?dockable_tank_model(site,occupant,wreck,static_cast<std::uint16_t>(aim-pose.yaw),pitch)
+                    :dockable_mech_model(site,occupant,wreck));
                 actors.push_back(all_range_pilot_instance(chassis.back(),2000+i,pose));
             }
         }
@@ -182,9 +188,10 @@ void ArenaScene::draw(const simulation::AllRangeState& flight,const simulation::
             const auto body=mechs?mechs->world().ownership().cores[p].body:0;
             const char* label=body?"MECH":mode==simulation::ArenaVehicle::flight?"ALL-RANGE":mode==simulation::ArenaVehicle::walker?"WALKER":
                 mode==simulation::ArenaVehicle::landing?"LANDING":"TAKEOFF";
+            if(body)for(const auto& site:mechs->world().sites())if(site.body.id==body && site.body.kind==simulation::DockBodyKind::tank)label="TANK";
             text_.draw_ascii("P"+std::to_string(p+1)+(pilot_names[p].empty()?std::string{"  "}:" "+std::string(pilot_names[p])+" ")+label,4,4,view,14,0);
             unsigned boost=flight.pilots[p].boost_energy;
-            if(body)for(unsigned i=0;i<mechs->world().sites().size();++i)if(mechs->world().sites()[i].body.id==body)boost=mechs->drives()[i].boost_energy;
+            if(body)for(unsigned i=0;i<mechs->world().sites().size();++i)if(mechs->world().sites()[i].body.id==body)boost=mechs->drive(i).boost_energy;
             text_.draw_ascii("BOOST "+std::to_string(boost)+(flight.pilots[p].ship==simulation::ArenaShip::balanced?std::string{}:" "+std::string(simulation::handling(flight.pilots[p].ship).name)),4,17,view,14,0);
             if(mechs) {
                 std::string status="ARWING CORE";

@@ -2,6 +2,7 @@
 #include <cmath>
 #include "starfox/render/arena_presentation.hpp"
 #include <fstream>
+#include <filesystem>
 #include <iterator>
 #include <iostream>
 #include <numbers>
@@ -70,6 +71,13 @@ int main(int argc,char** argv) {
     check(steering.state().flight.pilots[1].yaw==1024);
     bool aimed=false;for(const auto& shot:steering.state().shots)if(shot.life && shot.owner==1 && shot.velocity[0]>0 && shot.velocity[1]<0)aimed=true;
     check(aimed);
+    if(argc==4 && std::string_view(argv[1])=="--export") {
+        check(!std::filesystem::exists(argv[2]));
+        const auto fixture=encode_arena_save(steering.state(),static_cast<std::uint32_t>(std::stoul(argv[3])));
+        std::ofstream output(argv[2],std::ios::binary);output.write(reinterpret_cast<const char*>(fixture.data()),fixture.size());
+        output.close();check(bool(output));
+    }
+
     input[1].yaw=0;
     for(unsigned n=0;n<2;++n){
         auto state=steering.state();state.shots={};state.boss_delay=20;

@@ -579,11 +579,51 @@ simulation or saves. Tank height samples use the full footprint support query,
 including terrain peaks inside the footprint, rather than centre height alone.
 
 This history adapter is required before connecting tank geometry to ArenaScene.
-Tank art, the scene's shape dispatch, host controls and typed campaign pack
-integration remain pending; existing desktop/mobile binaries are unchanged.
+The scene geometry integration below follows this history adapter. Host controls
+and typed campaign pack integration remain pending.
 
 `ground-presentation-tests.log` passes all 37 source suites. The targeted receipt
 `ground-presentation-targeted.log` also passes independent midpoint aiming,
 60 presentation samples over a terrain peak, unchanged authoritative state and
 the 4,212-byte historical mech save roundtrip. These source checks do not replace
 rendered tank screenshots or device gameplay acceptance.
+
+
+### Tank scene geometry
+
+`dockable_tank_model.hpp` authors the original Kestrel Tracked Dock directly as
+native triangles: twin track pods, side tread plates, an open core cradle and
+an independently rotating turret with an elevating barrel. Player ownership,
+empty and wreck states use distinct palette accents. The Arwing remains its
+own actor; no protected ship geometry is copied into the chassis. Tracks are
+currently static geometry; suspension, animated tread travel and final art
+review remain open.
+
+The model stays inside a conservative 48/32/48 reference envelope across turret
+rotation and gun elevation. Horizontal scaling uses the smaller authored hull
+extent, retaining clearance at every hull heading. ArenaScene dispatches by body
+kind, uses separate interpolated hull/aim headings, sorts native triangles per
+camera, and labels the tank HUD correctly. Desktop save diagnostics accept the
+shared ground controller. Retry preserves authored initial core positions.
+
+`all_range_view_tests --tank OUTPUT.bmp` produces a four-view source-rendered
+contact sheet. `dockable_ground_combat_tests --export NEW.sfe MANIFEST` exports
+a local mixed occupied checkpoint for `tools/fork-ground-render.py`, which runs
+hidden silent software 60/240 FPS and GPU 60 FPS checks and compares final saves.
+These are renderer/checkpoint checks, not complete tank controls or campaign
+acceptance. Combat still emits the tank shot from the attached core; aligning
+the muzzle with the chassis barrel is an explicit next integration task.
+Typed campaign packs, live turret bindings and mobile deployment
+remain pending.
+
+Validation: `tank-scene-build.log` records the successful desktop rebuild;
+`tank-scene-tests.log` passes all 37 source suites. `tank-model.bmp` was visually
+inspected. `tank-scene-runtime/receipt.json` records three hidden silent runs
+with identical saves and captures (state `a7e37fdae6ab8294`); the inspected scene
+shows separate occupied mech and tank bodies and the correct per-player HUD.
+No Android build was deployed.
+
+`tank-scene-mech-regression/receipt.json` passes all 12 existing desktop mech
+cases, including interpolation, saved continuation and retry. Its
+`legacy-comparison.json` confirms all 12 final saves match the earlier chassis
+art runtime fixtures exactly; the cleared state remains `216cc1b5b2262241`.

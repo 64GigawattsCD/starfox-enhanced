@@ -2,6 +2,7 @@
 #include "starfox/render/arena_presentation.hpp"
 #include "starfox/render/walker_model.hpp"
 #include "starfox/render/dockable_mech_model.hpp"
+#include "starfox/render/dockable_tank_model.hpp"
 #include "starfox/render/arena_terrain.hpp"
 #include "starfox/render/arena_interior.hpp"
 #include <limits>
@@ -777,13 +778,45 @@ void native_capture(const char* path, const char* output) {
     std::cout<<"native all-range split-view capture passed (diagnostic palette; no combat or UI)\n";
 }
 }
+
+void tank_model_checks(const simulation::TrigTables& trig,const char* capture) {
+    simulation::DockSite site{{20,simulation::DockBodyKind::tank,100}};site.half_extent={48,32,48};
+    const auto neutral=render::dockable_tank_model(site,0,false);
+    require(neutral.vertices.size()<256 && neutral.faces.size()>100,"tank mesh missing or oversized");
+    for(unsigned yaw=0;yaw<65536;yaw+=4096)for(int pitch:{-8192,0,4096}){
+        const auto mesh=render::dockable_tank_model(site,1,false,yaw,pitch);
+        for(auto v:mesh.vertices)require(std::hypot(double(v.x),double(v.z))<=48.5 && std::abs(v.y)<=32,"tank mesh outside conservative hull");
+        for(const auto& f:mesh.faces){require(f.visibility_index>=0 && f.visibility_index<mesh.visibilities.size(),"invalid tank face visibility");
+            for(auto i:f.vertex_indices)require(i<mesh.vertices.size(),"invalid tank vertex index");}
+    }
+    require(neutral.vertices!=render::dockable_tank_model(site,0,false,16384).vertices,"turret did not articulate");
+    require(neutral.vertices==render::dockable_tank_model(site,2,true).vertices,"damage changed collision silhouette");
+    if(!capture)return;
+    render::Framebuffer sheet(448,384);
+    for(unsigned n=0;n<4;++n){
+        auto mesh=render::dockable_tank_model(site,n%3,n==3,n*8192,n==2?-8192:0);
+        simulation::AllRangePilot body;body.position={0,0,0};body.yaw=8192+n*16384;
+        auto actor=render::all_range_pilot_instance(mesh,2000,body);actor.scale=2;
+        simulation::AllRangePilot observer;observer.pitch=4096;
+        auto view=render::prepare_all_range_view(observer,std::array{actor},trig);
+        const auto& matrix=view.draws.front().pose.rotation_matrix;
+        const auto depth=[&](const assets::Face& f){double sum=0;for(auto i:f.vertex_indices){const auto v=mesh.vertices[i];sum+=v.x*matrix[2]+v.y*matrix[5]+v.z*matrix[8];}return sum;};
+        std::stable_sort(mesh.faces.begin(),mesh.faces.end(),[&](const auto& a,const auto& b){return depth(a)>depth(b);});
+        render::Framebuffer target(224,192);render::draw_all_range_view(view,target);
+        require(std::count_if(target.pixels().begin(),target.pixels().end(),[](auto p){return p!=0;})>100,"tank view blank");
+        for(unsigned row=0;row<192;++row)std::copy_n(target.pixels().begin()+row*224,224,sheet.pixels().begin()+(row+(n/2)*192)*448+(n%2)*224);
+    }
+    render::write_bmp(sheet,capture);
+}
 int main(int argc,char** argv) try {
     if (argc!=1 && argc!=3) throw std::invalid_argument("usage: all_range_view_tests [ASSETS.BIN OUTPUT_DIRECTORY | --terrain NEW.bmp | --interior NEW.bmp]");
+    const bool tank_only=argc==3 && std::string_view{argv[1]}=="--tank";
+    tank_model_checks(test_trig(),tank_only?argv[2]:nullptr);
     const bool terrain_only=argc==3 && std::string_view{argv[1]}=="--terrain";
     const bool interior_only=argc==3 && std::string_view{argv[1]}=="--interior";
     checks(test_trig(),terrain_only?argv[2]:nullptr);
     interior_camera_checks(test_trig(),interior_only?argv[2]:nullptr);
-    if (argc==3 && !terrain_only && !interior_only) native_capture(argv[1],argv[2]);
+    if (argc==3 && !terrain_only && !interior_only && !tank_only) native_capture(argv[1],argv[2]);
     std::cout<<"all-range view checks passed\n";
     return 0;
 } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; }
