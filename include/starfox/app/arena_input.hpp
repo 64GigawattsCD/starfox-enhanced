@@ -17,6 +17,8 @@ public:
     ArenaInput& operator=(const ArenaInput&)=delete;
     ~ArenaInput() { close(); }
     bool attach(SDL_JoystickID id);
+    // Set once before attaching devices. Touch-owned slots cannot be stolen by pads.
+    void reserve_touch_players(unsigned mask);
     void detach(SDL_JoystickID id);
     void close() noexcept;
     [[nodiscard]] SDL_JoystickID device(unsigned player) const noexcept;
@@ -28,6 +30,7 @@ public:
     void discard_pending_actions() noexcept { pending_fire_={};pending_transform_={}; }
 private:
     std::array<SDL_Gamepad*,2> pads_{};
+    unsigned touch_players_{};
     std::array<input::ButtonMask,2> previous_{};
     std::array<input::ButtonMask,2> held_{};
     std::array<bool,2> pending_fire_{}, pending_transform_{}, trigger_down_{};

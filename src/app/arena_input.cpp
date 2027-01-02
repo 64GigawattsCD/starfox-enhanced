@@ -1,4 +1,5 @@
 #include "starfox/app/arena_input.hpp"
+#include <stdexcept>
 
 namespace starfox::app {
 namespace {
@@ -21,10 +22,14 @@ input::ButtonMask buttons(SDL_Gamepad* pad) {
     return result;
 }
 }
+void ArenaInput::reserve_touch_players(unsigned mask) {
+    if(mask>3 || pads_[0] || pads_[1])throw std::invalid_argument("Reserve touch players before attaching controllers");
+    touch_players_=mask;
+}
 bool ArenaInput::attach(SDL_JoystickID id) {
     if(!id || !SDL_IsGamepad(id)) return false;
     for(auto* pad:pads_) if(pad && SDL_GetGamepadID(pad)==id) return false;
-    for(unsigned player=0;player<2;++player) if(!pads_[player]) {
+    for(unsigned player=0;player<2;++player) if(!pads_[player] && !(touch_players_&(1U<<player))) {
         auto* pad=SDL_OpenGamepad(id);if(!pad) return false;
         pads_[player]=pad;
         // A held Start on connection isn't a new pause request.

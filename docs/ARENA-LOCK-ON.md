@@ -47,8 +47,9 @@ ship-class suffix. Diagnostic hashes include targeting only when enabled.
 Strategic scenarios declare this mode through their source/editor and preserve
 it in combined checkpoints; see [strategic integration](STRATEGIC-INTERCEPTION-DESIGN.md).
 Native linear/branching routes can enable it for individual arena missions as
-described below. Mobile controls, target reticles and human balance review remain
-open.
+described below. [Shared SDL touch controls](ARENA-TOUCH-CONTROLS.md) now expose
+lock/fire in the standalone and strategic prototypes. Android deployment and
+physical-touch acceptance, target reticles and human balance review remain open.
 
 ## Native campaign routes
 

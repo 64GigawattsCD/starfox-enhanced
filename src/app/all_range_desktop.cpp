@@ -1,5 +1,6 @@
 #include "starfox/app/all_range_desktop.hpp"
 #include "starfox/app/arena_input.hpp"
+#include "starfox/app/arena_touch_ui.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/assets/shape_decoder.hpp"
 #include "starfox/input/all_range_controls.hpp"
@@ -28,6 +29,7 @@ namespace starfox::app {
 namespace {
 struct Options {
     simulation::ArenaShips ships{};bool ships_selected{},lock_on{};
+    unsigned touch_players{};
     std::filesystem::path assets, replay, record, capture, lifecycle_captures, save, load;
     unsigned ticks{}, fps{60}, pause_at{}, pause_frames{}, require_respawn{}, capture_alpha{1000};
     bool hidden{}, stalls{}, boss{}, require_clear{}, retry_on_clear{}, gpu{}, terrain{}, interior_room{}, pulse_sentry{}, patrol_sentry{}, shield_sentry{}, sample_capture{};
@@ -62,7 +64,8 @@ Options parse(int argc,char** argv) {
         else {
             if (++index>=argc) throw std::invalid_argument("missing arena option value");
             const std::string_view value=argv[index];
-            if (option=="--ticks") options.ticks=number(value,1,100000);
+            if(option=="--touch-player")options.touch_players=touch_player_option(value);
+            else if (option=="--ticks") options.ticks=number(value,1,100000);
             else if (option=="--fps") options.fps=number(value,20,480);
             else if (option=="--pause-at-frame") options.pause_at=number(value,1,1000000);
             else if (option=="--pause-frames") options.pause_frames=number(value,1,1000);
@@ -292,6 +295,9 @@ int run_all_range_desktop(int argc,char** argv) try {
         std::filesystem::create_directories(options.lifecycle_captures);
     }
     Surface surface;
+    surface.input.reserve_touch_players(options.touch_players);
+    input::ArenaTouch touch{options.touch_players};
+    const render::ScaledTextRenderer touch_text{rom,symbols};
     const auto check=[](bool value){if(!value) throw std::runtime_error(SDL_GetError());};
     // No audio initialization: this experimental arena has no authored audio.
     check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD));
@@ -304,16 +310,18 @@ int run_all_range_desktop(int argc,char** argv) try {
         throw std::runtime_error("arena GPU scenes are unavailable in this build");
 #endif
     }
-    surface.window=SDL_CreateWindow("Star Fox Enhanced - All-range prototype",1120,480,
+    const int display_height=192+(options.touch_players?112:0);
+    surface.window=SDL_CreateWindow("Star Fox Enhanced - All-range prototype",1120,options.touch_players?760:480,
         SDL_WINDOW_RESIZABLE|(options.hidden?SDL_WINDOW_HIDDEN:0));check(surface.window!=nullptr);
     surface.renderer=SDL_CreateRenderer(surface.window,"software");check(surface.renderer!=nullptr);
-    check(SDL_SetRenderLogicalPresentation(surface.renderer,448,192,SDL_LOGICAL_PRESENTATION_LETTERBOX));
-    surface.texture=SDL_CreateTexture(surface.renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,448,192);
+    check(SDL_SetRenderLogicalPresentation(surface.renderer,448,display_height,SDL_LOGICAL_PRESENTATION_LETTERBOX));
+    surface.texture=SDL_CreateTexture(surface.renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,448,display_height);
     check(surface.texture!=nullptr);check(SDL_SetTextureScaleMode(surface.texture,SDL_SCALEMODE_NEAREST));
     int count{};auto* ids=SDL_GetGamepads(&count);
     for(int i=0;i<count;++i) surface.add(ids[i]);SDL_free(ids);
     timing::FixedStepClock clock;
     render::Framebuffer split(448,192);
+    render::Framebuffer touch_display(448,display_height);
     std::vector<std::uint8_t> rgba;
     bool running=true,paused=!options.load.empty() && !options.ticks;
     unsigned frame{},paused_frames{},retries{};
@@ -329,6 +337,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         SDL_Event event;
         while(SDL_PollEvent(&event)) {
             surface.input.note_event(event);
+            arena_touch_event(touch,event,surface.renderer,448,display_height,192);
             if(event.type==SDL_EVENT_QUIT) running=false;
             else if(event.type==SDL_EVENT_GAMEPAD_ADDED) surface.add(event.gdevice.which);
             else if(event.type==SDL_EVENT_GAMEPAD_REMOVED) {
@@ -341,7 +350,7 @@ int run_all_range_desktop(int argc,char** argv) try {
             } else if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST && !options.hidden) paused=true;
         }
         if(!running) break;
-        const auto sampled=surface.input.sample(keyboard_buttons());
+        const auto sampled=surface.input.sample(merge_arena_touch(touch,keyboard_buttons()));
         if(replay.empty() && sampled.pause_pressed) {
             if(live_retry && (combat.state().clear_tick || combat.state().lost)) retry_requested=true;
             else paused=!paused;
@@ -403,14 +412,19 @@ int run_all_range_desktop(int argc,char** argv) try {
         const auto visual=presentation.sample(render_alpha);
         scene.draw(current(),options.boss?&combat.state():nullptr,trig,split,paused || scheduled_pause,
             live_retry?"R/START TO RETRY":"",[&](const auto& view,auto& target,unsigned pilot) {surface.draw(view,target,pilot,options.gpu);},&visual);
-        render::expand_rgba(split,rgba);
+        auto& display=options.touch_players?touch_display:split;
+        if(options.touch_players) {
+            display.clear(0);std::copy(split.pixels().begin(),split.pixels().end(),display.pixels().begin());
+            draw_arena_touch(touch,touch_text,display,192);
+        }
+        render::expand_rgba(display,rgba);
         check(SDL_UpdateTexture(surface.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(surface.renderer));check(SDL_RenderTexture(surface.renderer,surface.texture,nullptr,nullptr));
         check(SDL_RenderPresent(surface.renderer));
         for(unsigned index=0;index<4;++index) if(pending_capture[index]) {
             if(!options.lifecycle_captures.empty()) {
                 const auto name="p"+std::to_string(index/2+1)+(index%2?"-respawn.bmp":"-down.bmp");
-                render::write_bmp(split,options.lifecycle_captures/name);
+                render::write_bmp(display,options.lifecycle_captures/name);
                 std::cout<<"arena_lifecycle_capture file="<<name<<" tick="<<current().ticks<<'\n';
             }
             captured[index]=true;pending_capture[index]=false;
@@ -438,7 +452,7 @@ int run_all_range_desktop(int argc,char** argv) try {
         output.flush();if(!output) throw std::runtime_error("arena save write failed");
         std::cout<<"arena_saved tick="<<current().ticks<<" bytes="<<saved.size()<<'\n';
     }
-    if(!options.capture.empty()) render::write_bmp(split,options.capture);
+    if(!options.capture.empty()) render::write_bmp(options.touch_players?touch_display:split,options.capture);
     std::cout<<"arena_ticks="<<current().ticks<<" frames="<<frame<<" paused_frames="<<paused_frames
         <<" checksum="<<std::hex<<state_hash(current(),options.boss?&combat.state():nullptr)<<std::dec
         <<" hidden="<<options.hidden<<" renderer="<<SDL_GetRendererName(surface.renderer)<<'\n';

@@ -1,4 +1,5 @@
 #include "starfox/app/arena_input.hpp"
+#include "starfox/app/arena_touch_ui.hpp"
 #include "starfox/input/all_range_controls.hpp"
 #include "starfox/simulation/arena_combat.hpp"
 #include <cmath>
@@ -166,6 +167,55 @@ int main() try {
     check(input.consume_tick()[0]==input::b && input.consume_tick()[0]==0,"keyboard fire tap did not consume once");
     key.type=SDL_EVENT_KEY_DOWN;key.key.scancode=SDL_SCANCODE_SPACE;input.note_event(key);
     static_cast<void>(input.sample({}));check(input.consume_tick()[1]==0,"keyboard overrode connected P2 pad");
+    input.close();second.reset();app::ArenaInput hybrid;hybrid.reserve_touch_players(1);
+    check(hybrid.attach(second.id) && !hybrid.device(0) && hybrid.device(1)==second.id,"controller stole touch-owned P1");
+    input::ArenaTouch touch{1};
+    const auto finger=[&](SDL_EventType type,SDL_FingerID id,float x,float y) {
+        SDL_Event event{};event.type=type;event.tfinger.touchID=1;event.tfinger.fingerID=id;event.tfinger.x=x;event.tfinger.y=y;
+        app::arena_touch_event(touch,event);
+    };
+    finger(SDL_EVENT_FINGER_DOWN,1,.41F,.82F);finger(SDL_EVENT_FINGER_UP,1,.41F,.82F);
+    static_cast<void>(hybrid.sample(app::merge_arena_touch(touch,{})));
+    for(unsigned i=0;i<8;++i)static_cast<void>(hybrid.sample(app::merge_arena_touch(touch,{})));
+    check(hybrid.consume_tick()==std::array<input::ButtonMask,2>{input::b,0},"touch tap did not survive until simulation tick");
+    check(hybrid.consume_tick()==std::array<input::ButtonMask,2>{},"touch tap repeated");
+    finger(SDL_EVENT_FINGER_DOWN,1,.41F,.82F);finger(SDL_EVENT_FINGER_DOWN,2,.41F,.60F);
+    finger(SDL_EVENT_FINGER_DOWN,3,.275F,.60F);finger(SDL_EVENT_FINGER_DOWN,4,.275F,.20F);
+    second.button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,true);second.button(SDL_GAMEPAD_BUTTON_WEST,true);
+    second.button(SDL_GAMEPAD_BUTTON_EAST,true);second.button(SDL_GAMEPAD_BUTTON_NORTH,true);SDL_UpdateGamepads();
+    simulation::ArenaCombat guided{{},{},simulation::shield_sentry_program(),{},true};
+    for(unsigned tick=0;tick<400;++tick) {
+        static_cast<void>(hybrid.sample(app::merge_arena_touch(touch,{})));const auto held=hybrid.consume_tick();
+        guided.tick({input::all_range_controls(held[0]),input::all_range_controls(held[1])},
+            {bool(held[0]&input::b),bool(held[1]&input::b)},trig);
+        if(tick==0){finger(SDL_EVENT_FINGER_UP,4,.275F,.20F);second.button(SDL_GAMEPAD_BUTTON_NORTH,false);SDL_UpdateGamepads();}
+    }
+    check(guided.state().clear_tick && guided.state().damage_dealt[0] && guided.state().damage_dealt[1],"hybrid touch/controller lock-on did not clear shield boss");
+    second.button(SDL_GAMEPAD_BUTTON_EAST,false);SDL_UpdateGamepads();hybrid.detach(second.id);
+    static_cast<void>(hybrid.sample(app::merge_arena_touch(touch,{})));
+    check(hybrid.consume_tick()[0]&(input::b|input::right_shoulder),"P2 disconnect cleared touch P1");
+    SDL_Event focus{};focus.type=SDL_EVENT_WINDOW_FOCUS_LOST;app::arena_touch_event(touch,focus);
+    hybrid.discard_pending_actions();static_cast<void>(hybrid.sample(app::merge_arena_touch(touch,{})));
+    check(hybrid.consume_tick()==std::array<input::ButtonMask,2>{},"focus loss retained touch controls");
+    {
+        check(SDL_InitSubSystem(SDL_INIT_VIDEO),"initialize hidden coordinate test");
+        struct Hidden {SDL_Window* window{};SDL_Renderer* renderer{};~Hidden(){SDL_DestroyRenderer(renderer);SDL_DestroyWindow(window);}} hidden;
+        hidden.window=SDL_CreateWindow("Touch coordinate check",1280,720,SDL_WINDOW_HIDDEN);
+        check(hidden.window!=nullptr,"create hidden coordinate window");hidden.renderer=SDL_CreateRenderer(hidden.window,"software");
+        check(hidden.renderer!=nullptr,"create hidden coordinate renderer");
+        check(SDL_SetRenderLogicalPresentation(hidden.renderer,448,304,SDL_LOGICAL_PRESENTATION_LETTERBOX),"set letterbox");
+        float wx{},wy{};check(SDL_RenderCoordinatesToWindow(hidden.renderer,.41F*448,192+.82F*112,&wx,&wy),"map control to window");
+        SDL_Event event{};event.type=SDL_EVENT_FINGER_DOWN;event.tfinger.touchID=2;event.tfinger.fingerID=99;
+        event.tfinger.x=wx/1280;event.tfinger.y=wy/720;
+        app::arena_touch_event(touch,event,hidden.renderer,448,304,192);
+        check(touch.sample()[0]==input::b,"letterbox moved touch fire target");touch.reset();
+        check(SDL_RenderCoordinatesToWindow(hidden.renderer,.41F*448,80,&wx,&wy),"map gameplay to window");
+        event.tfinger.x=wx/1280;event.tfinger.y=wy/720;app::arena_touch_event(touch,event,hidden.renderer,448,304,192);
+        check(touch.sample()[0]==0,"gameplay tap activated footer");
+        event.tfinger.x=0;event.tfinger.y=.8F;app::arena_touch_event(touch,event,hidden.renderer,448,304,192);
+        check(touch.sample()[0]==0,"letterbox bar activated footer");
+    }
+    std::cout<<"hybrid touch lock-on clear_tick="<<guided.state().clear_tick<<" damage="<<guided.state().damage_dealt[0]<<','<<guided.state().damage_dealt[1]<<'\n';
     std::cout<<"arena controller checks passed; clear_tick="<<game.state().clear_tick
         <<" damage="<<game.state().damage_dealt[0]<<','<<game.state().damage_dealt[1]
         <<" hotplug=passed pause=passed\n";

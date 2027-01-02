@@ -21,7 +21,7 @@ mod's license before importing it.
 
 The baseline includes experimental all-range movement and independent software
 chase views, sentry combat, interior collision queries and strategic interception
-(25 suites total). The asset-free checks use mathematical trig and
+(28 suites total, including speech-cache and touch-input checks). The asset-free checks use mathematical trig and
 synthetic shape fixtures without audio or windows. The optional native view
 check reads the existing user asset bundle and captures two independently
 turning EX Arwings. It checks full-bank lower-edge framing and uses a diagnostic

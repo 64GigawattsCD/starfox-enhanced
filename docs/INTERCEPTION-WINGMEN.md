@@ -72,5 +72,6 @@ Local receipts under `build/validation/starfox-fork/wingmen`:
 
 Build logs are `wingmen-game-build.log`, `wingmen-baseline-final.log` and
 `wingmen-baseline-tests.log` in the validation root. Physical-controller handling,
-mobile controls, persistent crew damage and a complete strategic campaign remain
+Android acceptance of the [shared touch controls](ARENA-TOUCH-CONTROLS.md),
+persistent crew damage and a complete strategic campaign remain
 outside this milestone.

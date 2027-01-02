@@ -1,5 +1,6 @@
 #include "starfox/app/interception_desktop.hpp"
 #include "starfox/app/arena_input.hpp"
+#include "starfox/app/arena_touch_ui.hpp"
 #include "starfox/assets/runtime_bundle.hpp"
 #include "starfox/campaign/interception_pack.hpp"
 #include "starfox/input/all_range_controls.hpp"
@@ -107,7 +108,7 @@ int run_interception_desktop(int argc,char** argv) try {
     if(argc<2)throw std::invalid_argument("usage: --interception ASSETS.BIN [--scenario PACK --hidden --ticks N --fps N --verify-demo --require-win --save NEW_FILE --load FILE --capture NEW_BMP --capture-alpha 0..1000 --no-interpolation --gpu | --auto-gpu --stalls --pause-at-frame N --pause-frames N]");
     const auto assets=std::filesystem::u8path(argv[1]);std::filesystem::path save_path,load_path,capture,scenario_path,checkpoint_path;
     bool hidden=false,verify=false,require_win=false,interpolate=true,stalls=false,sample_capture=false,gpu=false,auto_gpu=false,profile=false,bounded=false;
-    unsigned ticks=0,fps=60,capture_alpha=1000,pause_at=0,pause_frames=0;
+    unsigned ticks=0,fps=60,capture_alpha=1000,pause_at=0,pause_frames=0,touch_players=0;
     for(int i=2;i<argc;++i) {
         const std::string_view option=argv[i];
         if(option=="--hidden")hidden=true;
@@ -121,7 +122,8 @@ int run_interception_desktop(int argc,char** argv) try {
         else if(option=="--gpu-bounded")bounded=true;
         else {
             if(++i>=argc)throw std::invalid_argument("missing interception option value");
-            if(option=="--ticks")ticks=number(argv[i],100000);
+            if(option=="--touch-player")touch_players=touch_player_option(argv[i]);
+            else if(option=="--ticks")ticks=number(argv[i],100000);
             else if(option=="--capture-alpha"){capture_alpha=number(argv[i],1000,0);sample_capture=true;}
             else if(option=="--pause-at-frame")pause_at=number(argv[i],1000000);
             else if(option=="--pause-frames")pause_frames=number(argv[i],10000);
@@ -164,18 +166,20 @@ int run_interception_desktop(int argc,char** argv) try {
         std::cout<<"interception_loaded tick="<<game.strategy().ticks<<'\n';
     }
     Surface ui;const auto check=[](bool ok){if(!ok)throw std::runtime_error(SDL_GetError());};
+    ui.input.reserve_touch_players(touch_players);input::ArenaTouch touch{touch_players};
     check(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMEPAD)); // Prototype has no audio.
     ui.initialized=true;
     ui.profile=profile;ui.bounded=bounded;
     if(gpu || auto_gpu)ui.start_gpu(auto_gpu);
     const auto window_title="Star Fox Enhanced - "+(scenario?scenario->encounters.title:std::string("Interception prototype"));
-    ui.window=SDL_CreateWindow(window_title.c_str(),896,480,SDL_WINDOW_RESIZABLE|(hidden?SDL_WINDOW_HIDDEN:0));check(ui.window!=nullptr);
+    const int display_height=240+(touch_players?112:0);
+    ui.window=SDL_CreateWindow(window_title.c_str(),896,touch_players?704:480,SDL_WINDOW_RESIZABLE|(hidden?SDL_WINDOW_HIDDEN:0));check(ui.window!=nullptr);
     ui.renderer=SDL_CreateRenderer(ui.window,"software");check(ui.renderer!=nullptr);
-    check(SDL_SetRenderLogicalPresentation(ui.renderer,448,240,SDL_LOGICAL_PRESENTATION_LETTERBOX));
-    ui.texture=SDL_CreateTexture(ui.renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,448,240);check(ui.texture!=nullptr);
+    check(SDL_SetRenderLogicalPresentation(ui.renderer,448,display_height,SDL_LOGICAL_PRESENTATION_LETTERBOX));
+    ui.texture=SDL_CreateTexture(ui.renderer,SDL_PIXELFORMAT_RGBA32,SDL_TEXTUREACCESS_STREAMING,448,display_height);check(ui.texture!=nullptr);
     check(SDL_SetTextureScaleMode(ui.texture,SDL_SCALEMODE_NEAREST));
     int count{};auto* ids=SDL_GetGamepads(&count);for(int i=0;i<count;++i)ui.input.attach(ids[i]);SDL_free(ids);
-    timing::FixedStepClock clock;render::Framebuffer frame(448,240),arena_frame(448,192);std::vector<std::uint8_t> rgba;
+    timing::FixedStepClock clock;render::Framebuffer frame(448,display_height),arena_frame(448,192);std::vector<std::uint8_t> rgba;
     render::ArenaPresentation presentation;
     const auto observe=[&](bool snap=false) {
         if(const auto* arena=game.arena())presentation.observe(arena->state().flight,&arena->state(),game.strategy().engaged,snap,&arena->motions());
@@ -196,6 +200,7 @@ int run_interception_desktop(int argc,char** argv) try {
         const auto started=SDL_GetTicksNS();SDL_Event event;
         while(SDL_PollEvent(&event)) {
             ui.input.note_event(event);
+            arena_touch_event(touch,event,ui.renderer,448,display_height,240);
             if(event.type==SDL_EVENT_QUIT)running=false;
             else if(event.type==SDL_EVENT_GAMEPAD_ADDED)ui.input.attach(event.gdevice.which);
             else if(event.type==SDL_EVENT_GAMEPAD_REMOVED)ui.input.detach(event.gdevice.which);
@@ -206,7 +211,7 @@ int run_interception_desktop(int argc,char** argv) try {
             }
         }
         if(!running)break;
-        const auto sampled=ui.input.sample(keyboard());if(!verify && sampled.pause_pressed)paused=!paused;
+        const auto sampled=ui.input.sample(merge_arena_touch(touch,keyboard()));if(!verify && sampled.pause_pressed)paused=!paused;
         ++frames;auto elapsed=std::chrono::nanoseconds{started-previous};previous=started;
         if(ticks) {
             elapsed=std::chrono::nanoseconds{std::uint64_t(frames)*1000000000/fps-std::uint64_t(frames-1)*1000000000/fps};
@@ -336,6 +341,7 @@ int run_interception_desktop(int argc,char** argv) try {
         }
         text.draw_ascii("HOME "+std::to_string(game.strategy().home_health)+"  TIME "+std::to_string(game.strategy().ticks/20)+"  TARGET "+std::to_string(game.strategy().selected),8,196,frame,14,0);
         text.draw_ascii(game.strategy().won?"SECTOR SECURED - ESC TO EXIT":game.strategy().lost?"HOME LOST - ESC TO EXIT":frozen?"PAUSED - P/START TO RESUME":game.strategy().definition.crew && !game.arena()?"P/START PAUSE  V/F SWAP  ESC EXIT":"P/START PAUSE  V/F TRANSFORM  ESC EXIT",8,218,frame,14,0);
+        draw_arena_touch(touch,text,frame,240,!game.arena(),game.strategy().definition.crew.has_value());
         render::expand_rgba(frame,rgba);check(SDL_UpdateTexture(ui.texture,nullptr,rgba.data(),448*4));
         check(SDL_RenderClear(ui.renderer));check(SDL_RenderTexture(ui.renderer,ui.texture,nullptr,nullptr));check(SDL_RenderPresent(ui.renderer));
         if(ticks && (game.strategy().ticks>=ticks || game.strategy().won || game.strategy().lost))running=false;

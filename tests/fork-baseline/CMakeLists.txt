@@ -92,6 +92,10 @@ if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(starfox_fork_arena_touch_tests "${STARFOX_ROOT}/tests/arena_touch_tests.cpp")
+target_include_directories(starfox_fork_arena_touch_tests PRIVATE "${STARFOX_ROOT}/include")
+target_compile_features(starfox_fork_arena_touch_tests PRIVATE cxx_std_20)
+add_test(NAME starfox_fork_arena_touch_tests COMMAND starfox_fork_arena_touch_tests)
 add_executable(starfox_fork_speech_cache_tests
     "${STARFOX_ROOT}/tests/speech_cache_tests.cpp"
     "${STARFOX_ROOT}/src/assets/bps.cpp")
