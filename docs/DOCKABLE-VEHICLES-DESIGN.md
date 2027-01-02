@@ -94,8 +94,8 @@ comparisons, plus every truncation of the component save.
 This is not wired into `AllRangeFlight`, campaign saves or player controls yet.
 Requests must represent geometry-confirmed transactions; the ownership class
 cannot authorize an approach, move a core, bypass a blocked socket or approve
-underwater flight. The new fixed-site world adapter below supplies authored body placements,
-core positions and checked approaches/egress. Moving/rotating chassis,
+underwater flight. The world adapter below supplies authored body spawns, mutable body/core
+positions, checked chassis displacement and approaches/egress. Chassis forces/rotation,
 retry/respawn, rendering, editor/mobile integration and completed content remain
 open. These foundations do not close vehicle acceptance.
 
@@ -136,13 +136,14 @@ loss; saved continuation mid-transfer; and all required objective/exit paths.
 These are stage-production requirements, not completed content or runtime code.
 
 
-## Fixed-site world adapter
+## World adapter
 
 `include/starfox/simulation/dockable_world.hpp` now connects the ownership
-component to persistent authored body placements and Q8 core positions. A
+component to authored body spawns and persistent Q8 body/core positions. A
 `DockSite` supplies the hull box, socket offset/capture volume and outward egress
-point. Its `DockableWorld` consumes bounded proposed free-flight endpoints and
-explicit actions once per source tick; it does not calculate flight forces.
+point. Its `DockableWorld` consumes bounded proposed free-flight endpoints,
+occupied chassis displacements and explicit actions once per source tick; it
+does not calculate flight or ground forces.
 
 - Swept socket capture detects an opening even when both movement endpoints
   are outside it. The approach must first reach that opening without crossing
@@ -157,10 +158,12 @@ explicit actions once per source tick; it does not calculate flight forces.
   core when that path is blocked. No health is replenished.
 - Ejections still precede docking arbitration. Two pilots may exchange an emptied
   body in the same tick; independent bodies can have different outcomes.
-- World component save version 1 binds the complete sorted body definitions,
-  hull/socket/egress geometry and scene solids, then stores checked ownership and
-  core positions. Changed geometry, invalid occupancy/positions and malformed
-  data are rejected before live state changes.
+- World component save version 2 binds the complete sorted spawn definitions,
+  hull/socket/egress geometry and scene solids, then stores dynamic Q8 body
+  positions, checked ownership and core positions. Version 1 remains readable,
+  restoring bodies at their authored spawns. Changed geometry, invalid poses,
+  overlapping bodies, invalid occupancy and malformed data are rejected before
+  live state changes.
 
 `dockable-world-tests.log` records both targeted suites passing. Coverage includes
 swept/grazing/missed sockets, closed-hull and roof obstructions, independent
@@ -169,10 +172,36 @@ exit, disconnection, pause, resumed/uninterrupted ticks, changed geometry,
 overlapping layouts, all truncated saves and atomic rejection of invalid input.
 The arena collision implementation is reused without changing Original mode.
 
-This adapter currently uses fixed axis-aligned body placements and commits the
-checked docking/ejection position at the source tick. It is not connected to
+This adapter currently uses axis-aligned hulls with mutable Q8 positions and
+commits checked movement/docking/ejection positions at the source tick. It is not connected to
 `AllRangeFlight`, the combat host, visual transition animation or campaign saves
-yet. Chassis movement/rotation, real mech/tank handling and a rendered two-player
+yet. Chassis forces/rotation, real mech/tank handling and a rendered two-player
 stage remain required. Submarine sites are explicitly rejected here: a separate
 authored upper/lower-route transfer must supply sealed-core ascent and safe
 Arwing arrival before that vehicle can use a production world adapter.
+
+
+### Occupied chassis displacement
+
+A connected pilot can propose up to 64 world units per axis of Q8 chassis
+movement per source tick. Only that pilot's healthy occupied body can move;
+free, disconnected, ejecting and wrecked states cannot drive a chassis. Body
+movement preserves fractional coordinates and carries the core/socket/egress
+with it. Ejecting leaves the body at its new location, where it can be redocked.
+
+The adapter sweeps the chassis hull and attached core against scene geometry
+and other body hulls. It also prevents a moving hull from embedding the other
+pilot's living core. A low obstacle may block the chassis, while a higher canopy
+may block only its attached Arwing. P1's chassis proposal resolves before P2's;
+blocked proposals remain stationary. Chassis movement precedes free-flight and
+docking/ejection processing. Invalid input or save data rolls back the whole
+transaction, including a valid earlier P1 movement.
+
+`dockable-movement-tests.log` records both targeted suites passing: fractional
+movement, carried core, moved-body ejection/redocking, pause/disconnection/wreck
+rules, independent hull/core obstacles, opposing chassis arbitration, resumed
+movement, legacy-v1 migration into an already moved world, malformed/overlapping
+v2 poses and atomic failure. These tests establish the world movement contract,
+not a playable mech controller or grounded tank simulation. The next integration
+must feed proposals from the real source-tick movement/terrain logic and expose
+body/core poses to combat and rendering.

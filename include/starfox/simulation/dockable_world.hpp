@@ -5,9 +5,9 @@
 
 namespace starfox::simulation {
 using DockPoint=std::array<std::int32_t,3>;
-// Fixed authored body placement, in world units. Runtime core positions are Q8.
+// Authored body spawn/geometry in world units. Runtime body/core positions are Q8.
 // The socket/egress corridor is the body's authored opening; other hulls remain
-// solid. Moving/rotating chassis and submerged route transfers need adapters.
+// solid. Rotation, chassis forces and submerged route transfers need adapters.
 struct DockSite {
     DockBodyDefinition body;
     DockPoint position{},half_extent{32,32,32},socket_offset{0,-48,0},egress_offset{0,-112,0};
@@ -17,6 +17,7 @@ struct DockSite {
 struct DockWorldInput {
     DockPoint desired_position{};
     DockingRequest action{};
+    DockPoint body_displacement{}; // Q8 proposal from the owning pilot's chassis physics.
 };
 enum class DockClearance : std::uint8_t { clear, blocked, outside_socket };
 struct DockWorldResult {
@@ -32,25 +33,28 @@ public:
           ownership_(definitions(sites_),players),cores_(cores) {
         interior_.validate();
         std::sort(interior_.solids.begin(),interior_.solids.end(),[](const auto& a,const auto& b){return a.id<b.id;});
-        for(const auto& site:sites_)validate_site(site);
-        for(unsigned i=0;i<sites_.size();++i) {
-            const auto hull=body_box(i);ArenaInterior box{{hull}};
-            if(interior_.sweep(scaled(sites_[i].position),scaled(sites_[i].position),scaled(sites_[i].half_extent),ArenaContactMode::enter))
-                throw std::invalid_argument("dockable hull intersects scene");
-            for(unsigned j=0;j<i;++j)
-                if(box.sweep(scaled(sites_[j].position),scaled(sites_[j].position),scaled(sites_[j].half_extent),ArenaContactMode::enter))
-                    throw std::invalid_argument("dockable hulls overlap");
-        }
+        for(const auto& site:sites_){validate_site(site);body_positions_.push_back(scaled(site.position));}
+        validate_bodies();
         validate_cores(ownership_,cores_);
     }
     const DockingState& ownership() const noexcept {return ownership_.state();}
     const std::array<DockPoint,2>& cores() const noexcept {return cores_;}
     const std::vector<DockSite>& sites() const noexcept {return sites_;}
-    // Each input is a source-tick proposed flight endpoint. This adapter prevents
-    // tunneling; rejected free flight stays at its previous position. It does
-    // not replace the existing flight acceleration/terrain/slide calculation.
+    const std::vector<DockPoint>& body_positions() const noexcept {return body_positions_;}
+    // Source-tick inputs supply free-flight endpoints and occupied chassis
+    // displacements. Chassis proposals resolve P1 then P2 before docking/ejection.
+    // Blocked motion stays at its previous position. Forces, terrain response and
+    // sliding belong to the movement adapter. The entire tick commits atomically.
     std::array<DockWorldResult,2> tick(const std::array<DockWorldInput,2>& inputs,bool paused=false) {
-        std::array<DockWorldResult,2> results{};if(paused)return results;
+        if(paused)return {};
+        auto candidate=*this;
+        auto results=candidate.tick_impl(inputs);
+        *this=std::move(candidate);return results;
+    }
+private:
+    std::array<DockWorldResult,2> tick_impl(const std::array<DockWorldInput,2>& inputs) {
+        std::array<DockWorldResult,2> results{};
+        advance_bodies(inputs,results);
         auto next=ownership_;auto positions=cores_;std::array<DockingRequest,2> requests{};
         std::array<DockPoint,2> destinations=cores_;
         for(unsigned p=0;p<2;++p) {
@@ -60,7 +64,7 @@ public:
                 const auto i=index(core.body);const bool wreck=!ownership_.state().bodies[i].health;
                 if(wreck){requests[p].eject=true;requests[p].connected=true;}
                 if(requests[p].eject && requests[p].connected) {
-                    destinations[p]=point(sites_[i],sites_[i].egress_offset);
+                    destinations[p]=world_point(i,sites_[i].egress_offset);
                     if(blocked(cores_[p],destinations[p],core.body)) {
                         requests[p].eject=false;requests[p].body=0;results[p].clearance=DockClearance::blocked;
                     }
@@ -76,10 +80,11 @@ public:
             if(requests[p].body && !requests[p].eject) {
                 const auto found=std::find_if(sites_.begin(),sites_.end(),[&](const auto& s){return s.body.id==requests[p].body;});
                 if(found==sites_.end())continue; // Ownership returns unavailable.
-                const auto& site=*found;ArenaSolid capture;capture.id=1;
-                for(unsigned a=0;a<3;++a){capture.minimum[a]=site.position[a]+site.socket_offset[a]-site.capture_half_extent;capture.maximum[a]=site.position[a]+site.socket_offset[a]+site.capture_half_extent;}
-                const auto hit=ArenaInterior{{capture}}.sweep(cores_[p],desired);
-                destinations[p]=point(site,site.socket_offset);
+                const auto& site=*found;const auto body_index=static_cast<unsigned>(found-sites_.begin());ArenaSolid capture;capture.id=1;
+                for(unsigned a=0;a<3;++a){capture.minimum[a]=site.socket_offset[a]-site.capture_half_extent;capture.maximum[a]=site.socket_offset[a]+site.capture_half_extent;}
+                auto hit=ArenaInterior{{capture}}.sweep(relative(cores_[p],body_positions_[body_index]),relative(desired,body_positions_[body_index]));
+                if(hit)for(unsigned a=0;a<3;++a)hit->position[a]+=body_positions_[body_index][a];
+                destinations[p]=world_point(body_index,site.socket_offset);
                 if(!hit){requests[p].body=0;results[p].clearance=DockClearance::outside_socket;}
                 else if(blocked(cores_[p],hit->position,0) || blocked(hit->position,destinations[p],site.body.id)) {
                     requests[p].body=0;results[p].clearance=DockClearance::blocked;
@@ -93,25 +98,34 @@ public:
         }
         validate_cores(next,positions);ownership_=std::move(next);cores_=positions;return results;
     }
+public:
     void damage_body(std::uint32_t id,unsigned damage){ownership_.damage_body(id,damage);}
     void damage_core(unsigned pilot,unsigned damage){ownership_.damage_core(pilot,damage);}
     std::vector<std::uint8_t> save_state() const {
-        state::Writer out;out(std::uint32_t{1});write_layout(out);
+        state::Writer out;out(std::uint32_t{2});write_layout(out);
+        for(const auto& body:body_positions_)out(body);
         out(ownership_.save_state(),cores_);return out.bytes();
     }
     void load_state(std::span<const std::uint8_t> bytes) {
         if(bytes.size()>8192)throw std::runtime_error("oversized dockable world state");
         state::Reader in{bytes};std::uint32_t version{};in(version);
-        if(version!=1)throw std::runtime_error("incompatible dockable world state");
+        if(version!=1 && version!=2)throw std::runtime_error("incompatible dockable world state");
         state::Writer layout;write_layout(layout);
         for(const auto expected:layout.bytes()){std::uint8_t got{};in(got);if(got!=expected)throw std::runtime_error("dockable geometry changed");}
-        std::vector<std::uint8_t> owner;std::array<DockPoint,2> positions;in(owner,positions);in.finish();
-        auto next=ownership_;next.load_state(owner);validate_cores(next,positions);
-        ownership_=std::move(next);cores_=positions;
+        auto candidate=*this;
+        for(unsigned i=0;i<sites_.size();++i) {
+            if(version==2)in(candidate.body_positions_[i]);
+            else candidate.body_positions_[i]=scaled(sites_[i].position);
+        }
+        std::vector<std::uint8_t> owner;in(owner,candidate.cores_);in.finish();
+        candidate.ownership_.load_state(owner);candidate.validate_bodies();
+        candidate.validate_cores(candidate.ownership_,candidate.cores_);
+        *this=std::move(candidate);
     }
 private:
     std::vector<DockSite> sites_;ArenaInterior interior_;DockableVehicles ownership_;
     std::array<DockPoint,2> cores_;
+    std::vector<DockPoint> body_positions_;
     static std::vector<DockSite> sorted(std::vector<DockSite> sites) {
         std::sort(sites.begin(),sites.end(),[](const auto& a,const auto& b){return a.body.id<b.body.id;});return sites;
     }
@@ -144,12 +158,64 @@ private:
     }
     ArenaSolid body_box(unsigned i) const {
         ArenaSolid box;box.id=i+1;
-        for(unsigned a=0;a<3;++a){box.minimum[a]=sites_[i].position[a]-sites_[i].half_extent[a];box.maximum[a]=sites_[i].position[a]+sites_[i].half_extent[a];}return box;
+        for(unsigned a=0;a<3;++a){box.minimum[a]=-sites_[i].half_extent[a];box.maximum[a]=sites_[i].half_extent[a];}return box;
+    }
+    static DockPoint relative(DockPoint value,DockPoint origin) {
+        for(unsigned a=0;a<3;++a)value[a]-=origin[a];return value;
+    }
+    DockPoint world_point(std::size_t i,DockPoint offset) const {
+        for(unsigned a=0;a<3;++a)offset[a]=body_positions_[i][a]+offset[a]*256;return offset;
+    }
+    bool body_contact(unsigned i,DockPoint from,DockPoint to,DockPoint half_extent) const {
+        return ArenaInterior{{body_box(i)}}.sweep(relative(from,body_positions_[i]),relative(to,body_positions_[i]),half_extent,ArenaContactMode::enter).has_value();
+    }
+    void validate_body_position(unsigned i) const {
+        for(unsigned a=0;a<3;++a) {
+            const auto pos=body_positions_[i][a];const auto& site=sites_[i];
+            if(pos< -8000*256 || pos>8000*256
+                || pos+(site.socket_offset[a]-site.capture_half_extent)*256< -8192*256
+                || pos+(site.socket_offset[a]+site.capture_half_extent)*256>8192*256)
+                throw std::invalid_argument("moving body out of bounds");
+        }
+        validate_point(world_point(i,sites_[i].egress_offset));
+    }
+    void validate_bodies() const {
+        for(unsigned i=0;i<sites_.size();++i) {
+            validate_body_position(i);const auto position=body_positions_[i],extent=scaled(sites_[i].half_extent);
+            if(interior_.sweep(position,position,extent,ArenaContactMode::enter))throw std::invalid_argument("dockable hull intersects scene");
+            for(unsigned j=0;j<i;++j)if(body_contact(j,position,position,extent))throw std::invalid_argument("dockable hulls overlap");
+        }
+    }
+    // P1 then P2 resolves simultaneous chassis proposals deterministically.
+    // Use local Q8 queries against body boxes, preserving sub-unit motion.
+    void advance_bodies(const std::array<DockWorldInput,2>& inputs,std::array<DockWorldResult,2>& results) {
+        for(unsigned p=0;p<2;++p) {
+            const auto& core=ownership_.state().cores[p];
+            if(!core.enabled || !core.health || !core.body || !inputs[p].action.connected || inputs[p].action.eject)continue;
+            const auto i=static_cast<unsigned>(index(core.body));if(!ownership_.state().bodies[i].health)continue;
+            const auto from=body_positions_[i];auto to=from;
+            for(unsigned a=0;a<3;++a) {
+                const auto delta=inputs[p].body_displacement[a];
+                if(delta< -64*256 || delta>64*256)throw std::invalid_argument("chassis motion exceeds source-tick bound");
+                to[a]+=delta;
+            }
+            if(to==from)continue;
+            const auto extent=scaled(sites_[i].half_extent);
+            auto core_to=cores_[p];for(unsigned a=0;a<3;++a)core_to[a]+=to[a]-from[a];
+            bool obstructed=interior_.sweep(from,to,extent,ArenaContactMode::enter).has_value() || blocked(cores_[p],core_to,core.body);
+            for(unsigned j=0;j<sites_.size();++j)if(j!=i)obstructed|=body_contact(j,from,to,extent);
+            for(unsigned other=0;other<2;++other)if(other!=p && ownership_.state().cores[other].enabled && ownership_.state().cores[other].health) {
+                ArenaSolid other_core{1,{-24,-24,-24},{24,24,24}};
+                obstructed|=ArenaInterior{{other_core}}.sweep(relative(from,cores_[other]),relative(to,cores_[other]),extent,ArenaContactMode::enter).has_value();
+            }
+            if(obstructed){results[p].clearance=DockClearance::blocked;continue;}
+            body_positions_[i]=to;validate_body_position(i);cores_[p]=core_to;
+        }
     }
     bool blocked(DockPoint from,DockPoint to,std::uint32_t ignore) const {
         if(interior_.sweep(from,to,core_half_extent,ArenaContactMode::enter))return true;
         for(unsigned i=0;i<sites_.size();++i)if(sites_[i].body.id!=ignore)
-            if(ArenaInterior{{body_box(i)}}.sweep(from,to,core_half_extent,ArenaContactMode::enter))return true;
+            if(body_contact(i,from,to,core_half_extent))return true;
         return false;
     }
     std::size_t index(std::uint32_t id) const {
@@ -160,7 +226,7 @@ private:
         for(unsigned p=0;p<2;++p) {
             validate_point(positions[p]);const auto& core=owners.state().cores[p];
             if(!core.enabled || !core.health)continue;
-            if(core.body && positions[p]!=point(sites_[index(core.body)],sites_[index(core.body)].socket_offset))
+            if(core.body && positions[p]!=world_point(index(core.body),sites_[index(core.body)].socket_offset))
                 throw std::invalid_argument("docked core is outside its socket");
             if(blocked(positions[p],positions[p],core.body))throw std::invalid_argument("saved core intersects world");
         }

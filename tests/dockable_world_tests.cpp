@@ -81,7 +81,7 @@ int main() {
     const auto saved=world.save_state();
     for(std::size_t n=0;n<saved.size();++n){rejects([&]{world.load_state(std::span(saved).first(n));});check(world.save_state()==saved);}
     auto invalid=saved;invalid.push_back(0);rejects([&]{world.load_state(invalid);});check(world.save_state()==saved);
-    invalid=saved;invalid[0]=2;rejects([&]{world.load_state(invalid);});
+    invalid=saved;invalid[0]=3;rejects([&]{world.load_state(invalid);});
     invalid=saved;std::fill(invalid.end()-24,invalid.end()-12,0);rejects([&]{world.load_state(invalid);});check(world.save_state()==saved);
     DockSite changed=site;changed.egress_offset={0,-120,0};DockableWorld changed_world({changed},{},initial);
     rejects([&]{changed_world.load_state(saved);});
@@ -90,5 +90,57 @@ int main() {
     inputs[1].desired_position=q(0,-8000,0);rejects([&]{world.tick(inputs);});check(world.save_state()==atomic);
     changed=site;changed.body.kind=DockBodyKind::submarine;rejects([&]{DockableWorld invalid_world({changed},{},initial);});
     changed=site;changed.socket_offset={0,0,0};rejects([&]{DockableWorld invalid_world({changed},{},initial);});
-    std::cout<<"dockable world: swept sockets, hull/roof blocking, handoff, wreck egress, save continuation passed\n";
+    // Chassis movement preserves fractional Q8 coordinates and carries its core.
+    DockableWorld moving({site},{},{q(0,-120,0),q(200,-120,0)});
+    moving.tick({{{q(0,-48,0),{10}},{q(200,-120,0),{}}}});
+    const DockPoint displacement{128,-64,256};
+    std::array<DockWorldInput,2> drive{{{{},{},displacement},{q(200,-120,0),{}}}};
+    const auto before_drive=moving.save_state();moving.tick(drive,true);check(moving.save_state()==before_drive);
+    moving.tick(drive);check(moving.body_positions()[0]==displacement);
+    auto carried=q(0,-48,0);for(unsigned a=0;a<3;++a)carried[a]+=displacement[a];check(moving.cores()[0]==carried);
+    DockableWorld moving_copy({site},{},{q(0,-120,0),q(200,-120,0)});moving_copy.load_state(moving.save_state());
+    for(unsigned n=0;n<8;++n){moving.tick(drive);moving_copy.tick(drive);check(moving.save_state()==moving_copy.save_state());}
+    auto relocated=moving.body_positions()[0];
+    moving.tick({{{{}, {0,true},q(64,0,0)},{q(200,-120,0),{}}}});
+    auto expected_exit=relocated;expected_exit[1]-=112*256;
+    check(moving.body_positions()[0]==relocated && moving.cores()[0]==expected_exit);
+    auto relocated_socket=relocated;relocated_socket[1]-=48*256;
+    moving.tick({{{relocated_socket,{10}},{q(200,-120,0),{}}}});check(moving.ownership().cores[0].body==10);
+    drive[0].action.connected=false;moving.tick(drive);
+    check(moving.body_positions()[0]==relocated);drive[0].action.connected=true;
+    moving.damage_body(10,999);moving.tick(drive);check(moving.body_positions()[0]==relocated && !moving.ownership().cores[0].body);
+    // A roof can clear the chassis while still obstructing the attached core.
+    ArenaInterior canopy{{{5,{40,-78,-20},{60,-60,20}}}};
+    DockableWorld tall({site},canopy,{q(0,-120,0),q(200,-120,0)});
+    tall.tick({{{q(0,-48,0),{10}},{q(200,-120,0),{}}}});
+    result=tall.tick({{{{},{},q(32,0,0)},{q(200,-120,0),{}}}});
+    check(result[0].clearance==DockClearance::blocked && tall.body_positions()[0]==q(0,0,0));
+    ArenaInterior low_wall{{{6,{40,-20,-20},{60,20,20}}}};
+    DockableWorld low({site},low_wall,{q(0,-120,0),q(200,-120,0)});
+    low.tick({{{q(0,-48,0),{10}},{q(200,-120,0),{}}}});
+    result=low.tick({{{{},{},q(32,0,0)},{q(200,-120,0),{}}}});
+    check(result[0].clearance==DockClearance::blocked && low.body_positions()[0]==q(0,0,0));
+    DockableWorld pedestrian({site},{},{q(0,-120,0),q(80,0,0)});
+    pedestrian.tick({{{q(0,-48,0),{10}},{q(80,0,0),{}}}});
+    result=pedestrian.tick({{{{},{},q(32,0,0)},{q(80,0,0),{}}}});
+    check(result[0].clearance==DockClearance::blocked && pedestrian.body_positions()[0]==q(0,0,0));
+    DockSite close_tank=tank;close_tank.position={100,0,0};
+    DockableWorld opposing({site,close_tank},{},{q(0,-120,0),q(100,-120,0)});
+    opposing.tick({{{q(0,-48,0),{10}},{q(100,-48,0),{20}}}});
+    result=opposing.tick({{{{},{},q(32,0,0)},{{},{},q(-32,0,0)}}});
+    check(result[0].clearance==DockClearance::clear && result[1].clearance==DockClearance::blocked);
+    check(opposing.body_positions()[0]==q(32,0,0) && opposing.body_positions()[1]==q(100,0,0));
+    const auto movement_atomic=opposing.save_state();
+    rejects([&]{opposing.tick({{{{},{},q(-1,0,0)},{{},{},q(65,0,0)}}});});check(opposing.save_state()==movement_atomic);
+    // Golden v1 layout: 4-byte version + count + 59-byte site + solid count.
+    // Remove v2's single Q8 body position to produce the prior fixed-site schema.
+    DockableWorld legacy({site},{},initial);auto old=legacy.save_state();old[0]=1;
+    old.erase(old.begin()+65,old.begin()+77);legacy.load_state(old);check(legacy.body_positions()[0]==q(0,0,0));
+    moving.load_state(old);check(moving.body_positions()[0]==q(0,0,0) && moving.cores()==initial);
+    // Two-site v2 prefix: version + count + 2*59 site bytes + solid count.
+    invalid=movement_atomic;std::copy_n(invalid.begin()+124,12,invalid.begin()+136);
+    rejects([&]{opposing.load_state(invalid);});check(opposing.save_state()==movement_atomic);
+    auto invalid_body=legacy.save_state();invalid_body[65]=255;invalid_body[66]=255;invalid_body[67]=255;invalid_body[68]=127;
+    const auto legacy_valid=legacy.save_state();rejects([&]{legacy.load_state(invalid_body);});check(legacy.save_state()==legacy_valid);
+    std::cout<<"dockable world: swept sockets, hull/roof blocking, handoff, wreck egress, moving hull/core, v1/v2 save continuation passed\n";
 }
