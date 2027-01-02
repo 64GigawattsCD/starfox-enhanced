@@ -186,6 +186,7 @@ class Editor:
         main_menu=tk.Menu(window)
         recipes=tk.Menu(main_menu,tearoff=False)
         recipes.add_command(label='Sentry Relay (2 players)',command=lambda:self.safe(self.create_relay))
+        recipes.add_command(label='Interception scenario (2 players)',command=lambda:self.safe(self.open_interception))
         main_menu.add_cascade(label='New campaign',menu=recipes)
         window.configure(menu=main_menu)
         for title, action in [('Open project', self.open), ('Import EX map', self.import_map),
@@ -322,6 +323,11 @@ class Editor:
         self.populate()
         self.status.set(f'Imported {len(project["missions"][0]["records"])} records. '
                         f'{len(warnings)} opaque boundaries; native CPU branch discovery is partial. Save locally before compiling.')
+
+    def open_interception(self):
+        import tkinter as tk
+        from interception_editor import Editor as InterceptionEditor
+        return InterceptionEditor(tk.Toplevel(self.window))
 
     def create_relay(self):
         if not self.discard_ok():return

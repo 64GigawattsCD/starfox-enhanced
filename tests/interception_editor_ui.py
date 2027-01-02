@@ -1,0 +1,55 @@
+"""Opt-in hidden Tk checks for scenario editing and pack output."""
+import copy
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/campaign'))
+from interception_editor import Editor
+from interception_project import example,encode
+from project import ProjectError
+
+class ScenarioUiTests(unittest.TestCase):
+    def setUp(self):
+        self.root=tk.Tk();self.root.withdraw();self.addCleanup(self.root.destroy)
+        self.editor=Editor(self.root);self.root.update_idletasks();self.root.update()
+        self.temp=tempfile.TemporaryDirectory(dir=os.environ.get('SFE_TEST_SCRATCH'));self.addCleanup(self.temp.cleanup);self.folder=Path(self.temp.name)
+    def test_combined_forms_atomic_save_and_reopen(self):
+        e=self.editor;e.settings['title'][0].set('Edited patrol');e.threat_fields['damage'][0].set('25')
+        e.mission_fields['id'][0].set('escort');e.mission_fields['preset'][0].set('Pulse')
+        self.assertTrue(e.pending)
+        with self.assertRaises(ProjectError):e.save()
+        e.apply_all();self.root.update();self.assertFalse(e.pending)
+        self.assertEqual(e.doc.source['threats'][0]['damage'],25)
+        self.assertEqual(e.doc.source['threats'][0]['mission'],'escort')
+        e.path=self.folder/'scenario.json';e.save();saved=copy.deepcopy(e.doc.source)
+        e.doc.edit(lambda s:s.update(home_health=50));e.open_path(e.path)
+        self.assertEqual(e.doc.source,saved);self.assertFalse(e.doc.dirty)
+        self.assertFalse((self.folder/'scenario.json.saving').exists())
+    def test_invalid_forms_and_cancel_selection_preserve_edits(self):
+        e=self.editor;before=copy.deepcopy(e.doc.source);e.threat_fields['speed'][0].set('0')
+        with self.assertRaises(ProjectError):e.apply_all()
+        self.assertEqual(e.doc.source,before)
+        with patch('tkinter.messagebox.askokcancel',return_value=False):
+            e.threat_list.selection_set('2');e.choose_threat();e.new()
+        self.assertEqual(e.threat_list.selection(),('1',));self.assertEqual(e.threat_fields['speed'][0].get(),'0')
+        self.assertTrue(e.pending)
+    def test_compile_matches_cli_and_preserves_source(self):
+        e=self.editor;before=copy.deepcopy(e.doc.source);output=self.folder/'scenario.sfei'
+        with patch('tkinter.filedialog.askopenfilename',return_value='owned.BIN'),patch('tkinter.filedialog.asksaveasfilename',return_value=str(output)),patch('native.read_bundle',return_value=(b'fixture',None,42)):
+            e.compile()
+            with self.assertRaises(ProjectError):e.compile()
+        self.assertEqual(output.read_bytes(),encode(before,b'fixture',42));self.assertEqual(e.doc.source,before)
+    def test_invalid_open_and_referenced_delete_are_atomic(self):
+        e=self.editor;before=copy.deepcopy(e.doc.source)
+        with self.assertRaises(ProjectError):e.remove_mission()
+        path=self.folder/'invalid.json';path.write_text('{}')
+        with self.assertRaises(ProjectError):e.open_path(path)
+        self.assertEqual(e.doc.source,before);self.assertIsNone(e.path)
+        e.add_mission();e.remove_mission();self.assertEqual(e.doc.source,before)
+
+if __name__=='__main__':unittest.main()

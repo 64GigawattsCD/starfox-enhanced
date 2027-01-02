@@ -200,9 +200,35 @@ The 154 Python checks include three scenario-authoring tests; the baseline now
 registers 24 suites. `--verify-demo` and the runtime batch are fixtures for the
 example's threat schedule and bosses, not a general scenario solver.
 
+## Graphical scenario editor
+
+Run `python tools/campaign/interception_editor.py [scenario.json]`, or choose
+**New campaign > Interception scenario (2 players)** in the existing campaign
+editor. It opens independently so the current native campaign is preserved.
+Scenario settings, a threat schedule, encounter presets and a map preview are
+available without assets. Apply all form edits commits their combined changes
+atomically; invalid edits preserve the document and remain available to correct.
+Renaming an encounter updates its threat references. Referenced encounters and
+the final threat cannot be removed. Undo/redo retains up to 64 edits.
+
+Default, Pulse, Patrol and Shield encounters are selectable. Imported custom
+programs, terrain and interiors are retained; this first editor does not provide
+geometry or custom-program controls. Save stages UTF-8 JSON beside its target
+before replacement, and Compile uses an existing local asset companion to write
+a fresh `.sfei` path. Unapplied forms block save/compile and destructive list
+operations; changing a selected row asks before discarding its unapplied values.
+Reset forms discards only unapplied values after confirmation. Opening invalid
+JSON leaves the current document intact.
+
+Four asset-free document tests and four hidden Tk workflow tests cover atomic
+edits, reference updates, undo/redo, custom/layout preservation, staged save and
+reopen, rejected edits and canceled selection changes, compiler parity and
+existing-output protection. The source-only baseline now registers 25 suites.
+
 ## Remaining integration
 
-1. Connect authored scenarios to the normal campaign library and graphical editor.
+1. Connect authored scenarios to the normal campaign library; extend the scenario
+   editor with terrain, interior and custom-program controls.
 2. Extend the shared-clock session to native-stage encounters; authored arena
    transitions, results and home loss are integrated.
 3. Connect the combined checkpoint codec to runtime save slots and test travel,

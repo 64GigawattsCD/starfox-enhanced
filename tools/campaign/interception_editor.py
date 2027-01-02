@@ -1,0 +1,248 @@
+"""Offline shared-fleet scenario editor. No assets are needed until compilation."""
+import argparse
+import copy
+import json
+from pathlib import Path
+from interception_project import example,validate,encode
+from project import require
+from arena_boss import pulse_sentry,patrol_sentry,shield_sentry
+
+PRESETS={'Default':None,'Pulse':pulse_sentry,'Patrol':patrol_sentry,'Shield':shield_sentry}
+
+class Document:
+    def __init__(self,source):
+        self.source=copy.deepcopy(validate(source));self.saved=copy.deepcopy(self.source)
+        self.undo_stack=[];self.redo_stack=[]
+    @property
+    def dirty(self):return self.source!=self.saved
+    def edit(self,action):
+        candidate=copy.deepcopy(self.source);action(candidate);validate(candidate)
+        if candidate==self.source:return
+        self.undo_stack.append(self.source);self.undo_stack=self.undo_stack[-64:]
+        self.source=candidate;self.redo_stack.clear()
+    def undo(self):
+        if self.undo_stack:self.redo_stack.append(self.source);self.source=self.undo_stack.pop()
+    def redo(self):
+        if self.redo_stack:self.undo_stack.append(self.source);self.source=self.redo_stack.pop()
+    def threat(self,old_id,value):
+        def action(source):
+            index=next(i for i,t in enumerate(source['threats']) if t['id']==old_id)
+            source['threats'][index]=copy.deepcopy(value)
+        self.edit(action)
+    def encounter(self,old_id,new_id,preset):
+        require(preset in PRESETS or preset=='Custom','preset','unknown encounter preset')
+        def action(source):
+            mission=next(m for m in source['missions'] if m['id']==old_id);mission['id']=new_id
+            if preset!='Custom':
+                factory=PRESETS[preset]
+                if factory:mission['boss_program']=factory()
+                else:mission.pop('boss_program',None)
+            for threat in source['threats']:
+                if threat['mission']==old_id:threat['mission']=new_id
+        self.edit(action)
+    def save(self,path):
+        path=Path(path);encoded=json.dumps(self.source,indent=2,ensure_ascii=False)+'\n'
+        # Stage in the same directory so a failed write never truncates the project.
+        staged=path.with_name(path.name+'.saving')
+        require(not staged.exists(),'save','an unfinished .saving file exists; choose another path')
+        with staged.open('x',encoding='utf-8') as stream:stream.write(encoded)
+        staged.replace(path);self.saved=copy.deepcopy(self.source)
+
+
+def preset_name(mission):
+    program=mission.get('boss_program')
+    for name,factory in PRESETS.items():
+        if program==(factory() if factory else None):return name
+    return 'Custom'
+
+
+class Editor:
+    def __init__(self,window,path=None):
+        import tkinter as tk
+        from tkinter import ttk
+        self.window=window;self.path=None;self.doc=Document(example());self.baselines={};self.loaded_ids={}
+        self.window.title('Interception scenario editor');self.window.geometry('1000x740')
+        self.window.protocol('WM_DELETE_WINDOW',self.close)
+        bar=ttk.Frame(window,padding=6);bar.pack(fill='x')
+        for label,action in [('New',self.new),('Open',self.open),('Save',self.save),('Save as',lambda:self.save(True)),('Compile',self.compile),('Undo',self.undo),('Redo',self.redo),('Reset forms',self.reset_forms)]:
+            ttk.Button(bar,text=label,command=lambda f=action:self.safe(f)).pack(side='left',padx=2)
+        self.status=tk.StringVar();ttk.Label(window,textvariable=self.status,padding=6).pack(side='bottom',fill='x')
+        notebook=ttk.Notebook(window);notebook.pack(fill='both',expand=True,padx=8,pady=8)
+        settings=ttk.Frame(notebook,padding=10);threats=ttk.Frame(notebook,padding=10);missions=ttk.Frame(notebook,padding=10)
+        for frame,label in [(settings,'Scenario'),(threats,'Threat schedule'),(missions,'Encounters')]:notebook.add(frame,text=label)
+        self.settings=self.form(settings,['id','title','revision','home_x','home_y','fleet_x','fleet_y','home_health','fleet_speed','contact_radius'])
+        ttk.Button(settings,text='Apply all form edits',command=lambda:self.safe(self.apply_settings)).pack(anchor='w',pady=8)
+        ttk.Label(settings,text='Two players share one fleet. Launch times are fixed ticks (20 per second).\nOther threats keep moving during a boss fight. Home health reaching zero ends the scenario.').pack(anchor='w')
+        self.map=tk.Canvas(settings,width=380,height=220,background='#101a27',highlightthickness=0);self.map.pack(side='right',fill='both',expand=True)
+        self.threat_list=ttk.Treeview(threats,columns=('mission','launch','speed','damage'),height=9,selectmode='browse')
+        self.threat_list.heading('#0',text='Threat');self.threat_list.column('#0',width=100)
+        for key in ('mission','launch','speed','damage'):self.threat_list.heading(key,text=key.title());self.threat_list.column(key,width=130)
+        self.threat_list.pack(fill='x');self.threat_list.bind('<<TreeviewSelect>>',self.choose_threat)
+        self.threat_fields=self.form(threats,['id','mission','x','y','launch_tick','speed','damage'],{'mission':[]})
+        self.buttons(threats,[('Apply all form edits',self.apply_threat),('Add threat',self.add_threat),('Remove threat',self.remove_threat)])
+        self.mission_list=ttk.Treeview(missions,columns=('preset','terrain','interior'),height=9,selectmode='browse')
+        self.mission_list.heading('#0',text='Encounter');self.mission_list.column('#0',width=180)
+        for key in ('preset','terrain','interior'):self.mission_list.heading(key,text=key.title());self.mission_list.column(key,width=140)
+        self.mission_list.pack(fill='x');self.mission_list.bind('<<TreeviewSelect>>',self.choose_mission)
+        self.mission_fields=self.form(missions,['id','preset'],{'preset':list(PRESETS)+['Custom']})
+        self.buttons(missions,[('Apply all form edits',self.apply_mission),('Add encounter',self.add_mission),('Remove encounter',self.remove_mission)])
+        ttk.Label(missions,text='Renaming updates every threat reference. Preset changes preserve terrain and interiors.\nCustom preserves an imported boss program. Terrain, interiors and custom programs are retained; edit those in source for now.').pack(anchor='w',pady=10)
+        self.window.bind('<Control-s>',lambda e:self.safe(self.save))
+        if path:self.open_path(path)
+        else:self.refresh()
+    def form(self,parent,names,choices=None):
+        import tkinter as tk
+        from tkinter import ttk
+        panel=ttk.Frame(parent);panel.pack(anchor='w',fill='x',pady=6);result={}
+        for i,name in enumerate(names):
+            row,col=divmod(i,2);ttk.Label(panel,text=name.replace('_',' ').title()).grid(row=row,column=col*2,sticky='w',padx=4,pady=3)
+            variable=tk.StringVar()
+            widget=ttk.Combobox(panel,textvariable=variable,values=choices[name],state='readonly') if choices and name in choices else ttk.Entry(panel,textvariable=variable,width=30)
+            widget.grid(row=row,column=col*2+1,sticky='ew',padx=4);result[name]=(variable,widget)
+        return result
+    @property
+    def pending(self):
+        return any(self.values(getattr(self,key))!=value for key,value in self.baselines.items())
+    def allow_selection(self,key,identity):
+        from tkinter import messagebox
+        if self.loaded_ids.get(key)==identity:return False
+        fields=getattr(self,key)
+        if key in self.baselines and self.values(fields)!=self.baselines[key]:
+            if not messagebox.askokcancel('Unapplied form','Discard the unapplied edits in this form?',parent=self.window):
+                tree=self.threat_list if key=='threat_fields' else self.mission_list
+                tree.selection_set(self.loaded_ids[key]);return False
+        self.loaded_ids[key]=identity;return True
+    def buttons(self,parent,items):
+        from tkinter import ttk
+        bar=ttk.Frame(parent);bar.pack(fill='x',pady=8)
+        for label,action in items:ttk.Button(bar,text=label,command=lambda f=action:self.safe(f)).pack(side='left',padx=3)
+    @staticmethod
+    def values(fields):return {name:pair[0].get() for name,pair in fields.items()}
+    @staticmethod
+    def fill(fields,values):
+        for name,value in values.items():fields[name][0].set(str(value))
+    def safe(self,action):
+        from tkinter import messagebox
+        try:action()
+        except (OSError,ValueError,StopIteration) as error:messagebox.showerror('Interception editor',str(error),parent=self.window)
+    def discard_ok(self):
+        from tkinter import messagebox
+        return (not self.doc.dirty and not self.pending and self.path is not None) or messagebox.askokcancel('Unsaved changes','Discard unsaved or unapplied scenario edits?',parent=self.window)
+    def close(self):
+        if self.discard_ok():self.window.destroy()
+    def new(self):
+        if self.discard_ok():self.doc=Document(example());self.path=None;self.refresh()
+    def open(self):
+        from tkinter import filedialog
+        if not self.discard_ok():return
+        path=filedialog.askopenfilename(parent=self.window,filetypes=[('Scenario JSON','*.json')])
+        if path:self.open_path(path)
+    def open_path(self,path):
+        path=Path(path);require(path.stat().st_size<=1024*1024,'source','exceeds 1 MiB')
+        document=Document(json.loads(path.read_text(encoding='utf-8')))
+        self.doc=document;self.path=path;self.refresh()
+    def save(self,save_as=False):
+        from tkinter import filedialog
+        require(not self.pending,'save','apply the edited form before saving')
+        path=self.path if not save_as else None
+        if path is None:
+            chosen=filedialog.asksaveasfilename(parent=self.window,defaultextension='.json',filetypes=[('Scenario JSON','*.json')])
+            if not chosen:return
+            path=Path(chosen)
+        self.doc.save(path);self.path=path;self.refresh()
+    def compile(self):
+        from tkinter import filedialog
+        from native import read_bundle
+        require(not self.pending,'compile','apply the edited form before compiling')
+        bundle=filedialog.askopenfilename(parent=self.window,title='Your existing asset companion',filetypes=[('Asset companion','*.BIN')])
+        if not bundle:return
+        output=filedialog.asksaveasfilename(parent=self.window,title='New interception pack',defaultextension='.sfei',filetypes=[('Interception pack','*.sfei')])
+        if not output:return
+        require(not Path(output).exists(),'output','choose a fresh pack path')
+        image,symbols,manifest=read_bundle(Path(bundle),'ex');packed=encode(self.doc.source,image,manifest,symbols)
+        with Path(output).open('xb') as stream:stream.write(packed)
+        self.status.set('Compiled '+str(len(packed))+' bytes to '+output)
+    def reset_forms(self):
+        from tkinter import messagebox
+        if not self.pending or messagebox.askokcancel('Unapplied forms','Discard unapplied form edits?',parent=self.window):self.refresh()
+    def undo(self):
+        require(not self.pending,'undo','apply or reset forms first');self.doc.undo();self.refresh()
+    def redo(self):
+        require(not self.pending,'redo','apply or reset forms first');self.doc.redo();self.refresh()
+    def refresh(self):
+        source=self.doc.source;self.baselines={};self.loaded_ids={}
+        values={key:source[key] for key in ('id','title','revision','home_health','fleet_speed','contact_radius')}
+        values.update(home_x=source['home'][0],home_y=source['home'][1],fleet_x=source['fleet_start'][0],fleet_y=source['fleet_start'][1]);self.fill(self.settings,values);self.baselines['settings']=self.values(self.settings)
+        old=self.threat_list.selection();self.threat_list.delete(*self.threat_list.get_children())
+        for t in source['threats']:self.threat_list.insert('', 'end',iid=str(t['id']),text=t['id'],values=(t['mission'],t['launch_tick'],t['speed'],t['damage']))
+        self.threat_fields['mission'][1]['values']=[m['id'] for m in source['missions']]
+        self.threat_list.selection_set(old[0] if old and self.threat_list.exists(old[0]) else self.threat_list.get_children()[0]);self.choose_threat()
+        old=self.mission_list.selection();self.mission_list.delete(*self.mission_list.get_children())
+        for m in source['missions']:self.mission_list.insert('','end',iid=m['id'],text=m['id'],values=(preset_name(m),'Authored' if any(m.get('terrain',[])) else 'Flat',len(m.get('interior',[]))))
+        self.mission_list.selection_set(old[0] if old and self.mission_list.exists(old[0]) else self.mission_list.get_children()[0]);self.choose_mission()
+        self.draw_map();self.status.set(('Modified - ' if self.doc.dirty else '')+str(self.path or 'New unsaved scenario'))
+    def choose_threat(self,event=None):
+        selected=self.threat_list.selection()
+        if not selected or not self.allow_selection('threat_fields',selected[0]):return
+        t=next(t for t in self.doc.source['threats'] if str(t['id'])==selected[0]);self.fill(self.threat_fields,dict(id=t['id'],mission=t['mission'],x=t['start'][0],y=t['start'][1],launch_tick=t['launch_tick'],speed=t['speed'],damage=t['damage']))
+        self.baselines['threat_fields']=self.values(self.threat_fields)
+    def choose_mission(self,event=None):
+        selected=self.mission_list.selection()
+        if not selected or not self.allow_selection('mission_fields',selected[0]):return
+        m=next(m for m in self.doc.source['missions'] if m['id']==selected[0]);self.fill(self.mission_fields,dict(id=m['id'],preset=preset_name(m)));self.baselines['mission_fields']=self.values(self.mission_fields)
+    def apply_settings(self):self.apply_all()
+    def apply_threat(self):self.apply_all()
+    def apply_mission(self):self.apply_all()
+    def apply_all(self):
+        v=self.values(self.settings);updated={key:v[key] for key in ('id','title')}
+        updated.update({key:int(v[key]) for key in ('revision','home_health','fleet_speed','contact_radius')})
+        updated.update(home=[int(v['home_x']),int(v['home_y'])],fleet_start=[int(v['fleet_x']),int(v['fleet_y'])])
+        t=self.values(self.threat_fields);threat={k:int(t[k]) for k in ('id','launch_tick','speed','damage')}
+        threat.update(mission=t['mission'],start=[int(t['x']),int(t['y'])])
+        m=self.values(self.mission_fields);old_threat=int(self.threat_list.selection()[0]);old_mission=self.mission_list.selection()[0]
+        def action(source):
+            source.update(updated)
+            source['threats'][next(i for i,t in enumerate(source['threats']) if t['id']==old_threat)]=threat
+            mission=next(m for m in source['missions'] if m['id']==old_mission);mission['id']=m['id']
+            if m['preset']!='Custom':
+                factory=PRESETS[m['preset']]
+                if factory:mission['boss_program']=factory()
+                else:mission.pop('boss_program',None)
+            for entry in source['threats']:
+                if entry['mission']==old_mission:entry['mission']=m['id']
+        self.doc.edit(action);self.refresh()
+    def add_threat(self):
+        require(not self.pending,'edit','apply or reset forms first')
+        used={t['id'] for t in self.doc.source['threats']};identity=next(i for i in range(1,65536) if i not in used)
+        home=self.doc.source['home'];start=[home[0]+1 if home[0]<4096 else home[0]-1,home[1]]
+        self.doc.edit(lambda s:s['threats'].append(dict(id=identity,mission=s['missions'][0]['id'],start=start,launch_tick=0,speed=1,damage=10)));self.refresh();self.threat_list.selection_set(str(identity));self.choose_threat()
+    def remove_threat(self):
+        require(not self.pending,'edit','apply or reset forms first')
+        selected=self.threat_list.selection()
+        if selected:self.doc.edit(lambda s:s.update(threats=[t for t in s['threats'] if str(t['id'])!=selected[0]]));self.refresh()
+    def add_mission(self):
+        require(not self.pending,'edit','apply or reset forms first')
+        used={m['id'] for m in self.doc.source['missions']};identity=next('encounter-'+str(i) for i in range(1,66) if 'encounter-'+str(i) not in used)
+        self.doc.edit(lambda s:s['missions'].append(dict(id=identity)));self.refresh();self.mission_list.selection_set(identity);self.choose_mission()
+    def remove_mission(self):
+        require(not self.pending,'edit','apply or reset forms first')
+        selected=self.mission_list.selection()
+        if selected:self.doc.edit(lambda s:s.update(missions=[m for m in s['missions'] if m['id']!=selected[0]]));self.refresh()
+    def draw_map(self):
+        self.map.delete('all');source=self.doc.source;points=[source['home'],source['fleet_start']]+[t['start'] for t in source['threats']]
+        low=[min(p[a] for p in points) for a in (0,1)];high=[max(p[a] for p in points) for a in (0,1)]
+        def xy(p):return [20+(p[0]-low[0])*330/max(1,high[0]-low[0]),20+(p[1]-low[1])*170/max(1,high[1]-low[1])]
+        home=xy(source['home'])
+        for t in source['threats']:
+            x,y=xy(t['start']);self.map.create_line(x,y,*home,fill='#35506d');self.map.create_oval(x-3,y-3,x+3,y+3,fill='#ffb658',outline='')
+            if len(source['threats'])<=12:self.map.create_text(x,y-10,text=str(t['id']),fill='white')
+        for point,label,color in [(source['home'],'HOME','#79dcff'),(source['fleet_start'],'FLEET','#9bffa6')]:
+            x,y=xy(point);self.map.create_rectangle(x-4,y-4,x+4,y+4,fill=color,outline='');self.map.create_text(x,y+12,text=label,fill=color)
+
+
+def main():
+    import tkinter as tk
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('project',nargs='?',type=Path);args=parser.parse_args()
+    root=tk.Tk();Editor(root,args.project);root.mainloop()
+
+if __name__=='__main__':main()
