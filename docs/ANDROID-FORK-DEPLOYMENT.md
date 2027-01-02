@@ -166,3 +166,31 @@ on the TV. Neither game was launched. Native document-provider selection, window
 lifecycle and on-device campaign save/settings round trips remain unverified.
 Post-deployment scratch totals 4.159 GiB including the separate SDK34 footprint,
 within the approved temporary 5 GiB cap; C: has 34.28 GiB free.
+
+## Phone and TV build 25
+
+Version 25 is installed on both devices, adding validated speech-sidecar import,
+SFECPK14 player-briefing packs and the paginated campaign-library briefing viewer.
+Both architecture builds passed. Package validation found all 38 backdrops and
+four current feature markers, and ELF/ZIP alignment checks passed. Background
+installation preserved each device's exact pregame settings bytes. TV touch
+controls remain off. YouTube was active on the TV; the phone's runtime tests
+remain user-deferred. Neither Star Fox app was launched.
+
+Receipts: `android/phone-build-25.log`, `android/tv-build-25.log`,
+`android/phone-install-25/receipt.json` and `android/tv-install-25/receipt.json`.
+The TV native refresh log is separately retained as `tv-native-refresh-25.log`;
+the subsequent packaging log records the version-25 build.
+
+Retained artifacts and SHA-256:
+- `android/StarFoxEnhanced-phone-arm64-v25.apk`:
+  `09488d7e5b2c66492afdc1422b37aa64405e851ddec978bc032c5d826b1cfdd0`
+- `android/StarFoxEnhanced-tv-armv7-v25.apk`:
+  `76c85716e04ae689ddb1c9d7b2daa9a8ab7af9ef6df4d204b3e7931a22050018`
+
+This supersedes version-24 format incompatibility notes: the new packages contain
+the briefing decoder and viewer. Native Android document-provider selection,
+window lifecycle and on-device campaign/settings/save round trips still need
+runtime acceptance. No generated speech audio or authored campaign pack is
+bundled by this update. Final scratch usage is 4.397 GiB including SDK34, below
+the approved temporary 5 GiB cap; C: has 34.00 GiB free.

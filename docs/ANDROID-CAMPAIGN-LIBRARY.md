@@ -253,3 +253,11 @@ relay passes full desktop gameplay. See [authoring and gameplay evidence](CAMPAI
 Android runtime acceptance and automatic mission-transition presentation remain
 open; the earlier statements about missing authoring controls and desktop
 briefing-pack gameplay describe the previous milestone.
+
+## Packaged version 25
+
+Both devices now have version 25, including speech import, the SFECPK14 decoder
+and briefing viewer. Package/ELF/ZIP and settings-preserving installation checks
+pass; [deployment receipts](ANDROID-FORK-DEPLOYMENT.md#phone-and-tv-build-25) record
+the evidence. Earlier version-24 incompatibility notes describe historical state.
+The Android runtime gates remain open: neither device was launched for this update.
