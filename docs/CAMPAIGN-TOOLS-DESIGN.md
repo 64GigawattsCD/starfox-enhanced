@@ -82,6 +82,16 @@ state restoration separately across mission handoffs. This advances reusable
 campaign construction; it does not close the full new-content or boss-variety
 goals.
 
+The recipe's optional `--briefs` now adds original mission objectives and tactics
+to the same editable JSON. Routes edits, undo, save/reopen and seeded variants
+retain these notes; older bulk route edits preserve omitted briefs. The compiler
+validates readable text and leaves gameplay bytes unchanged. Local
+`campaign-briefs/receipt.json` verifies a four-node, shield-finale recipe and
+editor round-trip with the same 1,617-byte pack as the recipe without briefs.
+Sixteen project tests, 42 document tests, five hidden UI checks and all 25
+baseline suites pass. These are author briefs, not an in-game briefing/speech
+system or proof of complete campaign production.
+
 
 Authored walker interiors now flow through mission projects, SFECPK09 packs,
 Routes editor solid controls and campaign save validation. The native-stage →

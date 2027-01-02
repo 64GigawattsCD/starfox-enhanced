@@ -21,6 +21,18 @@ def fixture():
                                       {"id": "opaque-1", "offset": 7, "source": IMAGE[7:].hex(), "fields": []}]}]}
 
 class CampaignProjectTests(unittest.TestCase):
+    def test_mission_briefs_validate_preserve_and_do_not_change_pack(self):
+        from compile import encode
+        from variation import generate
+        from mission_briefs import campaign_briefs
+        p=fixture();legacy=encode(p,IMAGE,123)
+        p['missions'][0]['brief']=campaign_briefs(p['missions'])['stage']
+        project.validate(p);self.assertEqual(encode(p,IMAGE,123),legacy)
+        generated,report=generate(p,'review-copy',7,dict(placement_radius=1,wait_percent=0,route_exits=False))
+        self.assertEqual(generated['missions'][0]['brief'],p['missions'][0]['brief'])
+        for value in ('','   ','x'*1001,'bad\0text','bad\x1btext',[],None):
+            p['missions'][0]['brief']=value
+            with self.assertRaises(project.ProjectError):project.validate(p)
     def test_lock_on_capability_format_and_legacy_bytes(self):
         from compile import encode
         p=fixture();p['players']=[2];p['required_mechanics']+=['native-route','arena-sentry']

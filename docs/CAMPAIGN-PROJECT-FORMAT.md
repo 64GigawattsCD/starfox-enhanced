@@ -7,6 +7,21 @@ and editor acceptance remain open; supported adapters are declared explicitly.
 
 ## Tools
 
+### Editable mission briefs
+
+Each mission may include `brief`, a nonblank string of up to 1,000 readable
+characters, with newlines and tabs allowed. It is author-facing source metadata:
+the compiler validates it but does not put it into runtime dialogue, objectives
+or checkpoints. Changing only the brief leaves compiled pack bytes unchanged.
+Routes → Mission editor exposes the text, with pending-edit protection, Store,
+Revert and transactional apply/undo. Clearing the field removes it. Older bulk
+route edits that omit the field preserve the existing brief.
+
+`campaign_example.py --briefs` adds original objectives and tactics to the four
+reviewed mission templates before seeded generation, so the source digest covers
+the notes and variants retain them. This does not implement speech or an in-game
+briefing screen.
+
 ### Sentry arena missions and pack version 7
 
 EX projects may declare `arena-sentry` together with `native-route` and

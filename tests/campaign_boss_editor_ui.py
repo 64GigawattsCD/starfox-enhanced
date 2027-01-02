@@ -16,6 +16,17 @@ from route_editor import RouteEditor
 
 
 class BossEditorUI(unittest.TestCase):
+    def test_mission_brief_dirty_validation_store_reopen_and_undo(self):
+        root=tk.Tk();root.withdraw();self.addCleanup(lambda:(root.update_idletasks(),root.destroy()))
+        doc=Document(fixture());host=SimpleNamespace(tk=tk,doc=doc,window=root,safe=lambda fn:fn(),populate=lambda:None)
+        route=RouteEditor(host);before=copy.deepcopy(doc.project)
+        route.brief.insert('1.0','x'*1001);self.assertTrue(route.dirty())
+        with self.assertRaises(ProjectError):route.store()
+        self.assertEqual(route.draft.missions,before['missions'])
+        route.brief.delete('1.0','end');route.brief.insert('1.0','RELAY\nBreak the blockade together.')
+        route.store();route.apply();authored=copy.deepcopy(doc.project)
+        reopened=RouteEditor(host);self.assertEqual(reopened.brief.get('1.0','end-1c'),authored['missions'][0]['brief'])
+        reopened.window.destroy();doc.undo();self.assertEqual(doc.project,before)
     def setUp(self):
         original=tk.Toplevel
         class HiddenWindow(original):

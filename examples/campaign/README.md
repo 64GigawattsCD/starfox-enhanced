@@ -1,5 +1,10 @@
 # Campaign authoring examples
 
+Add `--briefs` to `tools/campaign/campaign_example.py` to include editable mission
+objectives and tactics alongside the generated graph. The Routes mission editor
+can review and change them. They remain author notes, not runtime dialogue or
+new objective logic; enabling them leaves the compiled gameplay pack unchanged.
+
 Build a complete editable example from your existing local asset companion:
 
 ```text

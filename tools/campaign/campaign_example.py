@@ -25,7 +25,7 @@ def merge_records(primary,secondary):
                 'campaign recipe','imported source records partially overlap')
     return ordered
 
-def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,boss_budget=3,patrol_bosses=False,shield_bosses=False):
+def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,boss_budget=3,patrol_bosses=False,shield_bosses=False,briefs=False):
     require(not (patrol_bosses or shield_bosses) or arena_finale,'boss_choices','requires arena finale')
     source,_,stage_report=build_stage(bundle,campaign_id+'-source' if len(campaign_id)<=56 else 'ex-campaign-source')
     second,warnings=import_project(bundle,'ex','ex-second-import','LEVEL2_1',['MAP2_1B'])
@@ -63,6 +63,10 @@ def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,b
         source['map_programs'][0]['commands'][-1].update(field='player-one-buttons',equals=64)
         source['boss_pools']=[sentry_pool(['finale'],boss_budget,patrol_bosses,shield_bosses)]
         options['boss_choices']=True
+    if briefs:
+        from mission_briefs import campaign_briefs
+        authored=campaign_briefs(source['missions'])
+        for mission in source['missions']:mission['brief']=authored[mission['id']]
     result,variation=generate(source,campaign_id,seed,options)
     image,symbols,manifest=read_bundle(bundle,'ex')
     packed=encode(result,image,manifest,symbols)
@@ -75,6 +79,7 @@ def build(bundle,campaign_id='ex-generated-campaign',seed=0,arena_finale=False,b
         report['scope']='Four route nodes, three visits per route, native branches and a budget-selected editable arena finale. Costs are author estimates; full campaign-production and human playtest gates remain open.'
         report['branch_control']=dict(mission='stage',field='player-one-buttons',equals=64,
                                     hold_only_fire='native-11',otherwise='native-12')
+    if briefs:report['mission_briefs']=dict(version=1,scope='Editable author notes preserved with mission source and generation provenance; not runtime dialogue or objective logic.')
     return source,result,packed,report
 
 def main():
@@ -87,11 +92,12 @@ def main():
     parser.add_argument('--boss-budget',type=int,help='Arena cost limit: 1-3, or 1-5 with patrol, 1-6 with shield bosses; default is the maximum')
     parser.add_argument('--patrol-bosses',action='store_true',help='Include the moving cost-5 boss in arena choices')
     parser.add_argument('--shield-bosses',action='store_true',help='Include the cost-6 boss with independent shield parts')
+    parser.add_argument('--briefs',action='store_true',help='Include editable mission objectives and tactics as author notes')
     args=parser.parse_args()
     try:
         require(not args.output.exists(),'output','choose a new directory')
         require(args.boss_budget is None or args.arena_finale,'boss_budget','requires --arena-finale')
-        source,result,pack,report=build(args.bundle,args.id,args.seed,args.arena_finale,args.boss_budget if args.boss_budget is not None else (6 if args.shield_bosses else 5 if args.patrol_bosses else 3),args.patrol_bosses,args.shield_bosses)
+        source,result,pack,report=build(args.bundle,args.id,args.seed,args.arena_finale,args.boss_budget if args.boss_budget is not None else (6 if args.shield_bosses else 5 if args.patrol_bosses else 3),args.patrol_bosses,args.shield_bosses,args.briefs)
         args.output.mkdir(parents=True,exist_ok=False)
         for name,data in [('source',source),('project',result),('report',report)]:
             (args.output/(name+'.json')).write_text(json.dumps(data,indent=2)+'\n',encoding='utf-8')

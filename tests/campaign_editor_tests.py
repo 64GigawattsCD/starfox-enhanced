@@ -10,6 +10,19 @@ from editor import Document
 from project import ProjectError, load, compile_patches
 
 class EditorTests(unittest.TestCase):
+    def test_mission_brief_roundtrip_bulk_preservation_and_undo(self):
+        from route_editor import RouteDraft
+        doc=Document(fixture());draft=RouteDraft(doc);draft.set_brief('stage','RELAY\nClear the blockade together.');draft.apply()
+        authored=copy.deepcopy(doc.project)
+        doc.replace_routes('stage',[dict(id='stage',start_symbol='LEVEL1_1',exits={'clear':None})])
+        self.assertEqual(doc.project,authored)
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'brief.json';doc.save(path);self.assertEqual(load(path),authored)
+        draft=RouteDraft(doc)
+        with self.assertRaises(ProjectError):draft.set_brief('stage','\x00')
+        self.assertEqual(draft.missions,authored['missions'])
+        draft.set_brief('stage','');draft.apply();self.assertNotIn('brief',doc.project['missions'][0])
+        doc.undo();self.assertEqual(doc.project,authored)
     def test_encounter_symbol_and_objective_controls_validate_and_undo(self):
         from campaign_mission_tests import BossObjectiveTests
         from editor import Editor
