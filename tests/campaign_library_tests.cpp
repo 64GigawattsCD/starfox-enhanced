@@ -1,5 +1,6 @@
 #include "starfox/app/campaign_library.hpp"
 #include "starfox/app/mobile_storage.hpp"
+#include "starfox/app/campaign_pointer.hpp"
 #include <chrono>
 #include <iostream>
 using namespace starfox;
@@ -118,5 +119,22 @@ int main() try {
         bool rejected=false;try{(void)app::mobile_data_directory(mobile,bad);}catch(const std::invalid_argument&){rejected=true;}
         check(rejected);
     }
-    std::cout<<"Campaign library and mobile storage boundary checks passed\n";return 0;
+    app::CampaignCatalog pages;for(unsigned i=0;i<18;++i)pages.entries.push_back({"Test "+std::to_string(i),{}, {},{}, {},false,false,3});
+    app::CampaignMenu tapped{pages};app::CampaignTouch touch;
+    const auto tap=[&](float x,float y){touch.down(tapped,1,1,x,y);return touch.up(tapped,1,1,x,y);};
+    check(!tap(-1,52) && !tapped.details()); // letterbox/outside
+    tap(120,230);check(tapped.selected()==8);tap(120,230);check(tapped.selected()==16);
+    tap(120,230);check(tapped.selected()==16);tap(20,230);check(tapped.selected()==8);
+    touch.down(tapped,1,1,20,52);touch.down(tapped,1,2,20,100);
+    check(!touch.up(tapped,1,2,20,100) && !tapped.details()); // second finger ignored
+    check(!touch.up(tapped,1,1,20,52) && tapped.details() && tapped.selected()==8);
+    check(!touch.up(tapped,1,1,20,100)); // duplicate release cannot launch
+    touch.down(tapped,1,1,20,100);touch.cancel(1,1);check(!touch.up(tapped,1,1,20,100));
+    touch.down(tapped,1,1,20,100);check(!touch.up(tapped,1,1,20,120)); // dragged to different action
+    tap(230,230);check(!tapped.details());tap(20,52);check(tapped.details());
+    auto selected= tap(20,102);check(selected && selected->players==1);
+    app::CampaignMenu radio_touch{spoken};radio_touch.select(2);radio_touch.input(A::accept);
+    app::campaign_activate(radio_touch,app::campaign_hit(radio_touch,20,158));check(radio_touch.speech_volume()==90);
+    app::campaign_activate(radio_touch,app::campaign_hit(radio_touch,240,158));check(radio_touch.speech_volume()==100);
+    std::cout<<"Campaign library, touch navigation and mobile storage boundary checks passed\n";return 0;
 } catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}

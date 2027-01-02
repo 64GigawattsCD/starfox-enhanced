@@ -35,9 +35,8 @@ checks do not link a new APK or prove device save/load behavior.
    `campaigns/packs` folder. Validate before replacing an installed pack; preserve
    campaign identity, revision, progress and existing user assets. Speech caches
    require explicit matching sidecar import and the existing validation limits.
-2. Add direct finger navigation to the shared library: one tap opens details,
-   visible page/back controls work without a keyboard, and letterbox taps do not
-   activate rows. Avoid duplicate touch-plus-emulated-mouse actions.
+2. Direct finger navigation is implemented in the shared library (see below).
+   Physical Android ergonomics remain part of the device acceptance batch.
 3. Offer owned touch/controller selection for strategic play. TV defaults must
    retain controller-only input; a connected partner must not steal a touch slot.
 4. Enable Android's ordinary library entry only after writable storage, import
@@ -50,3 +49,27 @@ checks do not link a new APK or prove device save/load behavior.
 
 The current desktop-only library guard remains in place. Direct debug campaign
 launch support is a development path, not completion of the normal mobile UI.
+
+## Shared touch navigation
+
+A completed tap opens a campaign's details; a separate tap starts New Game or
+Continue. The footer provides previous/next page and Back controls. Speech
+volume decreases on the left half of its row and increases on the right.
+Mouse selection retains single-click selection and double-click opening.
+
+Only the first active finger owns a gesture. A release on a different target,
+cancellation, window focus loss, hiding or resizing does not activate its row.
+Controller changes that alter the captured page/entry also cancel the stale
+target. Coordinates pass through SDL's letterbox conversion. Touch-emulated
+mouse events and mouse-emulated finger events are ignored by the opposite path.
+
+Host model checks pass in `campaign-touch-tests.log`. The full desktop build
+passes in `campaign-touch-runtime-build.log`; the UI source also compiles with
+NDK r27d for both ABIs (`android/campaign-touch-arm64.log` and
+`android/campaign-touch-armv7.log`). `tools/fork-campaign-touch.py` produces
+`campaign-touch-runtime/receipt.json`: three hidden, silent cases cover paging
+and cancellation, detail opening without an accidental duplicate launch, and a
+touch-only strategic launch. Its final checkpoint is byte-identical to the
+established reference (`658e109728c2bf9a00c7d05cf5fee334d3c4eb80fba7e81dbfc07e16af985209`).
+Page-two and launch-detail captures were inspected. This does not establish
+physical Android touch usability, pack import or a normal Android library entry.

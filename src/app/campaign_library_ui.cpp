@@ -1,4 +1,5 @@
 #include "starfox/app/campaign_library_ui.hpp"
+#include "starfox/app/campaign_pointer.hpp"
 #include "starfox/localization/bitmap_font.hpp"
 #include "starfox/render/framebuffer.hpp"
 #include "starfox/render/palette.hpp"
@@ -45,7 +46,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             if(code>=32) {frame.glyph8(x,y,glyph->rows,ink,edge);x+=advance;}
         }
     };
-    struct Script {unsigned frame;SDL_Scancode key;};std::vector<Script> script;
+    struct Script {unsigned frame;SDL_Scancode key;int x{},y{};bool tap{};};std::vector<Script> script;
     if(const auto* raw=testing?std::getenv(reopening?"STARFOX_TEST_CAMPAIGN_REOPEN_ACTIONS":"STARFOX_TEST_CAMPAIGN_ACTIONS"):nullptr) {
         std::istringstream input{raw};std::string item;
         while(std::getline(input,item,',')) {
@@ -53,6 +54,11 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             const auto time=item.substr(0,separator),key=item.substr(separator+1);
             if(time.empty() || !std::all_of(time.begin(),time.end(),[](char c){return c>='0'&&c<='9';})) throw std::runtime_error("Invalid campaign action frame");
             const auto number=std::stoul(time);if(number>600 || script.size()>=128) throw std::runtime_error("Campaign action limit exceeded");
+            if(key.starts_with("tap@")) {
+                const auto split=key.find('@',4);if(split==std::string::npos)throw std::runtime_error("Campaign tap requires tap@x@y");
+                const auto coordinate=[](const std::string& value){std::size_t used{};const int n=std::stoi(value,&used);if(used!=value.size() || n< -320 || n>640)throw std::runtime_error("Invalid campaign tap coordinate");return n;};
+                script.push_back({static_cast<unsigned>(number),SDL_SCANCODE_UNKNOWN,coordinate(key.substr(4,split-4)),coordinate(key.substr(split+1)),true});continue;
+            }
             const auto code=key=="up"?SDL_SCANCODE_UP:key=="down"?SDL_SCANCODE_DOWN:key=="left"?SDL_SCANCODE_LEFT:
                 key=="right"?SDL_SCANCODE_RIGHT:key=="enter"?SDL_SCANCODE_RETURN:key=="escape"?SDL_SCANCODE_ESCAPE:SDL_SCANCODE_UNKNOWN;
             if(code==SDL_SCANCODE_UNKNOWN) throw std::runtime_error("Unknown campaign action key");
@@ -60,10 +66,22 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
         }
     }
     std::optional<CampaignLaunch> launch;
+    CampaignTouch touch;
     const auto act=[&](CampaignAction action){if(!launch && !menu.cancelled()) launch=menu.input(action);};
     for(unsigned tick=0;;++tick) {
         if(testing && tick>600) throw std::runtime_error("Campaign menu test did not choose an action");
-        for(const auto& action:script) if(action.frame==tick) {SDL_Event event{};event.type=SDL_EVENT_KEY_DOWN;event.key.down=true;event.key.scancode=action.key;SDL_PushEvent(&event);}
+        for(const auto& action:script) if(action.frame==tick) {
+            SDL_Event event{};
+            if(action.tap) {
+                float x{},y{};int width{},height{};
+                check(SDL_RenderCoordinatesToWindow(ui.renderer,action.x*2,action.y*2,&x,&y));check(SDL_GetWindowSize(ui.window,&width,&height));
+                event.type=SDL_EVENT_FINGER_DOWN;event.tfinger.touchID=7;event.tfinger.fingerID=1;event.tfinger.x=x/width;event.tfinger.y=y/height;SDL_PushEvent(&event);
+                event.type=SDL_EVENT_FINGER_UP;SDL_PushEvent(&event);
+                // SDL may also emit this compatibility event. It must not turn
+                // opening details into an unintended new-game/setting action.
+                event={};event.type=SDL_EVENT_MOUSE_BUTTON_DOWN;event.button.which=SDL_TOUCH_MOUSEID;event.button.button=SDL_BUTTON_LEFT;event.button.clicks=2;event.button.x=x;event.button.y=y;SDL_PushEvent(&event);
+            } else {event.type=SDL_EVENT_KEY_DOWN;event.key.down=true;event.key.scancode=action.key;SDL_PushEvent(&event);}
+        }
         SDL_Event event;
         while(SDL_PollEvent(&event)) {
             if(event.type==SDL_EVENT_QUIT) {while(menu.details()) act(CampaignAction::back);act(CampaignAction::back);}
@@ -93,14 +111,18 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 case SDL_GAMEPAD_BUTTON_EAST:act(CampaignAction::back);break;
                 default:break;
                 }
+            } else if(event.type==SDL_EVENT_WINDOW_FOCUS_LOST || event.type==SDL_EVENT_WINDOW_RESIZED || event.type==SDL_EVENT_WINDOW_HIDDEN)touch.reset();
+            else if(event.type==SDL_EVENT_FINGER_CANCELED)touch.cancel(event.tfinger.touchID,event.tfinger.fingerID);
+            else if((event.type==SDL_EVENT_FINGER_DOWN || event.type==SDL_EVENT_FINGER_UP) && event.tfinger.touchID!=SDL_MOUSE_TOUCHID) {
+                int width{},height{};float x{},y{};
+                if(SDL_GetWindowSize(ui.window,&width,&height) && SDL_RenderCoordinatesFromWindow(ui.renderer,event.tfinger.x*width,event.tfinger.y*height,&x,&y)) {
+                    if(event.type==SDL_EVENT_FINGER_DOWN)touch.down(menu,event.tfinger.touchID,event.tfinger.fingerID,x/2,y/2);
+                    else launch=touch.up(menu,event.tfinger.touchID,event.tfinger.fingerID,x/2,y/2);
+                } else touch.reset();
             } else if(event.type==SDL_EVENT_MOUSE_WHEEL && event.wheel.y!=0) act(event.wheel.y>0?CampaignAction::up:CampaignAction::down);
-            else if(event.type==SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button==SDL_BUTTON_LEFT) {
+            else if(event.type==SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button==SDL_BUTTON_LEFT && event.button.which!=SDL_TOUCH_MOUSEID) {
                 float x{},y{};if(SDL_RenderCoordinatesFromWindow(ui.renderer,event.button.x,event.button.y,&x,&y)) {
-                    x/=2;y/=2;
-                    if(x>=8 && x<312) {
-                        if(menu.details() && y>=100 && y<100+int(menu.action_count())*(menu.speech_available()?14:16)) {menu.select_action(static_cast<unsigned>((y-100)/(menu.speech_available()?14:16)));act(CampaignAction::accept);}
-                        else if(!menu.details() && y>=48 && y<176) {const auto row=(menu.selected()/8)*8+static_cast<std::size_t>((y-48)/16);if(row<menu.catalog().entries.size()) {menu.select(row);if(event.button.clicks>=2) act(CampaignAction::accept);}}
-                    }
+                    launch=campaign_activate(menu,campaign_hit(menu,x/2,y/2),event.button.clicks>=2);
                 }
             }
             if(launch || menu.cancelled()) break;
@@ -123,7 +145,7 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
             std::vector<std::string> labels{"NEW GAME",entry.checkpoint?"CONTINUE":"CONTINUE - NO CHECKPOINT","NEW GAME PLAYERS: "+std::to_string(menu.players())};
             if(menu.speech_available()) {
                 labels.push_back(std::string("RADIO VOICE: ")+(menu.cached_speech()?"CACHED":"ORIGINAL"));
-                labels.push_back("SPEECH VOLUME: "+std::to_string(menu.speech_volume())+"%");
+                labels.push_back("< SPEECH VOLUME: "+std::to_string(menu.speech_volume())+"% >");
             }
             labels.push_back("BACK");
             const auto spacing=menu.speech_available()?14:16;
@@ -138,7 +160,9 @@ std::optional<CampaignLaunch> show_campaign_library(CampaignCatalog catalog,cons
                 "Separate settings and progress. Checkpoints appear after a mission clear.";
             text(message,12,menu.speech_available()?190:178,entry.error.empty()?4:6,menu.speech_available()?2:3);
         }
-        rectangle(0,224,320,16,1);text("ARROWS/D-PAD  A:SELECT  B:BACK",12,228,4);
+        rectangle(0,224,320,16,1);
+        if(!menu.details()) {text("< PAGE",12,228,menu.selected()>=8?3:4);text("PAGE >",116,228,(menu.selected()/8+1)*8<menu.catalog().entries.size()?3:4);}
+        text("BACK",228,228,3);
         const auto pixels=frame.pixels();for(std::size_t i=0;i<pixels.size();++i) {const auto colour=palette[pixels[i]];rgba[i*4]=colour.r;rgba[i*4+1]=colour.g;rgba[i*4+2]=colour.b;rgba[i*4+3]=255;}
         check(SDL_UpdateTexture(ui.texture,nullptr,rgba.data(),640*4));check(SDL_RenderClear(ui.renderer));check(SDL_RenderTexture(ui.renderer,ui.texture,nullptr,nullptr));check(SDL_RenderPresent(ui.renderer));
         if(testing && (launch || menu.cancelled())) if(const auto* capture=std::getenv("STARFOX_TEST_CAMPAIGN_CAPTURE_PATH"))
